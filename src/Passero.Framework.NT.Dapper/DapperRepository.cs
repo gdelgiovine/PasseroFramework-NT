@@ -38,25 +38,40 @@ public sealed class DapperRepository<T> : IPasseroRepository<T> where T : class,
     {
         _map.ValidateQuery(query);
         var parameters = new DynamicParameters();
-        var columns = string.Join(", ", _map.Properties.Select(p =>
-            $"{_dialect.Quote(_map.Column(p))} AS {_dialect.Quote(p.Name)}"));
+        var columns = SelectColumns;
         var predicates = new List<string>();
         foreach (var filter in query.Filters ?? [])
         {
             var column = _dialect.Quote(_map.Column(_map.Property(filter.Property)));
-            if (filter.Value is null) predicates.Add($"{column} IS NULL");
+            if (filter.Value is null)
+                predicates.Add($"{column} IS {(filter.Operator == FilterOperator.NotEqual ? "NOT " : "")}NULL");
             else
             {
                 string name = $"f{predicates.Count}";
-                predicates.Add($"{column} = {_dialect.Parameter(name)}");
+                var op = filter.Operator switch
+                {
+                    FilterOperator.Equal => "=", FilterOperator.NotEqual => "<>",
+                    FilterOperator.GreaterThan => ">", FilterOperator.GreaterOrEqual => ">=",
+                    FilterOperator.LessThan => "<", FilterOperator.LessOrEqual => "<=",
+                    _ => throw new ArgumentOutOfRangeException()
+                };
+                string predicate = $"{column} {op} {_dialect.Parameter(name)}";
+                var type = _map.Property(filter.Property).PropertyType;
+                if (filter.Operator == FilterOperator.NotEqual && (!type.IsValueType || Nullable.GetUnderlyingType(type) is not null))
+                    predicate = $"({predicate} OR {column} IS NULL)";
+                predicates.Add(predicate);
                 parameters.Add(name, filter.Value);
             }
         }
-        var where = predicates.Count == 0 ? "" : " WHERE " + string.Join(" AND ", predicates);
+        var where = predicates.Count == 0 ? "" : " WHERE " + string.Join(query.Match == FilterMatch.All ? " AND " : " OR ", predicates);
         parameters.Add("offset", query.Offset);
         parameters.Add("limit", query.Limit);
-        return ($"SELECT {columns} FROM {Table}{where} ORDER BY {_dialect.Quote(_map.Column(_map.Key))} {_dialect.Paging}", parameters);
+        var order = string.Join(", ", _map.EffectiveSorts(query).Select(sort =>
+            $"{_dialect.Quote(_map.Column(_map.Property(sort.Property)))}{(sort.Descending ? " DESC" : "")}"));
+        return ($"SELECT {columns} FROM {Table}{where} ORDER BY {order} {_dialect.Paging}", parameters);
     }
+    private string SelectColumns => string.Join(", ", _map.Properties.Select(p =>
+        $"{_dialect.Quote(_map.Column(p))} AS {_dialect.Quote(p.Name)}"));
     private string Table => _map.Schema is null ? _dialect.Quote(_map.Table) :
         $"{_dialect.Quote(_map.Schema)}.{_dialect.Quote(_map.Table)}";
     public async Task<IReadOnlyList<T>> QueryAsync(QuerySpec query, CancellationToken cancellationToken = default)
@@ -68,45 +83,122 @@ public sealed class DapperRepository<T> : IPasseroRepository<T> where T : class,
             commandTimeout: _options.CommandTimeout, cancellationToken: cancellationToken))).AsList();
     }
     public async Task ApplyAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken = default)
+        => _ = await ApplyAndReturnAsync(changes, cancellationToken);
+
+    public async Task<IReadOnlyList<T>> ApplyAndReturnAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken = default)
     {
-        var batch = changes.Select(c => new Change<T>(c.Kind, _map.Clone(c.Item),
-            c.Original is null ? null : _map.Clone(c.Original))).ToArray();
-        foreach (var change in batch) _map.ValidateChange(change);
-        if (batch.Length == 0) return;
+        var batch = changes.Select(_map.PrepareChange).ToArray();
+        if (batch.Length == 0) return [];
         await using var connection = CreateConnection();
         await connection.OpenAsync(cancellationToken);
         await using var tx = await connection.BeginTransactionAsync(cancellationToken);
         foreach (var change in batch)
         {
             var (sql, args) = BuildChange(change);
-            var count = await connection.ExecuteAsync(new CommandDefinition(sql, args, tx,
-                _options.CommandTimeout, cancellationToken: cancellationToken));
-            if (count != 1) throw new DBConcurrencyException($"Expected one affected row, got {count}.");
+            var cmd = new CommandDefinition(sql, args, tx, _options.CommandTimeout, cancellationToken: cancellationToken);
+            if (change.Kind == ChangeKind.Insert && _map.Identity is { } identity)
+            {
+                long key;
+                if (_options.Provider == DatabaseProvider.Oracle)
+                {
+                    args.Add("generatedKey", dbType: DbType.Int64, direction: ParameterDirection.Output);
+                    var count = await connection.ExecuteAsync(cmd);
+                    if (count != 1) throw new DBConcurrencyException($"Expected one inserted row, got {count}.");
+                    var result = args.Get<object>("generatedKey");
+                    key = result is Oracle.ManagedDataAccess.Types.OracleDecimal number
+                        ? Convert.ToInt64(number.Value) : Convert.ToInt64(result);
+                }
+                else if (_options.Provider == DatabaseProvider.MySql)
+                {
+                    var count = await connection.ExecuteAsync(cmd);
+                    if (count != 1) throw new DBConcurrencyException($"Expected one inserted row, got {count}.");
+                    key = await connection.ExecuteScalarAsync<long>(new CommandDefinition("SELECT LAST_INSERT_ID()", transaction: tx,
+                        commandTimeout: _options.CommandTimeout, cancellationToken: cancellationToken));
+                }
+                else key = await connection.QuerySingleAsync<long>(cmd);
+                identity.SetValue(change.Item, identity.PropertyType == typeof(int) ? (object)checked((int)key) : key);
+            }
+            else
+            {
+                var count = await connection.ExecuteAsync(cmd);
+                if (count != 1) throw new DBConcurrencyException($"Expected one affected row, got {count}.");
+            }
+            if (change.Kind != ChangeKind.Delete && _map.RequiresRefresh)
+            {
+                var predicates = new List<string>();
+                var refreshArgs = new DynamicParameters();
+                foreach (var key in _map.Keys)
+                {
+                    var name = $"k{predicates.Count}";
+                    predicates.Add($"{_dialect.Quote(_map.Column(key))} = {_dialect.Parameter(name)}");
+                    refreshArgs.Add(name, key.GetValue(change.Item));
+                }
+                var refreshed = await connection.QuerySingleAsync<T>(new CommandDefinition(
+                    $"SELECT {SelectColumns} FROM {Table} WHERE {string.Join(" AND ", predicates)}",
+                    refreshArgs, tx, _options.CommandTimeout, cancellationToken: cancellationToken));
+                _map.ApplyGeneratedValues(change.Item, refreshed, change);
+            }
         }
         await tx.CommitAsync(cancellationToken);
-        // Until commit succeeds, disposing the transaction rolls back any partial batch.
+        return batch.Select(c => c.Item).ToArray();
     }
     private (string, DynamicParameters) BuildChange(Change<T> change)
     {
         var args = new DynamicParameters();
-        var keyColumn = _dialect.Quote(_map.Column(_map.Key));
-        var keyParameter = _dialect.Parameter("keyValue");
-        if (change.Kind != ChangeKind.Insert) args.Add("keyValue", _map.Key.GetValue(change.Item));
-        if (change.Kind == ChangeKind.Delete) return ($"DELETE FROM {Table} WHERE {keyColumn} = {keyParameter}", args);
-        var properties = change.Kind == ChangeKind.Insert ? _map.Properties : _map.Writable;
+        var predicates = new List<string>();
+        if (change.Kind != ChangeKind.Insert)
+        {
+            foreach (var key in _map.Keys)
+            {
+                var param = $"k{predicates.Count}";
+                predicates.Add($"{_dialect.Quote(_map.Column(key))} = {_dialect.Parameter(param)}");
+                args.Add(param, key.GetValue(change.Original ?? change.Item));
+            }
+            if (_map.ConcurrencyToken is { } version)
+            {
+                predicates.Add($"{_dialect.Quote(_map.Column(version))} = {_dialect.Parameter("originalVersion")}");
+                args.Add("originalVersion", version.GetValue(change.Original!),
+                    dbType: version == _map.Timestamp ? DbType.Binary : null);
+            }
+        }
+        var where = string.Join(" AND ", predicates);
+        if (change.Kind == ChangeKind.Delete) return ($"DELETE FROM {Table} WHERE {where}", args);
+        var properties = change.Kind == ChangeKind.Insert ? _map.Insertable.ToArray() : _map.UpdateProperties(change).ToArray();
         var columns = new List<string>();
         var values = new List<string>();
-        for (int i = 0; i < properties.Count; i++)
+        for (int i = 0; i < properties.Length; i++)
         {
             var p = properties[i];
             var name = $"v{i}";
             columns.Add(_dialect.Quote(_map.Column(p)));
             values.Add(_dialect.Parameter(name));
-            args.Add(name, p.GetValue(change.Item));
+            var field = _map.Field(p);
+            var value = p.GetValue(change.Item);
+            var type = Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType;
+            DbType? dbType = type == typeof(string) ? field.Unicode == false ? DbType.AnsiString : DbType.String :
+                type == typeof(decimal) ? DbType.Decimal : type == typeof(byte[]) ? DbType.Binary : null;
+            args.Add(name, value, dbType: dbType, size: field.MaxLength is > 0 ? field.MaxLength : null,
+                precision: type == typeof(decimal) && field.Precision is { } precision ? checked((byte)precision) : null,
+                scale: type == typeof(decimal) && field.Scale is { } scale ? checked((byte)scale) : null);
         }
         if (change.Kind == ChangeKind.Insert)
-            return ($"INSERT INTO {Table} ({string.Join(", ", columns)}) VALUES ({string.Join(", ", values)})", args);
+        {
+            if (columns.Count == 0) throw new NotSupportedException("Identity-only tables are not supported.");
+            var sql = $"INSERT INTO {Table} ({string.Join(", ", columns)}) VALUES ({string.Join(", ", values)})";
+            if (_map.Identity is { } identity)
+            {
+                var column = _dialect.Quote(_map.Column(identity));
+                sql += _options.Provider switch
+                {
+                    DatabaseProvider.SqlServer => "; SELECT CAST(SCOPE_IDENTITY() AS bigint)",
+                    DatabaseProvider.PostgreSql or DatabaseProvider.Sqlite => $" RETURNING {column}",
+                    DatabaseProvider.Oracle => $" RETURNING {column} INTO {_dialect.Parameter("generatedKey")}",
+                    _ => ""
+                };
+            }
+            return (sql, args);
+        }
         var pairs = columns.Zip(values, (column, value) => $"{column} = {value}");
-        return ($"UPDATE {Table} SET {string.Join(", ", pairs)} WHERE {keyColumn} = {keyParameter}", args);
+        return ($"UPDATE {Table} SET {string.Join(", ", pairs)} WHERE {where}", args);
     }
 }

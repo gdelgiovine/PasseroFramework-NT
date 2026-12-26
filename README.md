@@ -3,6 +3,28 @@
 C# / .NET 10 MVVM framework inspired by PasseroFramework.Dev, with a portable core,
 interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinForms-NT UI adapters.
 
+## Version history
+
+### 0.2.0 — 2026-12-26
+
+- Shared EF Core and DataAnnotations model definitions for both ORM engines.
+- Composite and database-generated identity keys; optimistic concurrency using an Int64 version or database-generated binary timestamp.
+- Store-generated computed columns and timestamp refresh within the write transaction.
+- Parameterized comparisons, multi-column ordering, ALL/ANY criteria and deterministic paging.
+- Dapper and EF Core cross-engine persistence and validation regression tests pass on Linux.
+- Editable application-assigned primary keys using original Shadow snapshots, including composite key changes and transactional cross-ORM updates.
+- Separate LIVE integration workflow for SQL Server, Oracle, MySQL and PostgreSQL: both ORM engines passed all four jobs. UI runtime tests remain pending.
+
+### 0.1.0 — 2026-12-26
+
+- Initial .NET 10 MVVM core, Dapper and EF Core repositories for five database providers.
+- Wisej.NET and WinForms-NT adapters, sample application and SQLite regression coverage.
+- Linux-only CI for the complete solution.
+
+## Maintenance
+
+Before every merge, update this README with the version and relevant changes, verified test outcomes and remaining limitations. See [AGENTS.md](AGENTS.md).
+
 ## Build and verification
 
 ```sh
@@ -23,11 +45,11 @@ runs the tests and samples on a single Linux runner (`ubuntu-latest`). No databa
 |---|---|
 | Core | Generic POCO metadata, IPasseroRepository, QuerySpec, ViewModel, detached edit buffer, validation |
 | Dapper | Dapper CRUD, connection factories, parameterized SQL, five SQL dialects, atomic batches |
-| EntityFramework | EF Core CRUD, DbContext factory, LINQ equality filters, atomic batches |
+| EntityFramework | EF Core CRUD, DbContext factory, LINQ criteria and sorting, atomic batches |
 | Wisej | Wisej.Web BindingSource and DataNavigator components |
 | WinFormsNT | System.Windows.Forms API via IceTeaGroup.WinForms-NT; shared adapter source |
 | Sample | CLI demonstrating the same ViewModel with either ORM and SQLite |
-| Tests | SQL dialect generation and SQLite integration tests for both ORMs |
+| Tests | SQL dialect generation, SQLite CRUD, identity/composite keys, concurrency and cross-ORM parity |
 
 | Database | Dapper driver | EF Core 10 provider |
 |---|---|---|
@@ -55,18 +77,29 @@ await vm.SaveAsync();
 ```
 
 Models use DataAnnotations [Table], [Column], [Key], [NotMapped], validation.
-The initial cross-ORM contract is scalar POCOs with a public parameterless constructor,
-one application-assigned key (use [DatabaseGenerated(DatabaseGeneratedOption.None)]),
-and no generated columns or concurrency tokens. Annotations and column casing must
+The shared contract supports scalar POCOs with a public parameterless constructor,
+application-assigned single or composite keys (`[Key]`, EF `[PrimaryKey]`, or EF Id conventions),
+and one explicitly annotated Int32/Int64 identity primary key (`[DatabaseGenerated(DatabaseGeneratedOption.Identity)]`).
+For optimistic concurrency annotate a non-key `long` with `[ConcurrencyCheck]`.
+The framework initializes its version to 1, increments it on updates and compares the original version on updates/deletes.
+Alternatively use `[Timestamp]` on a `byte[]` property backed by a database-generated token.
+Generated keys, versions and computed column values propagate to the ViewModel only after commit. Annotations and column casing must
 match the actual database schema (especially quoted Oracle identifiers).
 Use the EF factory's typed context, or supply a fresh application DbContext per operation
-with matching scalar entity mapping and non-generated keys. The framework never creates
+with matching scalar entity mapping and compatible key generation. The framework never creates
 production schemas automatically. The sample/tests create disposable SQLite databases.
 
 A batch passed to ApplyAsync is one transaction; exceptions abort it. Missing rows
-and key edits fail. The baseline uses last-write-wins updates by key; original snapshots
-support undo and key immutability, not optimistic-concurrency tokens. QuerySpec supports
-typed equality/IS NULL, key ordering and bounded offset paging; it does not parse arbitrary SQL.
+and stale original keys fail. Application-assigned primary keys (single or composite)
+can be edited: all original key values from the explicit Shadow/Original snapshot
+identify the row in WHERE, and changed key columns are included in SET. Database-
+generated identity keys remain immutable. Duplicate key or foreign key violations
+roll back the batch; no delete/reinsert is performed. Entities without a concurrency token retain last-write-wins semantics. Versioned writes require the
+original snapshot; external writers must increment the same version column. Both engines throw `DBConcurrencyException`
+for stale writes. `ApplyAndReturnAsync` returns committed values in input order without mutating caller inputs.
+`QuerySpec` supports typed equality, inequality, range comparisons, IS NULL/IS NOT NULL, ALL/ANY matching,
+multiple sorts with primary key tie-breakers, and bounded offset paging. It does not parse arbitrary SQL.
+Database collation and native type limits remain provider-specific. Tables without insertable columns are not supported.
 
 ### Wisej / WinForms-NT
 
@@ -84,6 +117,16 @@ textName.DataBindings.Add("Text", bindingSource, nameof(Customer.Name));
 await vm.LoadAsync();
 ```
 
+The ViewModel exposes detached read-only snapshots via `ModelItemShadow` and
+`ModelItemsShadow` (returned objects are independent copies). New items have no
+original shadow. Undo restores committed values including keys; successful Save
+advances the shadow only after commit; a failed write preserves the edit and shadow.
+Repository batches take an explicit `Change<T>.Original` per update, so reordered
+detached items never inherit the selected row's key. EF Core uses a parameterized
+relational UPDATE for key changes because tracked primary keys cannot be modified;
+the command uses EF mappings and the batch transaction. Other EF writes retain the
+tracked SaveChanges path.
+
 Dispose the navigator with the form. It binds a fresh single-item list whenever the
 edit buffer changes; the ViewModel owns currency, not the BindingSource.
 Call EndEdit (via the navigator) before saving or moving. Keep ViewModels scoped to
@@ -91,15 +134,130 @@ one UI session/thread. Disable editable controls during asynchronous saves and h
 errors in the UI. For browser/WASM deployments, host database access on a server
 behind an authenticated API, rather than distributing credentials/drivers to browsers.
 
+## Shared model annotations
+
+The Core references only Microsoft.EntityFrameworkCore.Abstractions, not the EF runtime,
+so the same POCO declarations work with Dapper and EF Core.
+
+```csharp
+[Table("PRODUCTS"), Index(nameof(Code), IsUnique = true)]
+public sealed class Product
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public int Id { get; set; }
+    [Required, StringLength(32, MinimumLength = 2), Unicode(false)]
+    public string Code { get; set; } = "";
+    [Required, MaxLength(120)]
+    public string Description { get; set; } = "";
+    [Precision(12, 2), Range(typeof(decimal), "0", "9999999999.99")]
+    public decimal UnitPrice { get; set; }
+    [ConcurrencyCheck]
+    public long Version { get; set; }
+    public string? Notes { get; set; }
+}
+```
+
+- DataAnnotations validation, including object-level IValidatableObject, runs before SQL
+  in both repositories. ViewModel.ValidateCurrent() returns member-level validation errors.
+- Nullable reference annotations are treated as required/optional mappings; lengths,
+  precision and Unicode facets are shared. Dapper sets parameter size, precision,
+  scale and ANSI/Unicode hints where supported. Decimal precision is validated without rounding.
+- EF [PrimaryKey] preserves declared compound-key order; conventional Id keys are supported.
+  Identity generation is explicit so both engines agree. [Column(TypeName)] and [Index] apply
+  to EF schema generation; Dapper uses the existing database schema and its constraints.
+- [NotMapped] scalar UI validation fields are copied with the edit buffer but never persisted.
+  Navigation/owned entities and keyless writable entities are outside the current common contract.
+
+## Database-generated columns and timestamps
+
+```csharp
+[DatabaseGenerated(DatabaseGeneratedOption.Computed)]
+public decimal Total { get; set; }
+
+[Timestamp]
+public byte[] RowVersion { get; set; } = [];
+```
+
+- A computed column is selected but excluded from inserts and updates; its value is
+  retrieved inside the write transaction. Store-generated properties are read-only
+  in model metadata and cannot be changed during an update.
+- A timestamp is a binary **concurrency token**, not a date/time. Both engines match
+  the original token in UPDATE/DELETE. The database must generate a new, nonempty
+  token atomically on insert and every update. An unchanged token aborts the transaction.
+  Use either one timestamp or one framework-managed Int64 concurrency version.
+- SQL Server uses native rowversion. PostgreSQL, MySQL, Oracle, and SQLite require an
+  appropriate binary column and database-side generation (for example default and
+  trigger). Oracle should use a comparable RAW column, not BLOB; configure the matching
+  column type/length in the model and database. These provider-specific configurations
+  are exercised by the LIVE suite; do not assume a SQL timestamp type is interchangeable.
+- Attributes describe generation, not the database expression or trigger. Provision
+  the actual schema via migrations, DDL, or an external DbContext with the corresponding
+  EF mappings (ValueGeneratedOnAddOrUpdate, write-ignore and concurrency token).
+  The typed EF context disables RETURNING/OUTPUT for SQLite/SQL Server tables with
+  generated fields to accommodate triggers, and both repositories refresh after DML.
+  DataAnnotations on store-generated fields do not prevent an insert before values exist.
+- SQLite regression tests use a generated column, binary default and AFTER UPDATE
+  trigger; verify cross-engine stale updates/deletes, generated values, rollback, undo,
+  and fail-closed behavior when the trigger is missing.
+
 ## Initial scope and validation
 
 This is a new API, not a binary-compatible port. The design follows the source
 framework's generic ViewModel, repository abstraction, shadow state, DataNavigator,
 and QBE idea, but decouples UI and database technologies. No source project is modified.
-The first release implements equality QBE at the data layer, not a graphical QBEForm.
-Roadmap: compound keys, database-generated values, concurrency tokens, richer criteria,
-master/detail transactions, authorization, QBEForm/QBEReport, visual demos and UI runtime tests.
+The current release implements typed QBE criteria at the data layer, not a graphical QBEForm.
+Roadmap: nested criteria, keyset pagination, multi-entity units of work,
+authorization hooks, QBEForm/QBEReport, visual demos and UI runtime tests.
 
-Local SDK unavailable at creation time; CI is configured to compile and run tests.
-SQL Server, Oracle, MySQL and PostgreSQL have provider implementations but still require
-live integration validation; Wisej and WinForms-NT require runtime binding smoke tests.
+Verified on 2026-12-26 at code commit [92ce03c](https://github.com/gdelgiovine/PasseroFramework-NT/commit/92ce03c5945fc86f1dd1d9f31757c6f88e6d47e3): the [full Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52009748318) and the [LIVE matrix](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52009748391) both passed. The first run exposed MySQL binary logging restrictions on triggers and Oracle virtual-column length; both fixture corrections passed the rerun.
+
+| Real database / version | Dapper | EF Core 10 |
+|---|---|---|
+| SQLite | PASS | PASS |
+| SQL Server 16.00.4335 | PASS | PASS |
+| Oracle 23.26.4.0.0 | PASS | PASS |
+| MySQL 8.4.13 | PASS | PASS |
+| PostgreSQL 17.12 | PASS | PASS |
+
+All ten DBMS/ORM combinations passed, including original-shadow primary-key changes, generated-value refresh, optimistic concurrency and transactional rollback. These results cover the specified fixture versions; graphical UI runtime and other DBMS versions are not certified.
+Wisej and WinForms-NT still require runtime binding smoke tests.
+
+## LIVE integration tests
+
+The separate [LIVE database workflow](.github/workflows/live-databases.yml) runs
+on pull requests and manual dispatch, using four independent Linux runner jobs.
+Each job runs **Dapper and EF Core 10** against one actual disposable Docker database.
+The existing SQLite CI is unchanged.
+
+| Provider | Container | Binary timestamp |
+|---|---|---|
+| SQL Server | `mcr.microsoft.com/mssql/server:2022-latest` (Developer) | Native rowversion |
+| Oracle | `gvenzl/oracle-free:23-slim` | RAW(16), SYS_GUID default and update trigger |
+| MySQL | `mysql:8.4` | BINARY(16), UUID default and update trigger |
+| PostgreSQL | `postgres:17` | BYTEA, UUID trigger |
+
+The fixtures in `tests/Passero.Framework.NT.Tests/Live/` create the same logical
+schema with provider-specific DDL. Each engine runs CRUD, ViewModel AddNew/Save/Undo,
+parameterized QBE, null filters, paging, composite and generated keys, decimal
+precision, validation, cross-ORM optimistic concurrency (Int64 and binary token),
+computed values, mutable primary keys using original shadows, and atomic rollback. Both ORM directions are exercised. SQLite
+retains its missing-trigger fail-closed regression test. The LIVE jobs fail rather
+than skip on unavailable connections, SQL errors or failed assertions.
+
+To run locally on Linux with Docker and the .NET 10 SDK (example PostgreSQL):
+
+```sh
+export GITHUB_ENV=$(mktemp)
+bash tests/Passero.Framework.NT.Tests/Live/start-db.sh PostgreSql
+# Import the generated connection string without evaluating its shell characters.
+export PASSERO_LIVE_CONNECTION="$(sed -n 's/^PASSERO_LIVE_CONNECTION=//p' "$GITHUB_ENV")"
+rm -f "$GITHUB_ENV"
+PASSERO_LIVE_DISPOSABLE=1 dotnet run --project tests/Passero.Framework.NT.Tests -c Release -- --live PostgreSql
+docker rm -f -v passero-live
+unset PASSERO_LIVE_CONNECTION
+```
+
+Use a new empty disposable database only. The suite creates tables and clears its
+own rows between engines; it is not intended for any production or shared database.
+No production credentials or external database services are required. The CI
+removes containers and volumes even after a failure.

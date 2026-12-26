@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.CompilerServices;
 
 namespace Passero.Framework.NT;
@@ -18,6 +19,10 @@ public class ViewModel<T>(IPasseroRepository<T> repository) : INotifyPropertyCha
     public event PropertyChangedEventHandler? PropertyChanged;
     public IReadOnlyList<T> ModelItems => _items.Select(_map.Clone).ToArray();
     public T? ModelItem => _current;
+    /// <summary>Independent copy of the current committed snapshot; null for an unsaved new row.</summary>
+    public T? ModelItemShadow => _shadow is null ? null : _map.Clone(_shadow);
+    /// <summary>Independent copies of the committed loaded rows, in ViewModel order.</summary>
+    public IReadOnlyList<T> ModelItemsShadow => _items.Select(_map.Clone).ToArray();
     public int Position => _index;
     public int Count => _items.Count;
     public bool AddNewState => _isNew;
@@ -28,7 +33,7 @@ public class ViewModel<T>(IPasseroRepository<T> repository) : INotifyPropertyCha
     protected void Notify([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));
     private void StateChanged()
     {
-        foreach (var property in new[] { nameof(ModelItem), nameof(ModelItems), nameof(Position), nameof(Count),
+        foreach (var property in new[] { nameof(ModelItem), nameof(ModelItems), nameof(ModelItemShadow), nameof(ModelItemsShadow), nameof(Position), nameof(Count),
             nameof(AddNewState), nameof(IsDirty), nameof(HasCurrent) }) Notify(property);
     }
     private void CheckIdle()
@@ -73,6 +78,7 @@ public class ViewModel<T>(IPasseroRepository<T> repository) : INotifyPropertyCha
         CheckIdle();
         LoadPosition(_isNew ? _previousIndex : _index);
     }
+    public IReadOnlyList<ValidationResult> ValidateCurrent() => _current is null ? [] : _map.ValidateModel(_current);
     public void NotifyEdited() => Notify(nameof(IsDirty));
     private async Task RunAsync(Func<Task> action)
     {
@@ -86,7 +92,7 @@ public class ViewModel<T>(IPasseroRepository<T> repository) : INotifyPropertyCha
         CheckClean();
         var requested = query ?? CurrentQuery;
         // Freeze filter collection before the asynchronous call.
-        var spec = requested with { Filters = requested.Filters?.ToArray() };
+        var spec = requested with { Filters = requested.Filters?.ToArray(), Sorts = requested.Sorts?.ToArray() };
         return RunAsync(async () =>
         {
             var result = await Repository.QueryAsync(spec, ct);
@@ -107,7 +113,8 @@ public class ViewModel<T>(IPasseroRepository<T> repository) : INotifyPropertyCha
         var inserting = _isNew;
         return RunAsync(async () =>
         {
-            await Repository.ApplyAsync([new(inserting ? ChangeKind.Insert : ChangeKind.Update, item, original)], ct);
+            var persisted = await Repository.ApplyAndReturnAsync([new(inserting ? ChangeKind.Insert : ChangeKind.Update, item, original)], ct);
+            item = _map.Clone(persisted.Single());
             if (inserting) { _items.Add(item); _index = Count - 1; }
             else _items[_index] = item;
             LoadPosition(_index);
@@ -120,7 +127,7 @@ public class ViewModel<T>(IPasseroRepository<T> repository) : INotifyPropertyCha
         var item = _map.Clone(_current);
         return RunAsync(async () =>
         {
-            await Repository.ApplyAsync([new(ChangeKind.Delete, item)], ct);
+            await Repository.ApplyAsync([new(ChangeKind.Delete, item, _shadow)], ct);
             _items.RemoveAt(_index);
             LoadPosition(Math.Min(_index, Count - 1));
         });
