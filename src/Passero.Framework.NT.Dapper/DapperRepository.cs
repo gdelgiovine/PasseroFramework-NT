@@ -38,6 +38,8 @@ public sealed class DapperRepository<T> : IPasseroRepository<T>, ISqlQueryReposi
     };
     public (string Sql, DynamicParameters Parameters) BuildQuery(QuerySpec query)
     {
+        ArgumentNullException.ThrowIfNull(query);
+        if (query.UsesAdvancedCriteria) return BuildAdvancedQuery(query);
         _map.ValidateQuery(query);
         var parameters = new DynamicParameters();
         var columns = SelectColumns;
@@ -71,6 +73,34 @@ public sealed class DapperRepository<T> : IPasseroRepository<T>, ISqlQueryReposi
         var order = string.Join(", ", _map.EffectiveSorts(query).Select(sort =>
             $"{_dialect.Quote(_map.Column(_map.Property(sort.Property)))}{(sort.Descending ? " DESC" : "")}"));
         return ($"SELECT {columns} FROM {Table}{where} ORDER BY {order} {_dialect.Paging}", parameters);
+    }
+    private (string Sql, DynamicParameters Parameters) BuildAdvancedQuery(QuerySpec query)
+    {
+        var compiled = QueryCompiler<T>.ForEntity(query);
+        var parameters = new DynamicParameters();
+        int index = 0;
+        string Bind(object value)
+        {
+            string name = $"f{index++}";
+            parameters.Add(name, value);
+            return _dialect.Parameter(name);
+        }
+        string Column(string property) => _dialect.Quote(_map.Column(_map.Property(property)));
+        string predicate = QueryCompiler<T>.Render(compiled.Predicate, Column, Bind, _map.Property, _options.Provider == DatabaseProvider.SqlServer);
+        string order = string.Join(", ", compiled.Sorts.Select(s => Column(s.Property) + (s.Descending ? " DESC" : " ASC")));
+        parameters.Add("limit", query.Limit);
+        string paging;
+        if (query.Keyset is null)
+        {
+            parameters.Add("offset", query.Offset);
+            paging = _dialect.Paging;
+        }
+        else
+            paging = _options.Provider is DatabaseProvider.SqlServer or DatabaseProvider.Oracle
+                ? $"OFFSET 0 ROWS FETCH NEXT {_dialect.Parameter("limit")} ROWS ONLY"
+                : $"LIMIT {_dialect.Parameter("limit")}";
+        return ($"SELECT {SelectColumns} FROM {Table}" + (predicate.Length == 0 ? "" : " WHERE " + predicate) +
+            $" ORDER BY {order} {paging}", parameters);
     }
     private string SelectColumns => string.Join(", ", _map.Properties.Select(p =>
         $"{_dialect.Quote(_map.Column(p))} AS {_dialect.Quote(p.Name)}"));

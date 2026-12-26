@@ -121,6 +121,7 @@ public sealed class EntityMap<T> where T : class, new()
     public void ValidateQuery(QuerySpec query)
     {
         ArgumentNullException.ThrowIfNull(query);
+        if (query.UsesAdvancedCriteria) { _ = QueryCompiler<T>.ForEntity(query); return; }
         ArgumentOutOfRangeException.ThrowIfNegative(query.Offset);
         if (query.Limit is < 1 or > 1000) throw new ArgumentOutOfRangeException(nameof(query.Limit));
         if (!Enum.IsDefined(query.Match) || (query.Filters?.Count ?? 0) > 100 || (query.Sorts?.Count ?? 0) > 20)

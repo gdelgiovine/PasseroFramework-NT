@@ -75,6 +75,8 @@ internal static class LiveTests
             await CrudAsync(factory, other);
             Console.WriteLine("  Custom SQL projections / JOIN / CTE");
             await CustomSqlTests.RunAsync(factory, provider);
+            Console.WriteLine("  F04 nested QBE / keyset / SQL composition");
+            await QueryBuilderTests.RunAsync(factory, provider);
             Console.WriteLine("  Identity/managed concurrency");
             await VersionAsync(factory, other);
             Console.WriteLine("  Composite keys");

@@ -79,12 +79,14 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
     private readonly EntityMap<T> _map = EntityMap<T>.Instance;
     public async Task<IReadOnlyList<T>> QueryAsync(QuerySpec query, CancellationToken cancellationToken = default)
     {
-        _map.ValidateQuery(query);
+        ArgumentNullException.ThrowIfNull(query);
+        var advanced = query.UsesAdvancedCriteria ? QueryCompiler<T>.ForEntity(query) : null;
+        if (advanced is null) _map.ValidateQuery(query);
         await using var db = contextFactory();
         IQueryable<T> source = db.Set<T>().AsNoTracking();
         var entity = Expression.Parameter(typeof(T), "e");
-        Expression? predicate = null;
-        foreach (var filter in query.Filters ?? [])
+        Expression? predicate = advanced?.Predicate is { } criteria ? BuildPredicate(criteria, entity, db.Database.IsSqlServer()) : null;
+        foreach (var filter in advanced is null ? query.Filters ?? [] : Array.Empty<Filter>())
         {
             var property = Expression.Property(entity, _map.Property(filter.Property));
             // Captured values are parameterized by EF instead of generating one query plan per literal.
@@ -106,7 +108,7 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
         if (predicate is not null) source = source.Where(Expression.Lambda<Func<T, bool>>(predicate, entity));
         Expression order = source.Expression;
         bool first = true;
-        foreach (var sort in _map.EffectiveSorts(query))
+        foreach (var sort in advanced?.Sorts ?? _map.EffectiveSorts(query))
         {
             var key = Expression.Property(entity, _map.Property(sort.Property));
             var selector = Expression.Lambda(key, entity);
@@ -115,7 +117,37 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
             order = Expression.Call(typeof(Queryable), method, [typeof(T), key.Type], order, Expression.Quote(selector));
             first = false;
         }
-        return await source.Provider.CreateQuery<T>(order).Skip(query.Offset).Take(query.Limit).ToListAsync(cancellationToken);
+        var ordered = source.Provider.CreateQuery<T>(order);
+        return await (query.Keyset is null ? ordered.Skip(query.Offset) : ordered).Take(query.Limit).ToListAsync(cancellationToken);
+    }
+    private Expression BuildPredicate(Criterion criterion, ParameterExpression entity, bool sqlServer)
+    {
+        if (criterion is CriterionGroup group)
+        {
+            var children = group.Children.Select(c => BuildPredicate(c, entity, sqlServer));
+            return children.Aggregate((a, b) => group.Match == FilterMatch.All
+                ? Expression.AndAlso(a, b) : Expression.OrElse(a, b));
+        }
+        var filter = ((FilterCriterion)criterion).Filter;
+        var property = Expression.Property(entity, _map.Property(filter.Property));
+        if (QueryCompiler<T>.IsLiteralSearch(filter.Operator))
+            return Expression.Call(typeof(DbFunctionsExtensions), nameof(DbFunctionsExtensions.Like),
+                Type.EmptyTypes, Expression.Property(null, typeof(EF), nameof(EF.Functions)), property,
+                CapturedValue(QueryCompiler<T>.LiteralPattern(filter, sqlServer)), Expression.Constant("!"));
+        Expression value = filter.Value is null ? Expression.Constant(null, property.Type) :
+            Expression.Convert(CapturedValue(filter.Value), property.Type);
+        return filter.Operator switch
+        {
+            FilterOperator.Equal => Expression.Equal(property, value),
+            FilterOperator.NotEqual => Expression.NotEqual(property, value),
+            FilterOperator.GreaterThan => Expression.GreaterThan(property, value),
+            FilterOperator.GreaterOrEqual => Expression.GreaterThanOrEqual(property, value),
+            FilterOperator.LessThan => Expression.LessThan(property, value),
+            FilterOperator.LessOrEqual => Expression.LessThanOrEqual(property, value),
+            FilterOperator.Like => Expression.Call(typeof(DbFunctionsExtensions), nameof(DbFunctionsExtensions.Like),
+                Type.EmptyTypes, Expression.Property(null, typeof(EF), nameof(EF.Functions)), property, value),
+            _ => throw new ArgumentOutOfRangeException()
+        };
     }
     private static readonly MethodInfo CaptureMethod = typeof(EfRepository<T>)
         .GetMethod(nameof(Capture), BindingFlags.Static | BindingFlags.NonPublic)!;
