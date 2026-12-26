@@ -77,3 +77,5 @@ foreach (var engine in Enum.GetValues<OrmEngine>())
     }
     finally { File.Delete(path); }
 }
+
+await AdvancedTests.RunAsync();

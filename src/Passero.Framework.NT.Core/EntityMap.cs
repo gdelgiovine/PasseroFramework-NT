@@ -4,15 +4,19 @@ using System.Reflection;
 
 namespace Passero.Framework.NT;
 
-/// <summary>Shared, scalar POCO mapping. One explicit, application-assigned key.</summary>
+/// <summary>Shared scalar POCO mapping and persistence invariants.</summary>
 public sealed class EntityMap<T> where T : class, new()
 {
     public static EntityMap<T> Instance { get; } = new();
     public string Table { get; }
     public string? Schema { get; }
     public IReadOnlyList<PropertyInfo> Properties { get; }
-    public PropertyInfo Key { get; }
+    public IReadOnlyList<PropertyInfo> Keys { get; }
+    public PropertyInfo Key => Keys.Count == 1 ? Keys[0] : throw new InvalidOperationException("Use Keys for a composite key.");
+    public PropertyInfo? Identity { get; }
+    public PropertyInfo? Version { get; }
     public IReadOnlyList<PropertyInfo> Writable { get; }
+    private readonly Dictionary<string, PropertyInfo> _byName;
     private EntityMap()
     {
         var table = typeof(T).GetCustomAttribute<TableAttribute>();
@@ -23,14 +27,32 @@ public sealed class EntityMap<T> where T : class, new()
                 p.GetIndexParameters().Length == 0 && !p.IsDefined(typeof(NotMappedAttribute))).ToArray());
         if (Properties.Any(p => !IsScalar(p.PropertyType)))
             throw new NotSupportedException("Map only scalar properties; mark navigation properties [NotMapped].");
-        Key = Properties.Single(p => p.IsDefined(typeof(KeyAttribute)));
-        if (Properties.Any(p => p.GetCustomAttribute<DatabaseGeneratedAttribute>() is { DatabaseGeneratedOption: not DatabaseGeneratedOption.None }))
-            throw new NotSupportedException("Generated columns are not supported by the shared contract.");
-        if (Properties.Any(p => p.IsDefined(typeof(ConcurrencyCheckAttribute)) || p.IsDefined(typeof(TimestampAttribute))))
-            throw new NotSupportedException("Concurrency tokens are not supported by the shared contract.");
+        _byName = Properties.ToDictionary(p => p.Name, StringComparer.Ordinal);
+        Keys = Array.AsReadOnly(Properties.Where(p => p.IsDefined(typeof(KeyAttribute)))
+            .OrderBy(p => p.GetCustomAttribute<ColumnAttribute>()?.Order ?? -1)
+            .ThenBy(p => p.Name, StringComparer.Ordinal).ToArray());
+        if (Keys.Count == 0) throw new InvalidOperationException("At least one [Key] is required.");
+        if (Keys.Any(p => Nullable.GetUnderlyingType(p.PropertyType) is not null || p.PropertyType == typeof(byte[])))
+            throw new NotSupportedException("Nullable or binary keys are not supported.");
+        var generated = Properties.Where(p => p.GetCustomAttribute<DatabaseGeneratedAttribute>() is
+            { DatabaseGeneratedOption: not DatabaseGeneratedOption.None }).ToArray();
+        if (generated.Length > 0)
+        {
+            if (generated.Length != 1 || Keys.Count != 1 || generated[0] != Key ||
+                generated[0].GetCustomAttribute<DatabaseGeneratedAttribute>()!.DatabaseGeneratedOption != DatabaseGeneratedOption.Identity ||
+                (Key.PropertyType != typeof(int) && Key.PropertyType != typeof(long)))
+                throw new NotSupportedException("Only a single Int32/Int64 identity primary key is supported.");
+            if (Properties.Count == 1) throw new NotSupportedException("Identity-only tables are not supported.");
+            Identity = Key;
+        }
+        var versions = Properties.Where(p => p.IsDefined(typeof(ConcurrencyCheckAttribute))).ToArray();
+        if (Properties.Any(p => p.IsDefined(typeof(TimestampAttribute))) || versions.Length > 1 ||
+            versions.Any(p => Keys.Contains(p) || p.PropertyType != typeof(long)))
+            throw new NotSupportedException("Use one non-key Int64 [ConcurrencyCheck] as a managed optimistic version.");
+        Version = versions.SingleOrDefault();
         if (Properties.Select(Column).Distinct(StringComparer.OrdinalIgnoreCase).Count() != Properties.Count)
             throw new InvalidOperationException("Duplicate mapped column names.");
-        Writable = Array.AsReadOnly(Properties.Where(p => p != Key).ToArray());
+        Writable = Array.AsReadOnly(Properties.Where(p => !Keys.Contains(p)).ToArray());
     }
     private static bool IsScalar(Type type)
     {
@@ -40,44 +62,93 @@ public sealed class EntityMap<T> where T : class, new()
             type == typeof(DateOnly) || type == typeof(TimeOnly) || type == typeof(TimeSpan) || type == typeof(byte[]);
     }
     public string Column(PropertyInfo p) => p.GetCustomAttribute<ColumnAttribute>()?.Name ?? p.Name;
-    public PropertyInfo Property(string name) => Properties.SingleOrDefault(p => p.Name == name)
-        ?? throw new ArgumentException($"Unknown mapped property: {name}", nameof(name));
+    public PropertyInfo Property(string name) => _byName.TryGetValue(name, out var p) ? p
+        : throw new ArgumentException($"Unknown mapped property: {name}", nameof(name));
     public T Clone(T item)
     {
         var result = new T();
         foreach (var p in Properties)
-            p.SetValue(result, p.GetValue(item) is byte[] bytes ? bytes.ToArray() : p.GetValue(item));
+        {
+            var value = p.GetValue(item);
+            p.SetValue(result, value is byte[] bytes ? bytes.ToArray() : value);
+        }
         return result;
     }
     public bool Equal(T a, T b) => Properties.All(p => ValuesEqual(p.GetValue(a), p.GetValue(b)));
-    private static bool ValuesEqual(object? a, object? b) =>
+    public static bool ValuesEqual(object? a, object? b) =>
         a is byte[] x && b is byte[] y ? x.AsSpan().SequenceEqual(y) : Equals(a, b);
+    public IReadOnlyList<Sort> EffectiveSorts(QuerySpec query)
+    {
+        var sorts = (query.Sorts ?? []).ToList();
+        sorts.AddRange(Keys.Where(p => !sorts.Any(s => s.Property == p.Name)).Select(p => new Sort(p.Name)));
+        return sorts;
+    }
     public void ValidateQuery(QuerySpec query)
     {
+        ArgumentNullException.ThrowIfNull(query);
         ArgumentOutOfRangeException.ThrowIfNegative(query.Offset);
         if (query.Limit is < 1 or > 1000) throw new ArgumentOutOfRangeException(nameof(query.Limit));
+        if (!Enum.IsDefined(query.Match) || (query.Filters?.Count ?? 0) > 100 || (query.Sorts?.Count ?? 0) > 20)
+            throw new ArgumentException("Invalid or oversized query.");
+        foreach (var sort in query.Sorts ?? [])
+        {
+            if (Property(sort.Property).PropertyType == typeof(byte[])) throw new NotSupportedException("Binary sorting.");
+        }
+        if (query.Sorts is { } sorts && sorts.Select(s => s.Property).Distinct(StringComparer.Ordinal).Count() != sorts.Count)
+            throw new ArgumentException("Duplicate sort.");
         foreach (var filter in query.Filters ?? [])
         {
             var p = Property(filter.Property);
             var type = Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType;
-            if (filter.Value is null && p.PropertyType.IsValueType && Nullable.GetUnderlyingType(p.PropertyType) is null)
-                throw new ArgumentException($"Cannot compare non-nullable {p.Name} to null.");
+            if (!Enum.IsDefined(filter.Operator)) throw new ArgumentException("Invalid filter operator.");
+            if (filter.Value is null && (filter.Operator is not (FilterOperator.Equal or FilterOperator.NotEqual) ||
+                p.PropertyType.IsValueType && Nullable.GetUnderlyingType(p.PropertyType) is null))
+                throw new ArgumentException($"Cannot compare {p.Name} to null with this operator.");
             if (filter.Value is not null && !type.IsInstanceOfType(filter.Value))
                 throw new ArgumentException($"Filter {p.Name} requires {type.Name}.");
             if (type == typeof(byte[])) throw new NotSupportedException("Binary filters are not portable.");
+            if (filter.Operator is not (FilterOperator.Equal or FilterOperator.NotEqual) &&
+                !(type == typeof(int) || type == typeof(long) || type == typeof(short) || type == typeof(byte) ||
+                  type == typeof(float) || type == typeof(double) || type == typeof(decimal) ||
+                  type == typeof(DateTime) || type == typeof(DateOnly) || type == typeof(TimeOnly) || type == typeof(DateTimeOffset)))
+                throw new NotSupportedException($"Ordering comparison is unsupported for {type.Name}.");
         }
+    }
+    public Change<T> PrepareChange(Change<T> change)
+    {
+        var copy = new Change<T>(change.Kind, Clone(change.Item), change.Original is null ? null : Clone(change.Original));
+        ValidateChange(copy);
+        if (Version is not null && copy.Kind != ChangeKind.Delete)
+        {
+            var next = copy.Kind == ChangeKind.Insert ? 1L : checked((long)Version.GetValue(copy.Original!)! + 1);
+            Version.SetValue(copy.Item, next);
+        }
+        return copy;
     }
     public void ValidateChange(Change<T> change)
     {
         if (!Enum.IsDefined(change.Kind)) throw new ArgumentOutOfRangeException(nameof(change.Kind));
-        var key = Key.GetValue(change.Item);
-        if (key is null || key is string s && string.IsNullOrWhiteSpace(s))
-            throw new ValidationException("An application-assigned key is required.");
-        if (change.Kind == ChangeKind.Update)
+        foreach (var key in Keys)
         {
-            if (change.Original is null || !ValuesEqual(key, Key.GetValue(change.Original)))
+            var value = key.GetValue(change.Item);
+            if (value is null || value is string s && string.IsNullOrWhiteSpace(s))
+                throw new ValidationException("A primary key is required.");
+            if (key == Identity && change.Kind == ChangeKind.Insert &&
+                !Equals(value, Activator.CreateInstance(key.PropertyType)))
+                throw new ValidationException("An identity key must be unset on insert.");
+            if (change.Original is not null && change.Kind != ChangeKind.Insert && !ValuesEqual(value, key.GetValue(change.Original)))
                 throw new InvalidOperationException("Primary keys cannot be edited.");
-            if (Writable.Count == 0) throw new InvalidOperationException("No writable columns.");
+        }
+        if (change.Kind == ChangeKind.Update && (change.Original is null || Writable.Count == 0))
+            throw new InvalidOperationException("Update requires an original snapshot and writable columns.");
+        if (Version is not null)
+        {
+            long current = (long)Version.GetValue(change.Item)!;
+            if (change.Kind == ChangeKind.Insert && current != 0)
+                throw new ValidationException("Managed version must be zero on insert.");
+            if (change.Kind != ChangeKind.Insert && (change.Original is null ||
+                current <= 0 || current != (long)Version.GetValue(change.Original)!))
+                throw new InvalidOperationException("Managed version is read-only and requires the original snapshot.");
         }
         if (change.Kind != ChangeKind.Delete)
             Validator.ValidateObject(change.Item, new ValidationContext(change.Item), true);

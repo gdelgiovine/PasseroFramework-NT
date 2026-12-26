@@ -1,5 +1,6 @@
 using System.Data;
 using System.Linq.Expressions;
+using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 
 namespace Passero.Framework.NT.EntityFramework;
@@ -32,9 +33,14 @@ public sealed class PasseroDbContext<T>(DbContextOptions<PasseroDbContext<T>> op
         var map = EntityMap<T>.Instance;
         var entity = modelBuilder.Entity<T>();
         entity.ToTable(map.Table, map.Schema);
-        entity.HasKey(map.Key.Name);
+        entity.HasKey(map.Keys.Select(p => p.Name).ToArray());
         foreach (var p in map.Properties)
-            entity.Property(p.PropertyType, p.Name).HasColumnName(map.Column(p)).ValueGeneratedNever();
+        {
+            var property = entity.Property(p.PropertyType, p.Name).HasColumnName(map.Column(p));
+            if (p == map.Identity) property.ValueGeneratedOnAdd();
+            else property.ValueGeneratedNever();
+            if (p == map.Version) property.IsConcurrencyToken();
+        }
     }
 }
 
@@ -48,43 +54,88 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory) : IPasseroRe
         await using var db = contextFactory();
         IQueryable<T> source = db.Set<T>().AsNoTracking();
         var entity = Expression.Parameter(typeof(T), "e");
+        Expression? predicate = null;
         foreach (var filter in query.Filters ?? [])
         {
             var property = Expression.Property(entity, _map.Property(filter.Property));
+            // Captured values are parameterized by EF instead of generating one query plan per literal.
             Expression value = filter.Value is null ? Expression.Constant(null, property.Type) :
-                Expression.Convert(Expression.Constant(filter.Value), property.Type);
-            source = source.Where(Expression.Lambda<Func<T, bool>>(Expression.Equal(property, value), entity));
+                Expression.Convert(CapturedValue(filter.Value), property.Type);
+            var clause = filter.Operator switch
+            {
+                FilterOperator.Equal => Expression.Equal(property, value),
+                FilterOperator.NotEqual => Expression.NotEqual(property, value),
+                FilterOperator.GreaterThan => Expression.GreaterThan(property, value),
+                FilterOperator.GreaterOrEqual => Expression.GreaterThanOrEqual(property, value),
+                FilterOperator.LessThan => Expression.LessThan(property, value),
+                FilterOperator.LessOrEqual => Expression.LessThanOrEqual(property, value),
+                _ => throw new ArgumentOutOfRangeException()
+            };
+            predicate = predicate is null ? clause : query.Match == FilterMatch.All
+                ? Expression.AndAlso(predicate, clause) : Expression.OrElse(predicate, clause);
         }
-        var key = Expression.Property(entity, _map.Key);
-        var selector = Expression.Lambda(key, entity);
-        var order = Expression.Call(typeof(Queryable), nameof(Queryable.OrderBy),
-            [typeof(T), key.Type], source.Expression, Expression.Quote(selector));
+        if (predicate is not null) source = source.Where(Expression.Lambda<Func<T, bool>>(predicate, entity));
+        Expression order = source.Expression;
+        bool first = true;
+        foreach (var sort in _map.EffectiveSorts(query))
+        {
+            var key = Expression.Property(entity, _map.Property(sort.Property));
+            var selector = Expression.Lambda(key, entity);
+            var method = first ? (sort.Descending ? nameof(Queryable.OrderByDescending) : nameof(Queryable.OrderBy))
+                : (sort.Descending ? nameof(Queryable.ThenByDescending) : nameof(Queryable.ThenBy));
+            order = Expression.Call(typeof(Queryable), method, [typeof(T), key.Type], order, Expression.Quote(selector));
+            first = false;
+        }
         return await source.Provider.CreateQuery<T>(order).Skip(query.Offset).Take(query.Limit).ToListAsync(cancellationToken);
     }
-    public async Task ApplyAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken = default)
+    private static readonly MethodInfo CaptureMethod = typeof(EfRepository<T>)
+        .GetMethod(nameof(Capture), BindingFlags.Static | BindingFlags.NonPublic)!;
+    private static Expression CapturedValue(object value) =>
+        (Expression)CaptureMethod.MakeGenericMethod(value.GetType()).Invoke(null, [value])!;
+    private static Expression Capture<TValue>(TValue value)
     {
-        var batch = changes.Select(c => new Change<T>(c.Kind, _map.Clone(c.Item),
-            c.Original is null ? null : _map.Clone(c.Original))).ToArray();
-        foreach (var change in batch) _map.ValidateChange(change);
-        if (batch.Length == 0) return;
+        Expression<Func<TValue>> closure = () => value;
+        return closure.Body;
+    }
+    public async Task ApplyAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken = default)
+        => _ = await ApplyAndReturnAsync(changes, cancellationToken);
+
+    public async Task<IReadOnlyList<T>> ApplyAndReturnAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken = default)
+    {
+        var batch = changes.Select(_map.PrepareChange).ToArray();
+        if (batch.Length == 0) return [];
         await using var db = contextFactory();
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
-        foreach (var change in batch)
+        try
         {
-            switch (change.Kind)
+            foreach (var change in batch)
             {
-                case ChangeKind.Insert: db.Set<T>().Add(change.Item); break;
-                case ChangeKind.Update:
-                    var entry = db.Attach(change.Item);
-                    foreach (var p in _map.Writable) entry.Property(p.Name).IsModified = true;
-                    break;
-                case ChangeKind.Delete: db.Set<T>().Remove(change.Item); break;
-                default: throw new ArgumentOutOfRangeException();
+                switch (change.Kind)
+                {
+                    case ChangeKind.Insert: db.Set<T>().Add(change.Item); break;
+                    case ChangeKind.Update:
+                        var entry = db.Attach(change.Item);
+                        foreach (var p in _map.Writable) entry.Property(p.Name).IsModified = true;
+                        if (_map.Version is { } version)
+                            entry.Property(version.Name).OriginalValue = version.GetValue(change.Original!);
+                        break;
+                    case ChangeKind.Delete:
+                        var deleted = db.Set<T>().Remove(change.Item);
+                        if (_map.Version is { } token)
+                            deleted.Property(token.Name).OriginalValue = token.GetValue(change.Original!);
+                        break;
+                    default: throw new ArgumentOutOfRangeException();
+                }
+                if (await db.SaveChangesAsync(cancellationToken) != 1)
+                    throw new DBConcurrencyException("Expected one changed entity.");
+                db.ChangeTracker.Clear();
             }
-            if (await db.SaveChangesAsync(cancellationToken) != 1)
-                throw new DBConcurrencyException("Expected one changed entity.");
-            db.ChangeTracker.Clear();
+            await tx.CommitAsync(cancellationToken);
         }
-        await tx.CommitAsync(cancellationToken);
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new DBConcurrencyException("The row was modified or deleted by another transaction.", ex);
+        }
+        return batch.Select(c => c.Item).ToArray();
     }
 }

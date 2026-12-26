@@ -27,7 +27,7 @@ runs the tests and samples on a single Linux runner (`ubuntu-latest`). No databa
 | Wisej | Wisej.Web BindingSource and DataNavigator components |
 | WinFormsNT | System.Windows.Forms API via IceTeaGroup.WinForms-NT; shared adapter source |
 | Sample | CLI demonstrating the same ViewModel with either ORM and SQLite |
-| Tests | SQL dialect generation and SQLite integration tests for both ORMs |
+| Tests | SQL dialect generation, SQLite CRUD, identity/composite keys, concurrency and cross-ORM parity |
 
 | Database | Dapper driver | EF Core 10 provider |
 |---|---|---|
@@ -55,18 +55,24 @@ await vm.SaveAsync();
 ```
 
 Models use DataAnnotations [Table], [Column], [Key], [NotMapped], validation.
-The initial cross-ORM contract is scalar POCOs with a public parameterless constructor,
-one application-assigned key (use [DatabaseGenerated(DatabaseGeneratedOption.None)]),
-and no generated columns or concurrency tokens. Annotations and column casing must
+The shared contract supports scalar POCOs with a public parameterless constructor,
+application-assigned single or composite keys (`[Key]`, ordered by `[Column(Order = ...)]` then name),
+and one explicitly annotated Int32/Int64 identity primary key (`[DatabaseGenerated(DatabaseGeneratedOption.Identity)]`).
+For optimistic concurrency annotate a non-key `long` with `[ConcurrencyCheck]`.
+The framework initializes its version to 1, increments it on updates and compares the original version on updates/deletes.
+Generated keys and versions propagate to the ViewModel only after commit. Annotations and column casing must
 match the actual database schema (especially quoted Oracle identifiers).
 Use the EF factory's typed context, or supply a fresh application DbContext per operation
 with matching scalar entity mapping and non-generated keys. The framework never creates
 production schemas automatically. The sample/tests create disposable SQLite databases.
 
 A batch passed to ApplyAsync is one transaction; exceptions abort it. Missing rows
-and key edits fail. The baseline uses last-write-wins updates by key; original snapshots
-support undo and key immutability, not optimistic-concurrency tokens. QuerySpec supports
-typed equality/IS NULL, key ordering and bounded offset paging; it does not parse arbitrary SQL.
+and key edits fail. Entities without a concurrency token retain last-write-wins semantics. Versioned writes require the
+original snapshot; external writers must increment the same version column. Both engines throw `DBConcurrencyException`
+for stale writes. `ApplyAndReturnAsync` returns committed values in input order without mutating caller inputs.
+`QuerySpec` supports typed equality, inequality, range comparisons, IS NULL/IS NOT NULL, ALL/ANY matching,
+multiple sorts with primary key tie-breakers, and bounded offset paging. It does not parse arbitrary SQL.
+Database collation and native type limits remain provider-specific. Identity-only tables and computed columns are not supported.
 
 ### Wisej / WinForms-NT
 
@@ -97,8 +103,8 @@ This is a new API, not a binary-compatible port. The design follows the source
 framework's generic ViewModel, repository abstraction, shadow state, DataNavigator,
 and QBE idea, but decouples UI and database technologies. No source project is modified.
 The first release implements equality QBE at the data layer, not a graphical QBEForm.
-Roadmap: compound keys, database-generated values, concurrency tokens, richer criteria,
-master/detail transactions, authorization, QBEForm/QBEReport, visual demos and UI runtime tests.
+Roadmap: nested criteria, keyset pagination, multi-entity units of work,
+authorization hooks, QBEForm/QBEReport, visual demos and UI runtime tests.
 
 Local SDK unavailable at creation time; CI is configured to compile and run tests.
 SQL Server, Oracle, MySQL and PostgreSQL have provider implementations but still require

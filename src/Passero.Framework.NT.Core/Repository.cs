@@ -3,15 +3,27 @@ namespace Passero.Framework.NT;
 public enum DatabaseProvider { SqlServer, Oracle, MySql, PostgreSql, Sqlite }
 public enum OrmEngine { Dapper, EntityFrameworkCore }
 public enum ChangeKind { Insert, Update, Delete }
-public sealed record Filter(string Property, object? Value);
-public sealed record QuerySpec(int Offset = 0, int Limit = 100, IReadOnlyList<Filter>? Filters = null);
+public enum FilterOperator { Equal, NotEqual, GreaterThan, GreaterOrEqual, LessThan, LessOrEqual }
+public enum FilterMatch { All, Any }
+public sealed record Filter(string Property, object? Value, FilterOperator Operator = FilterOperator.Equal);
+public sealed record Sort(string Property, bool Descending = false);
+public sealed record QuerySpec(int Offset = 0, int Limit = 100, IReadOnlyList<Filter>? Filters = null,
+    IReadOnlyList<Sort>? Sorts = null, FilterMatch Match = FilterMatch.All);
 public sealed record Change<T>(ChangeKind Kind, T Item, T? Original = null) where T : class;
 
-/// <summary>Stateless persistence; each ApplyAsync call is an atomic transaction.</summary>
+/// <summary>Stateless persistence; each Apply call is an atomic transaction.</summary>
 public interface IPasseroRepository<T> where T : class, new()
 {
     Task<IReadOnlyList<T>> QueryAsync(QuerySpec query, CancellationToken cancellationToken = default);
     Task ApplyAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken = default);
+    /// <summary>Returns committed values in input order, including framework-managed versions and generated keys.</summary>
+    async Task<IReadOnlyList<T>> ApplyAndReturnAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken = default)
+    {
+        if (EntityMap<T>.Instance.Version is not null || EntityMap<T>.Instance.Identity is not null)
+            throw new NotSupportedException("Repository must implement committed-value propagation.");
+        await ApplyAsync(changes, cancellationToken);
+        return changes.Select(c => EntityMap<T>.Instance.Clone(c.Item)).ToArray();
+    }
 }
 public interface IRepositoryFactory
 {
@@ -19,6 +31,7 @@ public interface IRepositoryFactory
 }
 public sealed record DatabaseOptions(DatabaseProvider Provider, string ConnectionString, int CommandTimeout = 30)
 {
+    public override string ToString() => $"DatabaseOptions {{ Provider = {Provider}, CommandTimeout = {CommandTimeout}, ConnectionString = [redacted] }}";
     public void Validate()
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(ConnectionString);

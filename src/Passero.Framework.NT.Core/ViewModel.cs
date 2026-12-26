@@ -86,7 +86,7 @@ public class ViewModel<T>(IPasseroRepository<T> repository) : INotifyPropertyCha
         CheckClean();
         var requested = query ?? CurrentQuery;
         // Freeze filter collection before the asynchronous call.
-        var spec = requested with { Filters = requested.Filters?.ToArray() };
+        var spec = requested with { Filters = requested.Filters?.ToArray(), Sorts = requested.Sorts?.ToArray() };
         return RunAsync(async () =>
         {
             var result = await Repository.QueryAsync(spec, ct);
@@ -107,7 +107,8 @@ public class ViewModel<T>(IPasseroRepository<T> repository) : INotifyPropertyCha
         var inserting = _isNew;
         return RunAsync(async () =>
         {
-            await Repository.ApplyAsync([new(inserting ? ChangeKind.Insert : ChangeKind.Update, item, original)], ct);
+            var persisted = await Repository.ApplyAndReturnAsync([new(inserting ? ChangeKind.Insert : ChangeKind.Update, item, original)], ct);
+            item = _map.Clone(persisted.Single());
             if (inserting) { _items.Add(item); _index = Count - 1; }
             else _items[_index] = item;
             LoadPosition(_index);
@@ -120,7 +121,7 @@ public class ViewModel<T>(IPasseroRepository<T> repository) : INotifyPropertyCha
         var item = _map.Clone(_current);
         return RunAsync(async () =>
         {
-            await Repository.ApplyAsync([new(ChangeKind.Delete, item)], ct);
+            await Repository.ApplyAsync([new(ChangeKind.Delete, item, _shadow)], ct);
             _items.RemoveAt(_index);
             LoadPosition(Math.Min(_index, Count - 1));
         });
