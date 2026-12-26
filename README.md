@@ -77,6 +77,40 @@ await vm.SaveAsync();
 ```
 
 Models use DataAnnotations [Table], [Column], [Key], [NotMapped], validation.
+
+### Column aliases
+
+Use the standard `System.ComponentModel.DataAnnotations.Schema.ColumnAttribute`
+when a database column name is different from, or is not a valid C# property name:
+
+```csharp
+[Key, DatabaseGenerated(DatabaseGeneratedOption.None)]
+[Column("Customer ID")]
+public int CustomerId { get; set; }
+
+[Column("Order")]
+public string OrderName { get; set; } = "";
+
+[Column("Unit-Price"), Precision(12, 2)]
+public decimal UnitPrice { get; set; }
+```
+
+The attribute value is the exact physical database column name (do not include SQL
+identifier delimiters). The property name is the logical alias used by C#, ViewModel
+binding, filters and sorts. Dapper quotes the physical name for its dialect and
+selects it as the property name; EF Core maps it with HasColumnName. Both use the
+same mapping for INSERT, UPDATE, DELETE, keys and concurrency tokens, including
+original Shadow keys. No proprietary alias attribute is required. Names must match
+the actual schema's casing and identifier rules.
+
+The shared mutable-key and LIVE generated-value fixtures cover physical column
+names containing spaces, a hyphen and the reserved word Order, including aliased
+computed values, identity and concurrency columns. The first run exposed an Oracle
+EF Core provider limitation: its generated PL/SQL uses physical names as local
+identifiers. The EF repository now uses the existing parameterized relational
+write approach for Oracle non-simple column aliases, retaining EF type mappings,
+the transaction, generated-key RETURNING and post-write refresh. Ordinary EF
+tracked writes remain unchanged. Verified on 2026-12-26 at code commit [0793db8](https://github.com/gdelgiovine/PasseroFramework-NT/commit/0793db8070c4bcb4d90989d966d35acff7419aba): [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52011032351) and [LIVE database matrix](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52011032347) PASS (all ten DBMS/ORM combinations).
 The shared contract supports scalar POCOs with a public parameterless constructor,
 application-assigned single or composite keys (`[Key]`, EF `[PrimaryKey]`, or EF Id conventions),
 and one explicitly annotated Int32/Int64 identity primary key (`[DatabaseGenerated(DatabaseGeneratedOption.Identity)]`).

@@ -32,14 +32,14 @@ internal static class MutableKeyTests
                 await using (var ctx = new PasseroDbContext<MutableKeyRecord>(EfRepositoryFactory.CreateOptions<MutableKeyRecord>(options)))
                     await ctx.Database.ExecuteSqlRawAsync("""
                         CREATE TABLE MUTABLE_KEY_RECORD (
-                          TENANT INTEGER NOT NULL, CODE INTEGER NOT NULL, AMOUNT INTEGER NOT NULL,
-                          VERSION INTEGER NOT NULL, TOTAL INTEGER GENERATED ALWAYS AS (AMOUNT*2) STORED,
-                          PRIMARY KEY(TENANT,CODE))
+                          "Tenant ID" INTEGER NOT NULL, "Code-Number" INTEGER NOT NULL, "Order" INTEGER NOT NULL,
+                          "Revision No" INTEGER NOT NULL, "Total Value" INTEGER GENERATED ALWAYS AS ("Order"*2) STORED,
+                          PRIMARY KEY("Tenant ID","Code-Number"))
                         """);
                 IRepositoryFactory dapper = new DapperRepositoryFactory(options);
                 IRepositoryFactory ef = new EfRepositoryFactory(options);
                 await RunAsync(engine == OrmEngine.Dapper ? dapper : ef, engine == OrmEngine.Dapper ? ef : dapper);
-                Console.WriteLine($"PASS shadow and mutable primary keys: {engine}");
+                Console.WriteLine($"PASS column aliases, shadow and mutable primary keys: {engine}");
             }
             finally { File.Delete(path); }
         }
@@ -51,6 +51,13 @@ internal static class MutableKeyTests
         var reader = other.Create<MutableKeyRecord>();
         await repo.ApplyAsync([new(ChangeKind.Insert, new() { Tenant = 1, Code = 1, Amount = 10 }),
             new(ChangeKind.Insert, new() { Tenant = 1, Code = 2, Amount = 20 })]);
+        var map = EntityMap<MutableKeyRecord>.Instance;
+        Check(map.Fields.Single(x => x.Property.Name == nameof(MutableKeyRecord.Tenant)).Column == "Tenant ID" &&
+            map.Fields.Single(x => x.Property.Name == nameof(MutableKeyRecord.Amount)).Column == "Order", "Physical column aliases in model metadata");
+        var aliasQuery = new QuerySpec(Filters: [new(nameof(MutableKeyRecord.Tenant), 1)],
+            Sorts: [new(nameof(MutableKeyRecord.Code), true)], Limit: 1);
+        Check((await repo.QueryAsync(aliasQuery)).Single().Code == 2 &&
+            (await reader.QueryAsync(aliasQuery)).Single().Code == 2, "Both ORMs filter, sort and page using property names and quoted physical aliases");
         var vm = new ViewModel<MutableKeyRecord>(repo);
         await vm.LoadAsync();
         var original = vm.ModelItemShadow!;
@@ -101,15 +108,19 @@ internal static class MutableKeyTests
         await Expect<DBConcurrencyException>(() => repo.ApplyAsync([new(ChangeKind.Update, rollback, committed[0]),
             new(ChangeKind.Update, conflict, a)]));
         Check((await reader.QueryAsync(new())).All(x => x.Code != 8) && rollback.Version == committed[0].Version, "Rollback retains input and original database keys");
+        var deleting = committed.Single(x => x.Tenant == 3);
+        await repo.ApplyAsync([new(ChangeKind.Delete, deleting, deleting)]);
+        Check((await reader.QueryAsync(new())).Single().Tenant == 1, "Delete targets aliased composite key and concurrency column");
+        Console.WriteLine("PASS column aliases: physical names with spaces, hyphen and reserved word");
     }
 }
 
 [Table("MUTABLE_KEY_RECORD"), PrimaryKey(nameof(Tenant), nameof(Code))]
 public sealed class MutableKeyRecord
 {
-    [Column("TENANT")] public int Tenant { get; set; }
-    [Column("CODE")] public int Code { get; set; }
-    [Column("AMOUNT")] public int Amount { get; set; }
-    [ConcurrencyCheck, Column("VERSION")] public long Version { get; set; }
-    [DatabaseGenerated(DatabaseGeneratedOption.Computed), Column("TOTAL")] public int Total { get; set; }
+    [Column("Tenant ID")] public int Tenant { get; set; }
+    [Column("Code-Number")] public int Code { get; set; }
+    [Column("Order")] public int Amount { get; set; }
+    [ConcurrencyCheck, Column("Revision No")] public long Version { get; set; }
+    [DatabaseGenerated(DatabaseGeneratedOption.Computed), Column("Total Value")] public int Total { get; set; }
 }
