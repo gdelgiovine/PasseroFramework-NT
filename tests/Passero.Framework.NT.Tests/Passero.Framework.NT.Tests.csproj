@@ -6,4 +6,5 @@
     <ProjectReference Include="../../src/Passero.Framework.NT.EntityFramework/Passero.Framework.NT.EntityFramework.csproj" />
     <Compile Include="../../samples/Passero.Framework.NT.Sample/Customer.cs" Link="Customer.cs" />
   </ItemGroup>
+  <ItemGroup><None Update="Live/*.sql" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 </Project>

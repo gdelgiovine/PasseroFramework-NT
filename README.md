@@ -12,7 +12,7 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 - Store-generated computed columns and timestamp refresh within the write transaction.
 - Parameterized comparisons, multi-column ordering, ALL/ANY criteria and deterministic paging.
 - Dapper and EF Core cross-engine persistence and validation regression tests pass on Linux.
-- Live database integration beyond SQLite and UI runtime tests remain pending.
+- Separate LIVE integration workflow for SQL Server, Oracle, MySQL and PostgreSQL (both ORM engines); results must be checked on the current PR. UI runtime tests remain pending.
 
 ### 0.1.0 — 2026-12-26
 
@@ -174,7 +174,7 @@ public byte[] RowVersion { get; set; } = [];
   appropriate binary column and database-side generation (for example default and
   trigger). Oracle should use a comparable RAW column, not BLOB; configure the matching
   column type/length in the model and database. These provider-specific configurations
-  require integration validation; do not assume a SQL timestamp type is interchangeable.
+  are exercised by the LIVE suite; do not assume a SQL timestamp type is interchangeable.
 - Attributes describe generation, not the database expression or trigger. Provision
   the actual schema via migrations, DDL, or an external DbContext with the corresponding
   EF mappings (ValueGeneratedOnAddOrUpdate, write-ignore and concurrency token).
@@ -194,6 +194,46 @@ The current release implements typed QBE criteria at the data layer, not a graph
 Roadmap: nested criteria, keyset pagination, multi-entity units of work,
 authorization hooks, QBEForm/QBEReport, visual demos and UI runtime tests.
 
-Local SDK unavailable at creation time; CI is configured to compile and run tests.
-SQL Server, Oracle, MySQL and PostgreSQL have provider implementations but still require
-live integration validation; Wisej and WinForms-NT require runtime binding smoke tests.
+The pre-LIVE baseline passed the full Linux CI. Current LIVE and regression results
+are published in the PR checks; implementation is not proof of a passing run.
+Wisej and WinForms-NT still require runtime binding smoke tests.
+
+## LIVE integration tests
+
+The separate [LIVE database workflow](.github/workflows/live-databases.yml) runs
+on pull requests and manual dispatch, using four independent Linux runner jobs.
+Each job runs **Dapper and EF Core 10** against one actual disposable Docker database.
+The existing SQLite CI is unchanged.
+
+| Provider | Container | Binary timestamp |
+|---|---|---|
+| SQL Server | `mcr.microsoft.com/mssql/server:2022-latest` (Developer) | Native rowversion |
+| Oracle | `gvenzl/oracle-free:23-slim` | RAW(16), SYS_GUID default and update trigger |
+| MySQL | `mysql:8.4` | BINARY(16), UUID default and update trigger |
+| PostgreSQL | `postgres:17` | BYTEA, UUID trigger |
+
+The fixtures in `tests/Passero.Framework.NT.Tests/Live/` create the same logical
+schema with provider-specific DDL. Each engine runs CRUD, ViewModel AddNew/Save/Undo,
+parameterized QBE, null filters, paging, composite and generated keys, decimal
+precision, validation, cross-ORM optimistic concurrency (Int64 and binary token),
+computed values, and atomic rollback. Both ORM directions are exercised. SQLite
+retains its missing-trigger fail-closed regression test. The LIVE jobs fail rather
+than skip on unavailable connections, SQL errors or failed assertions.
+
+To run locally on Linux with Docker and the .NET 10 SDK (example PostgreSQL):
+
+```sh
+export GITHUB_ENV=$(mktemp)
+bash tests/Passero.Framework.NT.Tests/Live/start-db.sh PostgreSql
+# Import the generated connection string without evaluating its shell characters.
+export PASSERO_LIVE_CONNECTION="$(sed -n 's/^PASSERO_LIVE_CONNECTION=//p' "$GITHUB_ENV")"
+rm -f "$GITHUB_ENV"
+PASSERO_LIVE_DISPOSABLE=1 dotnet run --project tests/Passero.Framework.NT.Tests -c Release -- --live PostgreSql
+docker rm -f -v passero-live
+unset PASSERO_LIVE_CONNECTION
+```
+
+Use a new empty disposable database only. The suite creates tables and clears its
+own rows between engines; it is not intended for any production or shared database.
+No production credentials or external database services are required. The CI
+removes containers and volumes even after a failure.

@@ -1,0 +1,38 @@
+name: LIVE database integration
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    name: LIVE / ${{ matrix.db }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [SqlServer, Oracle, MySql, PostgreSql]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build integration test executable
+        run: dotnet build tests/Passero.Framework.NT.Tests/Passero.Framework.NT.Tests.csproj -c Release
+      - name: Start disposable database
+        shell: bash
+        env:
+          DB: ${{ matrix.db }}
+        run: bash tests/Passero.Framework.NT.Tests/Live/start-db.sh "$DB"
+      - name: Run both ORM engines against the real database
+        env:
+          PASSERO_LIVE_DISPOSABLE: '1'
+          DB: ${{ matrix.db }}
+        run: dotnet run --project tests/Passero.Framework.NT.Tests -c Release --no-build -- --live "$DB"
+      - name: Database diagnostics
+        if: failure()
+        run: docker logs passero-live || true
+      - name: Remove disposable database
+        if: always()
+        run: docker rm -f -v passero-live || true

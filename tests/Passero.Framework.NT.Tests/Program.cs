@@ -15,6 +15,14 @@ static async Task Throws(Func<Task> action, string message)
     throw new Exception(message);
 }
 
+if (args.Length != 0)
+{
+    if (args.Length != 2 || args[0] != "--live")
+        throw new ArgumentException("Usage: --live SqlServer|Oracle|MySql|PostgreSql");
+    await LiveTests.RunAsync(args[1]);
+    return;
+}
+
 foreach (var provider in Enum.GetValues<DatabaseProvider>())
 {
     var repo = new DapperRepository<Customer>(new(provider, "not-opened"));
