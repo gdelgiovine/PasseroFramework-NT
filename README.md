@@ -13,7 +13,7 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 - Parameterized comparisons, multi-column ordering, ALL/ANY criteria and deterministic paging.
 - Dapper and EF Core cross-engine persistence and validation regression tests pass on Linux.
 - Editable application-assigned primary keys using original Shadow snapshots, including composite key changes and transactional cross-ORM updates.
-- Separate LIVE integration workflow for SQL Server, Oracle, MySQL and PostgreSQL (both ORM engines); results must be checked on the current PR. UI runtime tests remain pending.
+- Separate LIVE integration workflow for SQL Server, Oracle, MySQL and PostgreSQL: both ORM engines passed all four jobs. UI runtime tests remain pending.
 
 ### 0.1.0 — 2026-12-26
 
@@ -209,11 +209,17 @@ The current release implements typed QBE criteria at the data layer, not a graph
 Roadmap: nested criteria, keyset pagination, multi-entity units of work,
 authorization hooks, QBEForm/QBEReport, visual demos and UI runtime tests.
 
-The first LIVE run passed the standard Linux/SQLite CI and both ORM engines on
-SQL Server and PostgreSQL. MySQL initially failed at trigger creation with binary
-logging enabled, and Oracle at virtual-column length validation. The disposable
-MySQL configuration and Oracle DDL have been corrected; the current PR checks must
-confirm the fixes and mutable-key regression tests before claiming a pass.
+Verified on 2026-12-26 at code commit [92ce03c](https://github.com/gdelgiovine/PasseroFramework-NT/commit/92ce03c5945fc86f1dd1d9f31757c6f88e6d47e3): the [full Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52009748318) and the [LIVE matrix](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52009748391) both passed. The first run exposed MySQL binary logging restrictions on triggers and Oracle virtual-column length; both fixture corrections passed the rerun.
+
+| Real database / version | Dapper | EF Core 10 |
+|---|---|---|
+| SQLite | PASS | PASS |
+| SQL Server 16.00.4335 | PASS | PASS |
+| Oracle 23.26.4.0.0 | PASS | PASS |
+| MySQL 8.4.13 | PASS | PASS |
+| PostgreSQL 17.12 | PASS | PASS |
+
+All ten DBMS/ORM combinations passed, including original-shadow primary-key changes, generated-value refresh, optimistic concurrency and transactional rollback. These results cover the specified fixture versions; graphical UI runtime and other DBMS versions are not certified.
 Wisej and WinForms-NT still require runtime binding smoke tests.
 
 ## LIVE integration tests
