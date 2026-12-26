@@ -3,6 +3,26 @@
 C# / .NET 10 MVVM framework inspired by PasseroFramework.Dev, with a portable core,
 interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinForms-NT UI adapters.
 
+## Version history
+
+### 0.2.0 — 2026-12-26
+
+- Shared EF Core and DataAnnotations model definitions for both ORM engines.
+- Composite and database-generated identity keys; optimistic concurrency using an Int64 version.
+- Parameterized comparisons, multi-column ordering, ALL/ANY criteria and deterministic paging.
+- Dapper and EF Core cross-engine persistence and validation regression tests pass on Linux.
+- Live database integration beyond SQLite and UI runtime tests remain pending.
+
+### 0.1.0 — 2026-12-26
+
+- Initial .NET 10 MVVM core, Dapper and EF Core repositories for five database providers.
+- Wisej.NET and WinForms-NT adapters, sample application and SQLite regression coverage.
+- Linux-only CI for the complete solution.
+
+## Maintenance
+
+Before every merge, update this README with the version and relevant changes, verified test outcomes and remaining limitations. See [AGENTS.md](AGENTS.md).
+
 ## Build and verification
 
 ```sh
@@ -23,7 +43,7 @@ runs the tests and samples on a single Linux runner (`ubuntu-latest`). No databa
 |---|---|
 | Core | Generic POCO metadata, IPasseroRepository, QuerySpec, ViewModel, detached edit buffer, validation |
 | Dapper | Dapper CRUD, connection factories, parameterized SQL, five SQL dialects, atomic batches |
-| EntityFramework | EF Core CRUD, DbContext factory, LINQ equality filters, atomic batches |
+| EntityFramework | EF Core CRUD, DbContext factory, LINQ criteria and sorting, atomic batches |
 | Wisej | Wisej.Web BindingSource and DataNavigator components |
 | WinFormsNT | System.Windows.Forms API via IceTeaGroup.WinForms-NT; shared adapter source |
 | Sample | CLI demonstrating the same ViewModel with either ORM and SQLite |
@@ -63,7 +83,7 @@ The framework initializes its version to 1, increments it on updates and compare
 Generated keys and versions propagate to the ViewModel only after commit. Annotations and column casing must
 match the actual database schema (especially quoted Oracle identifiers).
 Use the EF factory's typed context, or supply a fresh application DbContext per operation
-with matching scalar entity mapping and non-generated keys. The framework never creates
+with matching scalar entity mapping and compatible key generation. The framework never creates
 production schemas automatically. The sample/tests create disposable SQLite databases.
 
 A batch passed to ApplyAsync is one transaction; exceptions abort it. Missing rows
@@ -137,7 +157,7 @@ public sealed class Product
 This is a new API, not a binary-compatible port. The design follows the source
 framework's generic ViewModel, repository abstraction, shadow state, DataNavigator,
 and QBE idea, but decouples UI and database technologies. No source project is modified.
-The first release implements equality QBE at the data layer, not a graphical QBEForm.
+The current release implements typed QBE criteria at the data layer, not a graphical QBEForm.
 Roadmap: nested criteria, keyset pagination, multi-entity units of work,
 authorization hooks, QBEForm/QBEReport, visual demos and UI runtime tests.
 
