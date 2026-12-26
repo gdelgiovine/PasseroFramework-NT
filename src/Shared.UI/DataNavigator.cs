@@ -43,7 +43,7 @@ public sealed class BindingAdapter<T> : IDisposable where T : class, new()
 }
 
 /// <summary>Platform-specific component, with the same API on both UI targets.</summary>
-public sealed class DataNavigator<T> : Component where T : class, new()
+public sealed class DataNavigator<T> : System.ComponentModel.Component where T : class, new()
 {
     private readonly ViewModel<T> _vm;
     private readonly BindingAdapter<T> _binding;
