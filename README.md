@@ -77,6 +77,35 @@ await vm.SaveAsync();
 ```
 
 Models use DataAnnotations [Table], [Column], [Key], [NotMapped], validation.
+
+### Column aliases
+
+Use the standard `System.ComponentModel.DataAnnotations.Schema.ColumnAttribute`
+when a database column name is different from, or is not a valid C# property name:
+
+```csharp
+[Key, DatabaseGenerated(DatabaseGeneratedOption.None)]
+[Column("Customer ID")]
+public int CustomerId { get; set; }
+
+[Column("Order")]
+public string OrderName { get; set; } = "";
+
+[Column("Unit-Price"), Precision(12, 2)]
+public decimal UnitPrice { get; set; }
+```
+
+The attribute value is the exact physical database column name (do not include SQL
+identifier delimiters). The property name is the logical alias used by C#, ViewModel
+binding, filters and sorts. Dapper quotes the physical name for its dialect and
+selects it as the property name; EF Core maps it with HasColumnName. Both use the
+same mapping for INSERT, UPDATE, DELETE, keys and concurrency tokens, including
+original Shadow keys. No proprietary alias attribute is required. Names must match
+the actual schema's casing and identifier rules.
+
+The shared mutable-key regression fixture now deliberately covers physical column
+names containing spaces, a hyphen and the reserved word Order, including aliased
+computed values and concurrency columns. This expanded test is pending CI verification.
 The shared contract supports scalar POCOs with a public parameterless constructor,
 application-assigned single or composite keys (`[Key]`, EF `[PrimaryKey]`, or EF Id conventions),
 and one explicitly annotated Int32/Int64 identity primary key (`[DatabaseGenerated(DatabaseGeneratedOption.Identity)]`).

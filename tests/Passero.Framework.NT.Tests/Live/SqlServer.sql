@@ -8,4 +8,4 @@ CREATE TABLE [ANNOTATED_MODEL] ([Id] int PRIMARY KEY, [Code] varchar(4) NOT NULL
 -- batch
 CREATE TABLE [LIVE_GENERATED_LINE] ([ID] int IDENTITY PRIMARY KEY, [QTY] int NOT NULL, [PRICE] int NOT NULL, [TOTAL] AS ([QTY]*[PRICE]), [LABEL] AS ('Line '+CONVERT(varchar(10),[QTY])), [TOKEN] rowversion NOT NULL)
 -- batch
-CREATE TABLE [MUTABLE_KEY_RECORD] ([TENANT] int NOT NULL, [CODE] int NOT NULL, [AMOUNT] int NOT NULL, [VERSION] bigint NOT NULL, [TOTAL] AS ([AMOUNT]*2), PRIMARY KEY ([TENANT],[CODE]))
+CREATE TABLE [MUTABLE_KEY_RECORD] ([Tenant ID] int NOT NULL, [Code-Number] int NOT NULL, [Order] int NOT NULL, [Revision No] bigint NOT NULL, [Total Value] AS ([Order]*2), PRIMARY KEY ([Tenant ID],[Code-Number]))

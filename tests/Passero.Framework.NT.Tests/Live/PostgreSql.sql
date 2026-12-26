@@ -12,4 +12,4 @@ CREATE FUNCTION passero_token() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW
 -- batch
 CREATE TRIGGER passero_token BEFORE INSERT OR UPDATE ON "LIVE_GENERATED_LINE" FOR EACH ROW EXECUTE FUNCTION passero_token()
 -- batch
-CREATE TABLE "MUTABLE_KEY_RECORD" ("TENANT" integer NOT NULL, "CODE" integer NOT NULL, "AMOUNT" integer NOT NULL, "VERSION" bigint NOT NULL, "TOTAL" integer GENERATED ALWAYS AS ("AMOUNT"*2) STORED, PRIMARY KEY ("TENANT","CODE"))
+CREATE TABLE "MUTABLE_KEY_RECORD" ("Tenant ID" integer NOT NULL, "Code-Number" integer NOT NULL, "Order" integer NOT NULL, "Revision No" bigint NOT NULL, "Total Value" integer GENERATED ALWAYS AS ("Order"*2) STORED, PRIMARY KEY ("Tenant ID","Code-Number"))
