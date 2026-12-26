@@ -19,7 +19,7 @@ public interface IPasseroRepository<T> where T : class, new()
     /// <summary>Returns committed values in input order, including framework-managed versions and generated keys.</summary>
     async Task<IReadOnlyList<T>> ApplyAndReturnAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken = default)
     {
-        if (EntityMap<T>.Instance.Version is not null || EntityMap<T>.Instance.Identity is not null)
+        if (EntityMap<T>.Instance.Version is not null || EntityMap<T>.Instance.Identity is not null || EntityMap<T>.Instance.RequiresRefresh)
             throw new NotSupportedException("Repository must implement committed-value propagation.");
         await ApplyAsync(changes, cancellationToken);
         return changes.Select(c => EntityMap<T>.Instance.Clone(c.Item)).ToArray();

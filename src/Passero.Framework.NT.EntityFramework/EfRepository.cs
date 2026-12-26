@@ -2,6 +2,7 @@ using System.Data;
 using System.Linq.Expressions;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace Passero.Framework.NT.EntityFramework;
 
@@ -33,6 +34,9 @@ public sealed class PasseroDbContext<T>(DbContextOptions<PasseroDbContext<T>> op
         var map = EntityMap<T>.Instance;
         var entity = modelBuilder.Entity<T>();
         entity.ToTable(map.Table, map.Schema);
+        // Both dialects have restrictions on RETURNING/OUTPUT for trigger-backed generated columns.
+        if (map.RequiresRefresh && Database.IsSqlite()) entity.ToTable(tb => tb.UseSqlReturningClause(false));
+        if (map.RequiresRefresh && Database.IsSqlServer()) entity.ToTable(tb => tb.UseSqlOutputClause(false));
         entity.HasKey(map.Keys.Select(p => p.Name).ToArray());
         foreach (var p in map.Properties)
         {
@@ -47,8 +51,14 @@ public sealed class PasseroDbContext<T>(DbContextOptions<PasseroDbContext<T>> op
             }
             if (field.Unicode is { } unicode) property.IsUnicode(unicode);
             if (p == map.Identity) property.ValueGeneratedOnAdd();
+            else if (map.Computed.Contains(p))
+            {
+                property.ValueGeneratedOnAddOrUpdate();
+                property.Metadata.SetBeforeSaveBehavior(PropertySaveBehavior.Ignore);
+                property.Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
+            }
             else property.ValueGeneratedNever();
-            if (p == map.Version) property.IsConcurrencyToken();
+            if (p == map.ConcurrencyToken) property.IsConcurrencyToken();
         }
     }
 }
@@ -114,6 +124,7 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory) : IPasseroRe
         var batch = changes.Select(_map.PrepareChange).ToArray();
         if (batch.Length == 0) return [];
         await using var db = contextFactory();
+        ValidateGeneratedMapping(db);
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
         try
         {
@@ -125,18 +136,28 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory) : IPasseroRe
                     case ChangeKind.Update:
                         var entry = db.Attach(change.Item);
                         foreach (var p in _map.Writable) entry.Property(p.Name).IsModified = true;
-                        if (_map.Version is { } version)
+                        if (_map.ConcurrencyToken is { } version)
                             entry.Property(version.Name).OriginalValue = version.GetValue(change.Original!);
                         break;
                     case ChangeKind.Delete:
                         var deleted = db.Set<T>().Remove(change.Item);
-                        if (_map.Version is { } token)
+                        if (_map.ConcurrencyToken is { } token)
                             deleted.Property(token.Name).OriginalValue = token.GetValue(change.Original!);
                         break;
                     default: throw new ArgumentOutOfRangeException();
                 }
                 if (await db.SaveChangesAsync(cancellationToken) != 1)
                     throw new DBConcurrencyException("Expected one changed entity.");
+                if (change.Kind != ChangeKind.Delete && _map.RequiresRefresh)
+                {
+                    var refreshed = db.Entry(change.Item);
+                    // Do not trust generated values returned by the DML statement: AFTER triggers
+                    // can update the token. Reload inside the same transaction before publishing the result.
+                    await refreshed.ReloadAsync(cancellationToken);
+                    if (refreshed.State == EntityState.Detached)
+                        throw new DBConcurrencyException("The generated row could not be reloaded.");
+                    _map.ApplyGeneratedValues(change.Item, change.Item, change);
+                }
                 db.ChangeTracker.Clear();
             }
             await tx.CommitAsync(cancellationToken);
@@ -147,4 +168,20 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory) : IPasseroRe
         }
         return batch.Select(c => c.Item).ToArray();
     }
+    private void ValidateGeneratedMapping(DbContext db)
+    {
+        if (!_map.RequiresRefresh) return;
+        var entity = db.Model.FindEntityType(typeof(T)) ??
+            throw new InvalidOperationException("The supplied DbContext does not map this entity.");
+        foreach (var p in _map.Computed)
+        {
+            var property = entity.FindProperty(p.Name);
+            if (property is null || property.ValueGenerated != ValueGenerated.OnAddOrUpdate ||
+                property.GetBeforeSaveBehavior() != PropertySaveBehavior.Ignore ||
+                property.GetAfterSaveBehavior() != PropertySaveBehavior.Ignore ||
+                p == _map.Timestamp && !property.IsConcurrencyToken)
+                throw new InvalidOperationException($"DbContext mapping for generated property {p.Name} is incompatible.");
+        }
+    }
+
 }

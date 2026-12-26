@@ -8,7 +8,8 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 ### 0.2.0 — 2026-12-26
 
 - Shared EF Core and DataAnnotations model definitions for both ORM engines.
-- Composite and database-generated identity keys; optimistic concurrency using an Int64 version.
+- Composite and database-generated identity keys; optimistic concurrency using an Int64 version or database-generated binary timestamp.
+- Store-generated computed columns and timestamp refresh within the write transaction.
 - Parameterized comparisons, multi-column ordering, ALL/ANY criteria and deterministic paging.
 - Dapper and EF Core cross-engine persistence and validation regression tests pass on Linux.
 - Live database integration beyond SQLite and UI runtime tests remain pending.
@@ -80,7 +81,8 @@ application-assigned single or composite keys (`[Key]`, EF `[PrimaryKey]`, or EF
 and one explicitly annotated Int32/Int64 identity primary key (`[DatabaseGenerated(DatabaseGeneratedOption.Identity)]`).
 For optimistic concurrency annotate a non-key `long` with `[ConcurrencyCheck]`.
 The framework initializes its version to 1, increments it on updates and compares the original version on updates/deletes.
-Generated keys and versions propagate to the ViewModel only after commit. Annotations and column casing must
+Alternatively use `[Timestamp]` on a `byte[]` property backed by a database-generated token.
+Generated keys, versions and computed column values propagate to the ViewModel only after commit. Annotations and column casing must
 match the actual database schema (especially quoted Oracle identifiers).
 Use the EF factory's typed context, or supply a fresh application DbContext per operation
 with matching scalar entity mapping and compatible key generation. The framework never creates
@@ -92,7 +94,7 @@ original snapshot; external writers must increment the same version column. Both
 for stale writes. `ApplyAndReturnAsync` returns committed values in input order without mutating caller inputs.
 `QuerySpec` supports typed equality, inequality, range comparisons, IS NULL/IS NOT NULL, ALL/ANY matching,
 multiple sorts with primary key tie-breakers, and bounded offset paging. It does not parse arbitrary SQL.
-Database collation and native type limits remain provider-specific. Identity-only tables and computed columns are not supported.
+Database collation and native type limits remain provider-specific. Tables without insertable columns are not supported.
 
 ### Wisej / WinForms-NT
 
@@ -149,8 +151,39 @@ public sealed class Product
   Identity generation is explicit so both engines agree. [Column(TypeName)] and [Index] apply
   to EF schema generation; Dapper uses the existing database schema and its constraints.
 - [NotMapped] scalar UI validation fields are copied with the edit buffer but never persisted.
-  Navigation/owned entities, computed columns, database-generated rowversion and keyless
-  writable entities are outside the current common contract.
+  Navigation/owned entities and keyless writable entities are outside the current common contract.
+
+## Database-generated columns and timestamps
+
+```csharp
+[DatabaseGenerated(DatabaseGeneratedOption.Computed)]
+public decimal Total { get; set; }
+
+[Timestamp]
+public byte[] RowVersion { get; set; } = [];
+```
+
+- A computed column is selected but excluded from inserts and updates; its value is
+  retrieved inside the write transaction. Store-generated properties are read-only
+  in model metadata and cannot be changed during an update.
+- A timestamp is a binary **concurrency token**, not a date/time. Both engines match
+  the original token in UPDATE/DELETE. The database must generate a new, nonempty
+  token atomically on insert and every update. An unchanged token aborts the transaction.
+  Use either one timestamp or one framework-managed Int64 concurrency version.
+- SQL Server uses native rowversion. PostgreSQL, MySQL, Oracle, and SQLite require an
+  appropriate binary column and database-side generation (for example default and
+  trigger). Oracle should use a comparable RAW column, not BLOB; configure the matching
+  column type/length in the model and database. These provider-specific configurations
+  require integration validation; do not assume a SQL timestamp type is interchangeable.
+- Attributes describe generation, not the database expression or trigger. Provision
+  the actual schema via migrations, DDL, or an external DbContext with the corresponding
+  EF mappings (ValueGeneratedOnAddOrUpdate, write-ignore and concurrency token).
+  The typed EF context disables RETURNING/OUTPUT for SQLite/SQL Server tables with
+  generated fields to accommodate triggers, and both repositories refresh after DML.
+  DataAnnotations on store-generated fields do not prevent an insert before values exist.
+- SQLite regression tests use a generated column, binary default and AFTER UPDATE
+  trigger; verify cross-engine stale updates/deletes, generated values, rollback, undo,
+  and fail-closed behavior when the trigger is missing.
 
 ## Initial scope and validation
 

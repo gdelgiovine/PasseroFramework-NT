@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 using System.Globalization;
 using System.Numerics;
 using System.Reflection;
@@ -8,8 +9,11 @@ namespace Passero.Framework.NT;
 
 /// <summary>Database and validation facets derived from standard .NET and EF Core attributes.</summary>
 public sealed record ModelField(PropertyInfo Property, string Column, bool Required, int? MaxLength,
-    int? Precision, int? Scale, bool? Unicode, bool IsKey)
+    int? Precision, int? Scale, bool? Unicode, bool IsKey,
+    bool IsComputed = false, bool IsIdentity = false, bool IsConcurrencyToken = false)
 {
+    public bool IsReadOnly => IsComputed || IsIdentity || IsConcurrencyToken;
+
     internal static ModelField Create(PropertyInfo property, string column, NullabilityInfoContext nullability, bool key)
     {
         var maxLength = property.GetCustomAttribute<MaxLengthAttribute>()?.Length;
@@ -19,11 +23,16 @@ public sealed record ModelField(PropertyInfo Property, string Column, bool Requi
         if (precision is not null && (precision.Precision <= 0 || precision.Precision > byte.MaxValue ||
             precision.Scale < 0 || precision.Scale > precision.Precision))
             throw new InvalidOperationException($"Invalid precision on {property.Name}.");
-        bool required = key || property.IsDefined(typeof(RequiredAttribute)) ||
+        var generated = property.GetCustomAttribute<DatabaseGeneratedAttribute>()?.DatabaseGeneratedOption;
+        bool timestamp = property.IsDefined(typeof(TimestampAttribute));
+        bool required = key || timestamp || property.IsDefined(typeof(RequiredAttribute)) ||
             property.PropertyType.IsValueType && Nullable.GetUnderlyingType(property.PropertyType) is null ||
             !property.PropertyType.IsValueType && nullability.Create(property).ReadState == NullabilityState.NotNull;
         return new(property, column, required, max, precision?.Precision, precision?.Scale,
-            property.GetCustomAttribute<UnicodeAttribute>()?.IsUnicode, key);
+            property.GetCustomAttribute<UnicodeAttribute>()?.IsUnicode, key,
+            timestamp || generated == DatabaseGeneratedOption.Computed,
+            generated == DatabaseGeneratedOption.Identity,
+            timestamp || property.IsDefined(typeof(ConcurrencyCheckAttribute)));
     }
 
     internal static bool FitsDecimal(decimal value, int precision, int? scale)

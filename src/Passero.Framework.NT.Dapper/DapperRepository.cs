@@ -38,8 +38,7 @@ public sealed class DapperRepository<T> : IPasseroRepository<T> where T : class,
     {
         _map.ValidateQuery(query);
         var parameters = new DynamicParameters();
-        var columns = string.Join(", ", _map.Properties.Select(p =>
-            $"{_dialect.Quote(_map.Column(p))} AS {_dialect.Quote(p.Name)}"));
+        var columns = SelectColumns;
         var predicates = new List<string>();
         foreach (var filter in query.Filters ?? [])
         {
@@ -71,6 +70,8 @@ public sealed class DapperRepository<T> : IPasseroRepository<T> where T : class,
             $"{_dialect.Quote(_map.Column(_map.Property(sort.Property)))}{(sort.Descending ? " DESC" : "")}"));
         return ($"SELECT {columns} FROM {Table}{where} ORDER BY {order} {_dialect.Paging}", parameters);
     }
+    private string SelectColumns => string.Join(", ", _map.Properties.Select(p =>
+        $"{_dialect.Quote(_map.Column(p))} AS {_dialect.Quote(p.Name)}"));
     private string Table => _map.Schema is null ? _dialect.Quote(_map.Table) :
         $"{_dialect.Quote(_map.Schema)}.{_dialect.Quote(_map.Table)}";
     public async Task<IReadOnlyList<T>> QueryAsync(QuerySpec query, CancellationToken cancellationToken = default)
@@ -122,6 +123,21 @@ public sealed class DapperRepository<T> : IPasseroRepository<T> where T : class,
                 var count = await connection.ExecuteAsync(cmd);
                 if (count != 1) throw new DBConcurrencyException($"Expected one affected row, got {count}.");
             }
+            if (change.Kind != ChangeKind.Delete && _map.RequiresRefresh)
+            {
+                var predicates = new List<string>();
+                var refreshArgs = new DynamicParameters();
+                foreach (var key in _map.Keys)
+                {
+                    var name = $"k{predicates.Count}";
+                    predicates.Add($"{_dialect.Quote(_map.Column(key))} = {_dialect.Parameter(name)}");
+                    refreshArgs.Add(name, key.GetValue(change.Item));
+                }
+                var refreshed = await connection.QuerySingleAsync<T>(new CommandDefinition(
+                    $"SELECT {SelectColumns} FROM {Table} WHERE {string.Join(" AND ", predicates)}",
+                    refreshArgs, tx, _options.CommandTimeout, cancellationToken: cancellationToken));
+                _map.ApplyGeneratedValues(change.Item, refreshed, change);
+            }
         }
         await tx.CommitAsync(cancellationToken);
         return batch.Select(c => c.Item).ToArray();
@@ -138,15 +154,16 @@ public sealed class DapperRepository<T> : IPasseroRepository<T> where T : class,
                 predicates.Add($"{_dialect.Quote(_map.Column(key))} = {_dialect.Parameter(param)}");
                 args.Add(param, key.GetValue(change.Item));
             }
-            if (_map.Version is { } version)
+            if (_map.ConcurrencyToken is { } version)
             {
                 predicates.Add($"{_dialect.Quote(_map.Column(version))} = {_dialect.Parameter("originalVersion")}");
-                args.Add("originalVersion", version.GetValue(change.Original!));
+                args.Add("originalVersion", version.GetValue(change.Original!),
+                    dbType: version == _map.Timestamp ? DbType.Binary : null);
             }
         }
         var where = string.Join(" AND ", predicates);
         if (change.Kind == ChangeKind.Delete) return ($"DELETE FROM {Table} WHERE {where}", args);
-        var properties = change.Kind == ChangeKind.Insert ? _map.Properties.Where(p => p != _map.Identity).ToArray() : _map.Writable.ToArray();
+        var properties = change.Kind == ChangeKind.Insert ? _map.Insertable.ToArray() : _map.Writable.ToArray();
         var columns = new List<string>();
         var values = new List<string>();
         for (int i = 0; i < properties.Length; i++)

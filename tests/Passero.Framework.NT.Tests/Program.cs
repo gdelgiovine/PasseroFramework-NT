@@ -80,3 +80,4 @@ foreach (var engine in Enum.GetValues<OrmEngine>())
 
 await AdvancedTests.RunAsync();
 await AnnotationTests.RunAsync();
+await GeneratedColumnTests.RunAsync();
