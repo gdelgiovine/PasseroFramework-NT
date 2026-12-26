@@ -35,7 +35,7 @@ case "${1:?database provider required}" in
   MySql)
     docker run -d --name passero-live -p 127.0.0.1:3306:3306 \
       -e MYSQL_ROOT_PASSWORD="$password" -e MYSQL_DATABASE=passero -e MYSQL_USER=passero -e MYSQL_PASSWORD="$password" \
-      mysql:8.4
+      mysql:8.4 --skip-log-bin
     connection="Server=127.0.0.1;Port=3306;Database=passero;User ID=passero;Password=$password;Connection Timeout=5;AllowPublicKeyRetrieval=True;SslMode=Disabled"
     ;;
   PostgreSql)

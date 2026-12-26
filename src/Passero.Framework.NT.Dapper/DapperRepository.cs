@@ -152,7 +152,7 @@ public sealed class DapperRepository<T> : IPasseroRepository<T> where T : class,
             {
                 var param = $"k{predicates.Count}";
                 predicates.Add($"{_dialect.Quote(_map.Column(key))} = {_dialect.Parameter(param)}");
-                args.Add(param, key.GetValue(change.Item));
+                args.Add(param, key.GetValue(change.Original ?? change.Item));
             }
             if (_map.ConcurrencyToken is { } version)
             {
@@ -163,7 +163,7 @@ public sealed class DapperRepository<T> : IPasseroRepository<T> where T : class,
         }
         var where = string.Join(" AND ", predicates);
         if (change.Kind == ChangeKind.Delete) return ($"DELETE FROM {Table} WHERE {where}", args);
-        var properties = change.Kind == ChangeKind.Insert ? _map.Insertable.ToArray() : _map.Writable.ToArray();
+        var properties = change.Kind == ChangeKind.Insert ? _map.Insertable.ToArray() : _map.UpdateProperties(change).ToArray();
         var columns = new List<string>();
         var values = new List<string>();
         for (int i = 0; i < properties.Length; i++)

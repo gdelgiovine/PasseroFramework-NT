@@ -149,6 +149,14 @@ public sealed class EntityMap<T> where T : class, new()
                 throw new NotSupportedException($"Ordering comparison is unsupported for {type.Name}.");
         }
     }
+    public bool HasKeyChange(Change<T> change) => change.Kind == ChangeKind.Update && change.Original is not null &&
+        Keys.Any(p => !ValuesEqual(p.GetValue(change.Item), p.GetValue(change.Original)));
+
+    // Preserve the usual non-key update path; only changed application-assigned keys enter SET.
+    public IReadOnlyList<PropertyInfo> UpdateProperties(Change<T> change) =>
+        Insertable.Where(p => !Keys.Contains(p) || change.Original is not null &&
+            !ValuesEqual(p.GetValue(change.Item), p.GetValue(change.Original))).ToArray();
+
     public Change<T> PrepareChange(Change<T> change)
     {
         ArgumentNullException.ThrowIfNull(change);
@@ -211,10 +219,16 @@ public sealed class EntityMap<T> where T : class, new()
             if (key == Identity && change.Kind == ChangeKind.Insert &&
                 !Equals(value, Activator.CreateInstance(key.PropertyType)))
                 throw new ValidationException("An identity key must be unset on insert.");
-            if (change.Original is not null && change.Kind != ChangeKind.Insert && !ValuesEqual(value, key.GetValue(change.Original)))
-                throw new InvalidOperationException("Primary keys cannot be edited.");
+            if (change.Original is not null && change.Kind != ChangeKind.Insert)
+            {
+                var originalKey = key.GetValue(change.Original);
+                if (originalKey is null || originalKey is string originalText && string.IsNullOrWhiteSpace(originalText))
+                    throw new ValidationException("An original primary key is required.");
+                if (!ValuesEqual(value, originalKey) && (key == Identity || change.Kind == ChangeKind.Delete))
+                    throw new InvalidOperationException("Identity keys cannot be edited; delete requires matching original keys.");
+            }
         }
-        if (change.Kind == ChangeKind.Update && (change.Original is null || Writable.Count == 0))
+        if (change.Kind == ChangeKind.Update && (change.Original is null || UpdateProperties(change).Count == 0))
             throw new InvalidOperationException("Update requires an original snapshot and writable columns.");
         if (Version is not null)
         {

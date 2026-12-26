@@ -3,6 +3,8 @@ using System.Linq.Expressions;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Passero.Framework.NT.EntityFramework;
 
@@ -130,6 +132,11 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory) : IPasseroRe
         {
             foreach (var change in batch)
             {
+                if (_map.HasKeyChange(change))
+                {
+                    await UpdateKeyAsync(db, change, cancellationToken);
+                    continue;
+                }
                 switch (change.Kind)
                 {
                     case ChangeKind.Insert: db.Set<T>().Add(change.Item); break;
@@ -168,6 +175,48 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory) : IPasseroRe
         }
         return batch.Select(c => c.Item).ToArray();
     }
+    // EF tracking intentionally forbids changing primary key values. Use an actual
+    // parameterized relational UPDATE, not DELETE+INSERT (which changes FK/trigger semantics).
+    // EF supplies the mapped column names, provider quoting and typed parameters,
+    // and executes the command in the same DbContext transaction as the rest of the batch.
+    private async Task UpdateKeyAsync(DbContext db, Change<T> change, CancellationToken ct)
+    {
+        var entity = db.Model.FindEntityType(typeof(T)) ??
+            throw new InvalidOperationException("The supplied DbContext does not map this entity.");
+        var table = entity.GetTableName() ?? throw new InvalidOperationException("The entity has no table mapping.");
+        var schema = entity.GetSchema();
+        var store = StoreObjectIdentifier.Table(table, schema);
+        var sql = db.GetService<ISqlGenerationHelper>();
+        await using var parameterFactory = db.Database.GetDbConnection().CreateCommand();
+        var parameters = new List<object>();
+        string Assignment(PropertyInfo p, object? value)
+        {
+            var property = entity.FindProperty(p.Name) ??
+                throw new InvalidOperationException($"Missing EF mapping for {p.Name}.");
+            var column = property.GetColumnName(store) ??
+                throw new InvalidOperationException($"Missing column mapping for {p.Name}.");
+            var name = $"p{parameters.Count}";
+            parameters.Add(property.GetRelationalTypeMapping().CreateParameter(parameterFactory,
+                sql.GenerateParameterName(name), value, property.IsNullable));
+            return $"{sql.DelimitIdentifier(column)} = {sql.GenerateParameterNamePlaceholder(name)}";
+        }
+        var sets = _map.UpdateProperties(change).Select(p => Assignment(p, p.GetValue(change.Item))).ToArray();
+        var predicates = _map.Keys.Select(p => Assignment(p, p.GetValue(change.Original!))).ToList();
+        if (_map.ConcurrencyToken is { } token)
+            predicates.Add(Assignment(token, token.GetValue(change.Original!)));
+        var statement = $"UPDATE {sql.DelimitIdentifier(table, schema)} SET {string.Join(", ", sets)} WHERE {string.Join(" AND ", predicates)}";
+        if (await db.Database.ExecuteSqlRawAsync(statement, parameters, ct) != 1)
+            throw new DBConcurrencyException("The original key or concurrency token no longer matches a row.");
+        if (_map.RequiresRefresh)
+        {
+            var keys = _map.Keys.Select(p => p.GetValue(change.Item)).ToArray();
+            var persisted = await db.Set<T>().FindAsync(keys, ct) ??
+                throw new DBConcurrencyException("The generated row could not be reloaded.");
+            _map.ApplyGeneratedValues(change.Item, persisted, change);
+            db.ChangeTracker.Clear();
+        }
+    }
+
     private void ValidateGeneratedMapping(DbContext db)
     {
         if (!_map.RequiresRefresh) return;

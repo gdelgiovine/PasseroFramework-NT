@@ -46,6 +46,10 @@ internal static class AdvancedTests
                 vm.ModelItem.Name = "Winner";
                 await vm.SaveAsync();
                 Check(vm.ModelItem!.Version == 2, "Version incremented.");
+                vm.ModelItem.Id = key + 100;
+                await Expect<InvalidOperationException>(() => vm.SaveAsync());
+                vm.Undo();
+                Check(vm.ModelItem!.Id == key, "Generated identity remains immutable.");
                 stale.Name = "Loser";
                 await Expect<DBConcurrencyException>(() => otherRepo.ApplyAsync([new(ChangeKind.Update, stale, staleOriginal)]));
                 await Expect<DBConcurrencyException>(() => otherRepo.ApplyAsync([new(ChangeKind.Delete, staleOriginal, staleOriginal)]));
@@ -89,9 +93,11 @@ internal static class AdvancedTests
                 await repo.ApplyAsync([new(ChangeKind.Update, first, original)]);
                 var filtered = await repo.QueryAsync(new(Filters: [new(nameof(CompositeRecord.Label), "Updated", FilterOperator.NotEqual)]));
                 Check(filtered.Count == 2 && filtered.Any(x => x.Label is null), "Nullable not-equal includes null.");
-                first.Tenant = 2;
-                await Expect<InvalidOperationException>(() => repo.ApplyAsync([new(ChangeKind.Update, first, original)]));
-                await repo.ApplyAsync([new(ChangeKind.Delete, original)]);
+                var updated = EntityMap<CompositeRecord>.Instance.Clone(first);
+                first.Tenant = 3;
+                await repo.ApplyAsync([new(ChangeKind.Update, first, updated)]);
+                Check((await repo.QueryAsync(new(Filters: [new(nameof(CompositeRecord.Tenant), 3)]))).Single().Label == "Updated", "Composite key component updated.");
+                await repo.ApplyAsync([new(ChangeKind.Delete, first)]);
                 Check((await repo.QueryAsync(new())).Count == 2, "Delete scoped to both key columns.");
                 Console.WriteLine($"PASS composite keys and query semantics: {engine}");
             }

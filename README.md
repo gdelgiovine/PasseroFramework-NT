@@ -12,6 +12,7 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 - Store-generated computed columns and timestamp refresh within the write transaction.
 - Parameterized comparisons, multi-column ordering, ALL/ANY criteria and deterministic paging.
 - Dapper and EF Core cross-engine persistence and validation regression tests pass on Linux.
+- Editable application-assigned primary keys using original Shadow snapshots, including composite key changes and transactional cross-ORM updates.
 - Separate LIVE integration workflow for SQL Server, Oracle, MySQL and PostgreSQL (both ORM engines); results must be checked on the current PR. UI runtime tests remain pending.
 
 ### 0.1.0 — 2026-12-26
@@ -89,7 +90,11 @@ with matching scalar entity mapping and compatible key generation. The framework
 production schemas automatically. The sample/tests create disposable SQLite databases.
 
 A batch passed to ApplyAsync is one transaction; exceptions abort it. Missing rows
-and key edits fail. Entities without a concurrency token retain last-write-wins semantics. Versioned writes require the
+and stale original keys fail. Application-assigned primary keys (single or composite)
+can be edited: all original key values from the explicit Shadow/Original snapshot
+identify the row in WHERE, and changed key columns are included in SET. Database-
+generated identity keys remain immutable. Duplicate key or foreign key violations
+roll back the batch; no delete/reinsert is performed. Entities without a concurrency token retain last-write-wins semantics. Versioned writes require the
 original snapshot; external writers must increment the same version column. Both engines throw `DBConcurrencyException`
 for stale writes. `ApplyAndReturnAsync` returns committed values in input order without mutating caller inputs.
 `QuerySpec` supports typed equality, inequality, range comparisons, IS NULL/IS NOT NULL, ALL/ANY matching,
@@ -111,6 +116,16 @@ navigator.Connect(btnNext, NavigationAction.Next);
 textName.DataBindings.Add("Text", bindingSource, nameof(Customer.Name));
 await vm.LoadAsync();
 ```
+
+The ViewModel exposes detached read-only snapshots via `ModelItemShadow` and
+`ModelItemsShadow` (returned objects are independent copies). New items have no
+original shadow. Undo restores committed values including keys; successful Save
+advances the shadow only after commit; a failed write preserves the edit and shadow.
+Repository batches take an explicit `Change<T>.Original` per update, so reordered
+detached items never inherit the selected row's key. EF Core uses a parameterized
+relational UPDATE for key changes because tracked primary keys cannot be modified;
+the command uses EF mappings and the batch transaction. Other EF writes retain the
+tracked SaveChanges path.
 
 Dispose the navigator with the form. It binds a fresh single-item list whenever the
 edit buffer changes; the ViewModel owns currency, not the BindingSource.
@@ -194,8 +209,11 @@ The current release implements typed QBE criteria at the data layer, not a graph
 Roadmap: nested criteria, keyset pagination, multi-entity units of work,
 authorization hooks, QBEForm/QBEReport, visual demos and UI runtime tests.
 
-The pre-LIVE baseline passed the full Linux CI. Current LIVE and regression results
-are published in the PR checks; implementation is not proof of a passing run.
+The first LIVE run passed the standard Linux/SQLite CI and both ORM engines on
+SQL Server and PostgreSQL. MySQL initially failed at trigger creation with binary
+logging enabled, and Oracle at virtual-column length validation. The disposable
+MySQL configuration and Oracle DDL have been corrected; the current PR checks must
+confirm the fixes and mutable-key regression tests before claiming a pass.
 Wisej and WinForms-NT still require runtime binding smoke tests.
 
 ## LIVE integration tests
@@ -216,7 +234,7 @@ The fixtures in `tests/Passero.Framework.NT.Tests/Live/` create the same logical
 schema with provider-specific DDL. Each engine runs CRUD, ViewModel AddNew/Save/Undo,
 parameterized QBE, null filters, paging, composite and generated keys, decimal
 precision, validation, cross-ORM optimistic concurrency (Int64 and binary token),
-computed values, and atomic rollback. Both ORM directions are exercised. SQLite
+computed values, mutable primary keys using original shadows, and atomic rollback. Both ORM directions are exercised. SQLite
 retains its missing-trigger fail-closed regression test. The LIVE jobs fail rather
 than skip on unavailable connections, SQL errors or failed assertions.
 

@@ -19,6 +19,10 @@ public class ViewModel<T>(IPasseroRepository<T> repository) : INotifyPropertyCha
     public event PropertyChangedEventHandler? PropertyChanged;
     public IReadOnlyList<T> ModelItems => _items.Select(_map.Clone).ToArray();
     public T? ModelItem => _current;
+    /// <summary>Independent copy of the current committed snapshot; null for an unsaved new row.</summary>
+    public T? ModelItemShadow => _shadow is null ? null : _map.Clone(_shadow);
+    /// <summary>Independent copies of the committed loaded rows, in ViewModel order.</summary>
+    public IReadOnlyList<T> ModelItemsShadow => _items.Select(_map.Clone).ToArray();
     public int Position => _index;
     public int Count => _items.Count;
     public bool AddNewState => _isNew;
@@ -29,7 +33,7 @@ public class ViewModel<T>(IPasseroRepository<T> repository) : INotifyPropertyCha
     protected void Notify([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));
     private void StateChanged()
     {
-        foreach (var property in new[] { nameof(ModelItem), nameof(ModelItems), nameof(Position), nameof(Count),
+        foreach (var property in new[] { nameof(ModelItem), nameof(ModelItems), nameof(ModelItemShadow), nameof(ModelItemsShadow), nameof(Position), nameof(Count),
             nameof(AddNewState), nameof(IsDirty), nameof(HasCurrent) }) Notify(property);
     }
     private void CheckIdle()

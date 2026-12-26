@@ -81,10 +81,12 @@ internal static class LiveTests
             await AnnotationAsync(factory, other);
             Console.WriteLine("  Computed columns/binary concurrency");
             await GeneratedAsync(factory, other, provider);
+            Console.WriteLine("  Mutable primary keys / original shadows");
+            await MutableKeyTests.RunAsync(factory, other);
             Console.WriteLine($"PASS LIVE {provider}/{engine}: CRUD, MVVM, QBE, paging, identity, composite keys, validation, decimal, concurrency, generated values, rollback");
             // Only tables created by this invocation are cleared; never drop or modify an existing schema.
             var dialect = new SqlDialect(provider);
-            foreach (var table in new[] { "PASSERO_CUSTOMERS", "VERSIONED_RECORD", "COMPOSITE_RECORD", "ANNOTATED_MODEL", "LIVE_GENERATED_LINE" })
+            foreach (var table in new[] { "PASSERO_CUSTOMERS", "VERSIONED_RECORD", "COMPOSITE_RECORD", "ANNOTATED_MODEL", "LIVE_GENERATED_LINE", "MUTABLE_KEY_RECORD" })
                 await ExecuteAsync(fixture, $"DELETE FROM {dialect.Quote(table)}");
         }
     }
@@ -119,6 +121,11 @@ internal static class LiveTests
         vm.ModelItem.Name = "Third";
         await vm.SaveAsync();
         Check(vm.Count == 3 && !vm.IsDirty, "Save new");
+        vm.ModelItem!.Id = 30;
+        Check(vm.ModelItemShadow?.Id == 3 && vm.IsDirty, "Single key edit preserves shadow");
+        await vm.SaveAsync();
+        Check(vm.ModelItemShadow?.Id == 30 && !vm.IsDirty &&
+            (await reader.QueryAsync(new(Filters: [new(nameof(Customer.Id), 3)]))).Count == 0, "Single key updated in place");
         await vm.DeleteAsync();
         Check((await reader.QueryAsync(new())).Count == 2, "Delete");
         Check((await reader.QueryAsync(new(1, 1))).Single().Id == 2, "Stable offset paging");
@@ -148,6 +155,10 @@ internal static class LiveTests
         vm.ModelItem.Name = "Winner";
         await vm.SaveAsync();
         Check(vm.ModelItem!.Version == 2, "Managed version increment");
+        vm.ModelItem.Id = key + 100;
+        await Expect<InvalidOperationException>(() => vm.SaveAsync());
+        vm.Undo();
+        Check(vm.ModelItem!.Id == key, "Generated identity remains immutable");
         stale.Name = "Loser";
         await Expect<DBConcurrencyException>(() => reader.ApplyAsync([new(ChangeKind.Update, stale, original)]));
         await Expect<DBConcurrencyException>(() => reader.ApplyAsync([new(ChangeKind.Delete, original, original)]));
@@ -177,9 +188,11 @@ internal static class LiveTests
         await repo.ApplyAsync([new(ChangeKind.Update, row, original)]);
         var rows = await reader.QueryAsync(new(Filters: [new(nameof(CompositeRecord.Label), "Updated", FilterOperator.NotEqual)]));
         Check(rows.Count == 2 && rows.Any(x => x.Label is null), "Nullable inequality");
-        row.Tenant = 2;
-        await Expect<InvalidOperationException>(() => repo.ApplyAsync([new(ChangeKind.Update, row, original)]));
-        await repo.ApplyAsync([new(ChangeKind.Delete, original)]);
+        var updated = EntityMap<CompositeRecord>.Instance.Clone(row);
+        row.Tenant = 3;
+        await repo.ApplyAsync([new(ChangeKind.Update, row, updated)]);
+        Check((await reader.QueryAsync(new(Filters: [new(nameof(CompositeRecord.Tenant), 3)]))).Single().Label == "Updated", "Composite key component updated");
+        await repo.ApplyAsync([new(ChangeKind.Delete, row)]);
         Check((await reader.QueryAsync(new())).Count == 2, "Composite key delete");
     }
 

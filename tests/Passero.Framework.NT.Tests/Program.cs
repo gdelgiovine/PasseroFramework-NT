@@ -68,8 +68,13 @@ foreach (var engine in Enum.GetValues<OrmEngine>())
         await vm.SaveAsync();
         Assert(vm.Count == 3 && vm.ModelItem!.Id == 3, "Insert save");
         vm.ModelItem.Id = 99;
-        await Throws(() => vm.SaveAsync(), "Key edits rejected");
-        Assert(vm.IsDirty && !vm.IsBusy, "Failed save preserves edit");
+        Assert(vm.IsDirty && vm.ModelItemShadow?.Id == 3, "Key edit preserves original shadow");
+        await vm.SaveAsync();
+        Assert(!vm.IsDirty && vm.ModelItemShadow?.Id == 99 &&
+            (await repo.QueryAsync(new(Filters: [new(nameof(Customer.Id), 3)]))).Count == 0, "Primary key updated in place");
+        vm.ModelItem!.Id = 1;
+        await Throws(() => vm.SaveAsync(), "Duplicate key edits rejected");
+        Assert(vm.IsDirty && !vm.IsBusy && vm.ModelItemShadow?.Id == 99, "Failed save preserves original shadow");
         vm.Undo();
         await vm.DeleteAsync();
         Assert(vm.Count == 2, "Delete");
@@ -89,3 +94,4 @@ foreach (var engine in Enum.GetValues<OrmEngine>())
 await AdvancedTests.RunAsync();
 await AnnotationTests.RunAsync();
 await GeneratedColumnTests.RunAsync();
+await MutableKeyTests.RunSqliteAsync();
