@@ -6,22 +6,14 @@ on:
 permissions:
   contents: read
 jobs:
-  portable:
+  linux:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - run: dotnet build tests/Passero.Framework.NT.Tests/Passero.Framework.NT.Tests.csproj -c Release
-      - run: dotnet run --project tests/Passero.Framework.NT.Tests -c Release --no-build
-      - run: dotnet run --project samples/Passero.Framework.NT.Sample -c Release
-      - run: dotnet run --project samples/Passero.Framework.NT.Sample -c Release -- --ef
-  ui:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
       - run: dotnet build PasseroFramework-NT.slnx -c Release
+      - run: dotnet run --project tests/Passero.Framework.NT.Tests -c Release --no-build
+      - run: dotnet run --project samples/Passero.Framework.NT.Sample -c Release --no-build
+      - run: dotnet run --project samples/Passero.Framework.NT.Sample -c Release --no-build -- --ef

@@ -14,8 +14,8 @@ dotnet run --project samples/Passero.Framework.NT.Sample -c Release -- --ef
 
 The solution targets net10.0, including WinForms-NT (not classic Microsoft Windows Forms).
 UI development requires the respective IceTeaGroup runtime/designer. WinForms-NT
-is a prerelease dependency, pinned centrally. GitHub Actions builds UI on Windows and
-runs the portable tests on Linux. No database server or license is required for SQLite tests.
+is a prerelease dependency, pinned centrally. GitHub Actions builds the entire solution, including both UI adapters, and
+runs the tests and samples on a single Linux runner (`ubuntu-latest`). No database server or license is required for SQLite tests.
 
 ## Architecture
 
