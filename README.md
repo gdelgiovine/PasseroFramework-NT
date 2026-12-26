@@ -5,6 +5,13 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 
 ## Version history
 
+### 0.3.0 — F03 (2026-12-26)
+
+- Custom SQL SELECT/CTE repositories for mapped models and keyless DTO projections, using Dapper or EF Core 10.
+- Shared named input parameters with optional DbType, size, precision and scale; cancellation and command timeout.
+- Custom SQL ViewModel loading/reloading with explicit read-only mode; the existing mapped table query/CRUD path is unchanged.
+- F03 verified at code commit [aab2597](https://github.com/gdelgiovine/PasseroFramework-NT/commit/aab2597cb82457885a68e69700d1460f8d021ab2): [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52012903872) and [LIVE matrix](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52012903832) PASS (10/10 DBMS/ORM combinations including legacy regression tests).
+
 ### 0.2.0 — 2026-12-26
 
 - Shared EF Core and DataAnnotations model definitions for both ORM engines.
@@ -24,6 +31,56 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 ## Maintenance
 
 Before every merge, update this README with the version and relevant changes, verified test outcomes and remaining limitations. See [AGENTS.md](AGENTS.md).
+
+## F03 — Custom SQL query repositories
+
+For joins, views, computed projections and reporting queries, use a separate
+read-only query repository. The DTO needs no primary key or table annotation.
+The SQL statement is authored by trusted application code and its result columns
+must be explicitly aliased to the **CLR property names** (not the physical
+attribute names of the editable Model). Use the dialect's normal identifier
+quoting and named parameter marker (`@name`, or `:name` for Oracle).
+
+```csharp
+public sealed class CustomerResult
+{
+    public int CustomerId { get; set; }
+    public string CustomerName { get; set; } = "";
+}
+
+ISqlQueryRepositoryFactory queryFactory = new DapperRepositoryFactory(options);
+// Alternatively: new EfRepositoryFactory(options)
+var queries = queryFactory.CreateSqlQuery<CustomerResult>();
+// SQL Server example: use the appropriate quoting/marker on other providers
+var request = new SqlQuerySpec(
+    "SELECT [ID] AS [CustomerId], [DISPLAY_NAME] AS [CustomerName] " +
+    "FROM [PASSERO_CUSTOMERS] WHERE [CITY] = @city",
+    [new("city", "Rome", System.Data.DbType.String, Size: 100)],
+    commandTimeout: 30);
+var results = await queries.QuerySqlAsync(request, cancellationToken);
+```
+
+- Dapper materializes the result through its reader parser, checking missing or
+  duplicate aliases; EF uses an isolated keyless projection context and FromSqlRaw.
+  There is no global Dapper mapping mutation and no change to EF's editable model.
+- Both factory-created editable repositories additionally implement
+  `ISqlQueryRepository<T>`. With a full Model projection whose output aliases
+  match CLR property names, `ViewModel.LoadSqlAsync(request)` and
+  `ReloadAsync()` display/reload those results. `IsReadOnlyQuery` blocks
+  AddNew, Save and Delete until a standard `LoadAsync(QuerySpec)` succeeds.
+  Use an explicit table repository for edits: F03 never derives a write target
+  from an arbitrary JOIN, view or projection.
+- The existing one-argument custom EF context constructor remains supported;
+  supply an explicit `ISqlQueryRepository<T>` if that custom repository should
+  support SQL projections as well.
+- Use typed parameters for nulls. Values are not interpolated, binary parameter
+  buffers are copied, and request diagnostics redact SQL and values. The SQL guard
+  is conservative (one SELECT/SELECT CTE, no DML/DDL keywords or dialect-specific
+  dollar quoting) and is **not a SQL security sandbox**. Never accept arbitrary
+  end-user SQL; database permissions remain the security boundary, especially for
+  functions with side effects. Results are buffered; callers must bound expensive
+  queries and use cancellation/timeout. QueryBuilder composition, keyset paging,
+  retry policy and telemetry remain separate later phases.
 
 ## Build and verification
 
@@ -295,3 +352,4 @@ Use a new empty disposable database only. The suite creates tables and clears it
 own rows between engines; it is not intended for any production or shared database.
 No production credentials or external database services are required. The CI
 removes containers and volumes even after a failure.
+

@@ -30,6 +30,12 @@ public class ViewModel<T>(IPasseroRepository<T> repository) : INotifyPropertyCha
     public bool IsDirty => _isNew || (_current is not null && _shadow is not null && !_map.Equal(_current, _shadow));
     public bool HasCurrent => _current is not null;
     public QuerySpec CurrentQuery { get; private set; } = new();
+    public SqlQuerySpec? CurrentSqlQuery { get; private set; }
+    public bool IsReadOnlyQuery => CurrentSqlQuery is not null;
+    private void CheckWritable()
+    {
+        if (IsReadOnlyQuery) throw new InvalidOperationException("Custom SQL results are read-only in the ViewModel.");
+    }
     protected void Notify([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));
     private void StateChanged()
     {
@@ -66,6 +72,7 @@ public class ViewModel<T>(IPasseroRepository<T> repository) : INotifyPropertyCha
     public virtual void AddNew()
     {
         CheckClean();
+        CheckWritable();
         _previousIndex = _index;
         _index = -1;
         _current = new T();
@@ -100,13 +107,40 @@ public class ViewModel<T>(IPasseroRepository<T> repository) : INotifyPropertyCha
             _items.Clear();
             _items.AddRange(copies);
             CurrentQuery = spec;
+            CurrentSqlQuery = null;
+            Notify(nameof(CurrentSqlQuery));
+            Notify(nameof(IsReadOnlyQuery));
             Notify(nameof(CurrentQuery));
             LoadPosition(Count == 0 ? -1 : 0);
         });
     }
+    /// <summary>Load a full mapped row projection. Arbitrary/projection-only DTOs should use a query repository directly.</summary>
+    public Task LoadSqlAsync(SqlQuerySpec query, CancellationToken ct = default)
+    {
+        CheckClean();
+        ArgumentNullException.ThrowIfNull(query);
+        if (Repository is not ISqlQueryRepository<T> sql)
+            throw new NotSupportedException("The selected repository does not support custom SQL.");
+        return RunAsync(async () =>
+        {
+            var result = await sql.QuerySqlAsync(query, ct);
+            var copies = result.Select(_map.Clone).ToArray();
+            _items.Clear();
+            _items.AddRange(copies);
+            CurrentSqlQuery = query;
+            Notify(nameof(CurrentSqlQuery));
+            Notify(nameof(IsReadOnlyQuery));
+            LoadPosition(Count == 0 ? -1 : 0);
+        });
+    }
+
+    public Task ReloadAsync(CancellationToken ct = default) =>
+        CurrentSqlQuery is { } sql ? LoadSqlAsync(sql, ct) : LoadAsync(ct: ct);
+
     public Task SaveAsync(CancellationToken ct = default)
     {
         CheckIdle();
+        CheckWritable();
         if (_current is null || !IsDirty) return Task.CompletedTask;
         var item = _map.Clone(_current);
         var original = _shadow is null ? null : _map.Clone(_shadow);
@@ -123,6 +157,7 @@ public class ViewModel<T>(IPasseroRepository<T> repository) : INotifyPropertyCha
     public Task DeleteAsync(CancellationToken ct = default)
     {
         CheckClean();
+        CheckWritable();
         if (_current is null) return Task.CompletedTask;
         var item = _map.Clone(_current);
         return RunAsync(async () =>

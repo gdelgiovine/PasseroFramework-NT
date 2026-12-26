@@ -73,6 +73,8 @@ internal static class LiveTests
             Console.WriteLine($"RUN {provider}/{engine}");
             Console.WriteLine("  CRUD/MVVM");
             await CrudAsync(factory, other);
+            Console.WriteLine("  Custom SQL projections / JOIN / CTE");
+            await CustomSqlTests.RunAsync(factory, provider);
             Console.WriteLine("  Identity/managed concurrency");
             await VersionAsync(factory, other);
             Console.WriteLine("  Composite keys");

@@ -9,12 +9,13 @@ using Oracle.ManagedDataAccess.Client;
 
 namespace Passero.Framework.NT.Dapper;
 
-public sealed class DapperRepositoryFactory(DatabaseOptions options) : IRepositoryFactory
+public sealed class DapperRepositoryFactory(DatabaseOptions options) : IRepositoryFactory, ISqlQueryRepositoryFactory
 {
     public IPasseroRepository<T> Create<T>() where T : class, new() => new DapperRepository<T>(options);
+    public ISqlQueryRepository<T> CreateSqlQuery<T>() where T : class, new() => new DapperSqlQueryRepository<T>(options);
 }
 
-public sealed class DapperRepository<T> : IPasseroRepository<T> where T : class, new()
+public sealed class DapperRepository<T> : IPasseroRepository<T>, ISqlQueryRepository<T> where T : class, new()
 {
     private readonly DatabaseOptions _options;
     private readonly EntityMap<T> _map = EntityMap<T>.Instance;
@@ -25,13 +26,14 @@ public sealed class DapperRepository<T> : IPasseroRepository<T> where T : class,
         _options = options;
         _dialect = new(options.Provider);
     }
-    private DbConnection CreateConnection() => _options.Provider switch
+    private DbConnection CreateConnection() => CreateConnection(_options);
+    internal static DbConnection CreateConnection(DatabaseOptions options) => options.Provider switch
     {
-        DatabaseProvider.SqlServer => new SqlConnection(_options.ConnectionString),
-        DatabaseProvider.Oracle => new OracleConnection(_options.ConnectionString) { BindByName = true },
-        DatabaseProvider.MySql => new MySqlConnection(_options.ConnectionString),
-        DatabaseProvider.PostgreSql => new NpgsqlConnection(_options.ConnectionString),
-        DatabaseProvider.Sqlite => new SqliteConnection(_options.ConnectionString),
+        DatabaseProvider.SqlServer => new SqlConnection(options.ConnectionString),
+        DatabaseProvider.Oracle => new OracleConnection(options.ConnectionString) { BindByName = true },
+        DatabaseProvider.MySql => new MySqlConnection(options.ConnectionString),
+        DatabaseProvider.PostgreSql => new NpgsqlConnection(options.ConnectionString),
+        DatabaseProvider.Sqlite => new SqliteConnection(options.ConnectionString),
         _ => throw new ArgumentOutOfRangeException()
     };
     public (string Sql, DynamicParameters Parameters) BuildQuery(QuerySpec query)
@@ -82,6 +84,9 @@ public sealed class DapperRepository<T> : IPasseroRepository<T> where T : class,
         return (await connection.QueryAsync<T>(new CommandDefinition(sql, parameters,
             commandTimeout: _options.CommandTimeout, cancellationToken: cancellationToken))).AsList();
     }
+    public Task<IReadOnlyList<T>> QuerySqlAsync(SqlQuerySpec query, CancellationToken cancellationToken = default) =>
+        new DapperSqlQueryRepository<T>(_options).QuerySqlAsync(query, cancellationToken);
+
     public async Task ApplyAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken = default)
         => _ = await ApplyAndReturnAsync(changes, cancellationToken);
 

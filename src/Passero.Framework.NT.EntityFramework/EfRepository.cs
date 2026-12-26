@@ -10,14 +10,20 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Passero.Framework.NT.EntityFramework;
 
-public sealed class EfRepositoryFactory(DatabaseOptions options) : IRepositoryFactory
+public sealed class EfRepositoryFactory(DatabaseOptions options) : IRepositoryFactory, ISqlQueryRepositoryFactory
 {
     public IPasseroRepository<T> Create<T>() where T : class, new() =>
-        new EfRepository<T>(() => new PasseroDbContext<T>(CreateOptions<T>(options)));
+        new EfRepository<T>(() => new PasseroDbContext<T>(CreateOptions<T>(options)), new EfSqlQueryRepository<T>(options));
+    public ISqlQueryRepository<T> CreateSqlQuery<T>() where T : class, new() => new EfSqlQueryRepository<T>(options);
     public static DbContextOptions<PasseroDbContext<T>> CreateOptions<T>(DatabaseOptions options) where T : class, new()
     {
-        options.Validate();
         var b = new DbContextOptionsBuilder<PasseroDbContext<T>>();
+        Configure(b, options);
+        return b.Options;
+    }
+    internal static void Configure(DbContextOptionsBuilder b, DatabaseOptions options)
+    {
+        options.Validate();
         switch (options.Provider)
         {
             case DatabaseProvider.SqlServer: b.UseSqlServer(options.ConnectionString, o => o.CommandTimeout(options.CommandTimeout)); break;
@@ -27,7 +33,6 @@ public sealed class EfRepositoryFactory(DatabaseOptions options) : IRepositoryFa
             case DatabaseProvider.Sqlite: b.UseSqlite(options.ConnectionString, o => o.CommandTimeout(options.CommandTimeout)); break;
             default: throw new ArgumentOutOfRangeException(nameof(options));
         }
-        return b.Options;
     }
 }
 
@@ -68,8 +73,9 @@ public sealed class PasseroDbContext<T>(DbContextOptions<PasseroDbContext<T>> op
 }
 
 /// <summary>Fresh context per operation, with detached results and atomic batches.</summary>
-public sealed class EfRepository<T>(Func<DbContext> contextFactory) : IPasseroRepository<T> where T : class, new()
+public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRepository<T>? sqlRepository) : IPasseroRepository<T>, ISqlQueryRepository<T> where T : class, new()
 {
+    public EfRepository(Func<DbContext> contextFactory) : this(contextFactory, null) { }
     private readonly EntityMap<T> _map = EntityMap<T>.Instance;
     public async Task<IReadOnlyList<T>> QueryAsync(QuerySpec query, CancellationToken cancellationToken = default)
     {
@@ -120,6 +126,10 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory) : IPasseroRe
         Expression<Func<TValue>> closure = () => value;
         return closure.Body;
     }
+    public Task<IReadOnlyList<T>> QuerySqlAsync(SqlQuerySpec query, CancellationToken cancellationToken = default) =>
+        (sqlRepository ?? throw new NotSupportedException("Supply an explicit SQL projection repository when using a custom context factory."))
+            .QuerySqlAsync(query, cancellationToken);
+
     public async Task ApplyAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken = default)
         => _ = await ApplyAndReturnAsync(changes, cancellationToken);
 
