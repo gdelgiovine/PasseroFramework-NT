@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><DefineConstants>$(DefineConstants);WINFORMS_NT</DefineConstants></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Passero.Framework.NT.Core/Passero.Framework.NT.Core.csproj" />
+    <PackageReference Include="IceTeaGroup.WinForms-NT" />
+    <Compile Include="../Shared.UI/*.cs" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

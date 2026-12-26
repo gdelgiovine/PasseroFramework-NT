@@ -1,0 +1,9 @@
+<Solution>
+  <Project Path="src/Passero.Framework.NT.Core/Passero.Framework.NT.Core.csproj" />
+  <Project Path="src/Passero.Framework.NT.Dapper/Passero.Framework.NT.Dapper.csproj" />
+  <Project Path="src/Passero.Framework.NT.EntityFramework/Passero.Framework.NT.EntityFramework.csproj" />
+  <Project Path="src/Passero.Framework.NT.Wisej/Passero.Framework.NT.Wisej.csproj" />
+  <Project Path="src/Passero.Framework.NT.WinFormsNT/Passero.Framework.NT.WinFormsNT.csproj" />
+  <Project Path="tests/Passero.Framework.NT.Tests/Passero.Framework.NT.Tests.csproj" />
+  <Project Path="samples/Passero.Framework.NT.Sample/Passero.Framework.NT.Sample.csproj" />
+</Solution>

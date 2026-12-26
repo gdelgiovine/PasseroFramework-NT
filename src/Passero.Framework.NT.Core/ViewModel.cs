@@ -1,0 +1,128 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+
+namespace Passero.Framework.NT;
+
+/// <summary>UI-thread confined edit session, independent of both ORM and UI platform.</summary>
+public class ViewModel<T>(IPasseroRepository<T> repository) : INotifyPropertyChanged where T : class, new()
+{
+    private readonly EntityMap<T> _map = EntityMap<T>.Instance;
+    private readonly List<T> _items = [];
+    private T? _current;
+    private T? _shadow;
+    private int _index = -1;
+    private bool _isNew;
+    private bool _busy;
+    private int _previousIndex = -1;
+    public IPasseroRepository<T> Repository { get; } = repository ?? throw new ArgumentNullException(nameof(repository));
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public IReadOnlyList<T> ModelItems => _items.Select(_map.Clone).ToArray();
+    public T? ModelItem => _current;
+    public int Position => _index;
+    public int Count => _items.Count;
+    public bool AddNewState => _isNew;
+    public bool IsBusy => _busy;
+    public bool IsDirty => _isNew || (_current is not null && _shadow is not null && !_map.Equal(_current, _shadow));
+    public bool HasCurrent => _current is not null;
+    public QuerySpec CurrentQuery { get; private set; } = new();
+    protected void Notify([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));
+    private void StateChanged()
+    {
+        foreach (var property in new[] { nameof(ModelItem), nameof(ModelItems), nameof(Position), nameof(Count),
+            nameof(AddNewState), nameof(IsDirty), nameof(HasCurrent) }) Notify(property);
+    }
+    private void CheckIdle()
+    {
+        if (_busy) throw new InvalidOperationException("An operation is already in progress.");
+    }
+    private void CheckClean()
+    {
+        CheckIdle();
+        if (IsDirty) throw new InvalidOperationException("Save or undo pending changes first.");
+    }
+    private void LoadPosition(int index)
+    {
+        _index = index;
+        _isNew = false;
+        _current = index >= 0 ? _map.Clone(_items[index]) : null;
+        _shadow = _current is null ? null : _map.Clone(_current);
+        StateChanged();
+    }
+    public void MoveAt(int index)
+    {
+        CheckClean();
+        if (index < 0 || index >= Count) return;
+        LoadPosition(index);
+    }
+    public void MoveFirst() => MoveAt(0);
+    public void MoveLast() => MoveAt(Count - 1);
+    public void MoveNext() => MoveAt(Position + 1);
+    public void MovePrevious() => MoveAt(Position - 1);
+    public virtual void AddNew()
+    {
+        CheckClean();
+        _previousIndex = _index;
+        _index = -1;
+        _current = new T();
+        _shadow = null;
+        _isNew = true;
+        StateChanged();
+    }
+    public void Undo()
+    {
+        CheckIdle();
+        LoadPosition(_isNew ? _previousIndex : _index);
+    }
+    public void NotifyEdited() => Notify(nameof(IsDirty));
+    private async Task RunAsync(Func<Task> action)
+    {
+        CheckIdle();
+        _busy = true;
+        try { Notify(nameof(IsBusy)); await action(); }
+        finally { _busy = false; Notify(nameof(IsBusy)); }
+    }
+    public Task LoadAsync(QuerySpec? query = null, CancellationToken ct = default)
+    {
+        CheckClean();
+        var requested = query ?? CurrentQuery;
+        // Freeze filter collection before the asynchronous call.
+        var spec = requested with { Filters = requested.Filters?.ToArray() };
+        return RunAsync(async () =>
+        {
+            var result = await Repository.QueryAsync(spec, ct);
+            var copies = result.Select(_map.Clone).ToArray();
+            _items.Clear();
+            _items.AddRange(copies);
+            CurrentQuery = spec;
+            Notify(nameof(CurrentQuery));
+            LoadPosition(Count == 0 ? -1 : 0);
+        });
+    }
+    public Task SaveAsync(CancellationToken ct = default)
+    {
+        CheckIdle();
+        if (_current is null || !IsDirty) return Task.CompletedTask;
+        var item = _map.Clone(_current);
+        var original = _shadow is null ? null : _map.Clone(_shadow);
+        var inserting = _isNew;
+        return RunAsync(async () =>
+        {
+            await Repository.ApplyAsync([new(inserting ? ChangeKind.Insert : ChangeKind.Update, item, original)], ct);
+            if (inserting) { _items.Add(item); _index = Count - 1; }
+            else _items[_index] = item;
+            LoadPosition(_index);
+        });
+    }
+    public Task DeleteAsync(CancellationToken ct = default)
+    {
+        CheckClean();
+        if (_current is null) return Task.CompletedTask;
+        var item = _map.Clone(_current);
+        return RunAsync(async () =>
+        {
+            await Repository.ApplyAsync([new(ChangeKind.Delete, item)], ct);
+            _items.RemoveAt(_index);
+            LoadPosition(Math.Min(_index, Count - 1));
+        });
+    }
+}
