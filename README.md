@@ -10,7 +10,7 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 - Custom SQL SELECT/CTE repositories for mapped models and keyless DTO projections, using Dapper or EF Core 10.
 - Shared named input parameters with optional DbType, size, precision and scale; cancellation and command timeout.
 - Custom SQL ViewModel loading/reloading with explicit read-only mode; the existing mapped table query/CRUD path is unchanged.
-- F03 integration tests are pending CI verification.
+- F03 verified at code commit [aab2597](https://github.com/gdelgiovine/PasseroFramework-NT/commit/aab2597cb82457885a68e69700d1460f8d021ab2): [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52012903872) and [LIVE matrix](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52012903832) PASS (10/10 DBMS/ORM combinations including legacy regression tests).
 
 ### 0.2.0 — 2026-12-26
 
