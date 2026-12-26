@@ -86,7 +86,7 @@ public sealed class DapperRepository<T> : IPasseroRepository<T>, ISqlQueryReposi
             return _dialect.Parameter(name);
         }
         string Column(string property) => _dialect.Quote(_map.Column(_map.Property(property)));
-        string predicate = QueryCompiler<T>.Render(compiled.Predicate, Column, Bind, _map.Property);
+        string predicate = QueryCompiler<T>.Render(compiled.Predicate, Column, Bind, _map.Property, _options.Provider == DatabaseProvider.SqlServer);
         string order = string.Join(", ", compiled.Sorts.Select(s => Column(s.Property) + (s.Descending ? " DESC" : " ASC")));
         parameters.Add("limit", query.Limit);
         string paging;

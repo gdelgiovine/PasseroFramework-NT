@@ -3,7 +3,7 @@ namespace Passero.Framework.NT;
 public enum DatabaseProvider { SqlServer, Oracle, MySql, PostgreSql, Sqlite }
 public enum OrmEngine { Dapper, EntityFrameworkCore }
 public enum ChangeKind { Insert, Update, Delete }
-public enum FilterOperator { Equal, NotEqual, GreaterThan, GreaterOrEqual, LessThan, LessOrEqual, Like, In, Between, IsNull, IsNotNull }
+public enum FilterOperator { Equal, NotEqual, GreaterThan, GreaterOrEqual, LessThan, LessOrEqual, Like, In, Between, IsNull, IsNotNull, Contains, StartsWith, EndsWith }
 public enum FilterMatch { All, Any }
 public sealed record Filter(string Property, object? Value, FilterOperator Operator = FilterOperator.Equal);
 public sealed record Sort(string Property, bool Descending = false);

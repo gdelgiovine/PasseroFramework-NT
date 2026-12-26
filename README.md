@@ -7,7 +7,7 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 
 ### 0.4.0 — F04 (2026-12-26)
 
-- Non-UI fluent QueryBuilder, nested AND/OR QBE groups, LIKE, IN, BETWEEN and explicit NULL checks.
+- Non-UI fluent QueryBuilder, nested AND/OR QBE groups, LIKE, literal text searches, IN, BETWEEN and explicit NULL checks.
 - Shared validation and lexicographic keyset pagination for Dapper and EF Core, with primary-key tie-breakers for mapped models.
 - Compose filters, ordering and pages over an existing custom SELECT without rewriting its joins, unions or aggregates.
 - Linux SQLite and LIVE DBMS verification pending on the F04 branch.
@@ -34,7 +34,7 @@ if (rows.Count != 0)
 
 - `Page(offset, limit)` uses offset paging; `Seek(limit, ...cursorValues)` uses a lexicographic seek and page size without a growing offset. The initial seek has no cursor.
 - Existing `QuerySpec.Filters` and `Match` stay compatible; they are ANDed with the new `Criteria` tree. Use CLR property names; physical column aliases are resolved by the entity map.
-- LIKE uses database wildcard/collation rules (% and _; additional dialect-specific behavior may apply). IN expands to equality/OR with explicit null matching; BETWEEN is inclusive. Empty groups and empty IN are rejected. Criteria have bounded depth and size; limit is 1–1000.
+- LIKE uses database wildcard/collation rules (% and _; additional dialect-specific behavior may apply). Use `Criterion.Contains`, `StartsWith` and `EndsWith` for literal search with provider-aware wildcard escaping (case sensitivity follows database collation). IN expands to equality/OR with explicit null matching; BETWEEN is inclusive. Empty groups and empty IN are rejected. Criteria have bounded depth and size; limit is 1–1000.
 - The seek order is deterministic for mapped entities: missing PK components are appended ascending. The cursor must contain every effective sort value, with exact CLR types. Non-nullable integral/decimal/date-time sort properties are supported; nullable, string, floating-point, binary and other sort types are intentionally rejected for keyset. Offset pagination remains available for those types. Concurrent data changes are not a snapshot.
 - For a custom F03 SELECT, call `QueryCompiler<Projection>.Compose(baseSql, query, provider)` or `builder.Compose(baseSql, provider)`, then pass the returned `SqlQuerySpec` to `QuerySqlAsync`. The base parameters and timeout are retained. The outer query uses CLR result aliases with a derived table. Explicit sort is required; the caller must ensure a unique ordering and supply all cursor values. Base SQL must be trusted, unordered and unpaged; top-level CTE, ORDER BY, LIMIT/OFFSET/FETCH, TOP and locking/hints are not composable portably. Standalone F03 CTE queries continue to work. Reserved generated parameter prefix: `qbe_`.
 - EF mapped queries use translated LINQ expressions; composed projections use EF Core keyless FromSqlRaw. Both engines execute the filters server-side and bind values separately. No UI, writes, Shadow semantics or primary-key editing changes in F04.

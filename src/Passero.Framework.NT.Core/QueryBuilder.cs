@@ -14,6 +14,9 @@ public abstract record Criterion
     public static Criterion Any(params Criterion[] children) => new CriterionGroup(FilterMatch.Any, Array.AsReadOnly(children.ToArray()));
     public static Criterion In(string property, params object?[] values) => Where(property, values.ToArray(), FilterOperator.In);
     public static Criterion Between(string property, object lower, object upper) => Where(property, new[] { lower, upper }, FilterOperator.Between);
+    public static Criterion Contains(string property, string literal) => Where(property, literal, FilterOperator.Contains);
+    public static Criterion StartsWith(string property, string literal) => Where(property, literal, FilterOperator.StartsWith);
+    public static Criterion EndsWith(string property, string literal) => Where(property, literal, FilterOperator.EndsWith);
     public static Criterion IsNull(string property) => Where(property, null, FilterOperator.IsNull);
     public static Criterion IsNotNull(string property) => Where(property, null, FilterOperator.IsNotNull);
 }
@@ -136,7 +139,11 @@ public static class QueryCompiler<T> where T : class, new()
                     return Normalize(Criterion.All(Criterion.Where(f.Property, values[0], FilterOperator.GreaterOrEqual),
                         Criterion.Where(f.Property, values[1], FilterOperator.LessOrEqual)), depth + 1);
                 case FilterOperator.Like:
-                    if (t != typeof(string) || f.Value is not string) throw new ArgumentException("LIKE requires a string property and pattern.");
+                case FilterOperator.Contains:
+                case FilterOperator.StartsWith:
+                case FilterOperator.EndsWith:
+                    if (t != typeof(string) || f.Value is not string text || (f.Operator != FilterOperator.Like && text.Length == 0))
+                        throw new ArgumentException("Text search requires a string property and a pattern or nonempty literal.");
                     break;
                 default:
                     if (f.Value is null && (!nullable || f.Operator is not (FilterOperator.Equal or FilterOperator.NotEqual)))
@@ -183,16 +190,30 @@ public static class QueryCompiler<T> where T : class, new()
         return new(roots.Count == 0 ? null : Criterion.All(roots.ToArray()), sorts);
     }
 
+    public static bool IsLiteralSearch(FilterOperator op) =>
+        op is FilterOperator.Contains or FilterOperator.StartsWith or FilterOperator.EndsWith;
+
+    public static string LiteralPattern(Filter filter, bool sqlServer)
+    {
+        if (!IsLiteralSearch(filter.Operator) || filter.Value is not string literal)
+            throw new ArgumentException("Expected literal search.");
+        string escaped = literal.Replace("!", "!!").Replace("%", "!%").Replace("_", "!_");
+        if (sqlServer) escaped = escaped.Replace("[", "![");
+        return (filter.Operator == FilterOperator.StartsWith ? "" : "%") + escaped +
+            (filter.Operator == FilterOperator.EndsWith ? "" : "%");
+    }
+
     public static string Render(Criterion? predicate, Func<string, string> column,
-        Func<object, string> bind, Func<string, PropertyInfo> property)
+        Func<object, string> bind, Func<string, PropertyInfo> property, bool sqlServer = false)
     {
         if (predicate is null) return "";
         if (predicate is CriterionGroup group)
             return "(" + string.Join(group.Match == FilterMatch.All ? " AND " : " OR ",
-                group.Children.Select(c => Render(c, column, bind, property))) + ")";
+                group.Children.Select(c => Render(c, column, bind, property, sqlServer))) + ")";
         var f = ((FilterCriterion)predicate).Filter;
         var col = column(f.Property);
         if (f.Value is null) return col + (f.Operator == FilterOperator.NotEqual ? " IS NOT NULL" : " IS NULL");
+        if (IsLiteralSearch(f.Operator)) return $"{col} LIKE {bind(LiteralPattern(f, sqlServer))} ESCAPE '!'";
         var op = f.Operator switch
         {
             FilterOperator.Equal => "=", FilterOperator.NotEqual => "<>", FilterOperator.GreaterThan => ">",
@@ -228,7 +249,7 @@ public static class QueryCompiler<T> where T : class, new()
             return (provider == DatabaseProvider.Oracle ? ":" : "@") + name;
         }
         string Column(string name) => "q." + Quote(ProjectionProperty(name).Name);
-        var where = Render(compiled.Predicate, Column, Bind, ProjectionProperty);
+        var where = Render(compiled.Predicate, Column, Bind, ProjectionProperty, provider == DatabaseProvider.SqlServer);
         string order = string.Join(", ", compiled.Sorts.Select(s => Column(s.Property) + (s.Descending ? " DESC" : " ASC")));
         string limit = Bind(query.Limit);
         string paging = provider is DatabaseProvider.SqlServer or DatabaseProvider.Oracle

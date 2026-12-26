@@ -52,7 +52,7 @@ internal static class QueryBuilderTests
             new() { Id = 912, Name = "Alpha", City = null },
             new() { Id = 913, Name = "Beta", City = "Rome" },
             new() { Id = 914, Name = "Gamma", City = null },
-            new() { Id = 915, Name = "O'Reilly", City = "Paris" }];
+            new() { Id = 915, Name = "O'Reilly%_![x", City = "Paris" }];
         await repo.ApplyAsync(seed.Select(x => new Change<Customer>(ChangeKind.Insert, x)).ToArray());
         var range = Criterion.Between(nameof(Customer.Id), 911, 915);
         var nested = new QueryBuilder<Customer>().Where(range).Where(Criterion.Any(
@@ -69,6 +69,12 @@ internal static class QueryBuilderTests
             .SequenceEqual(new[] { 912, 914, 915 }), "IN with explicit null");
         Check((await repo.QueryAsync(new QueryBuilder<Customer>().Where(Criterion.Where(nameof(Customer.Name), "x' OR 1=1 --", FilterOperator.Like)).Build())).Count == 0,
             "Hostile pattern stays a value");
+        Check((await repo.QueryAsync(new QueryBuilder<Customer>().Where(Criterion.Contains(nameof(Customer.Name), "%_![")).Build())).Single().Id == 915,
+            "Literal search escapes percent, underscore, escape character and SQL Server bracket");
+        Check((await repo.QueryAsync(new QueryBuilder<Customer>().Where(Criterion.StartsWith(nameof(Customer.Name), "O'Reilly%")).Build())).Single().Id == 915,
+            "Literal starts with");
+        Check((await repo.QueryAsync(new QueryBuilder<Customer>().Where(Criterion.EndsWith(nameof(Customer.Name), "_![x")).Build())).Single().Id == 915,
+            "Literal ends with");
         var firstQuery = new QueryBuilder<Customer>().Where(range).OrderBy(nameof(Customer.Id), true).Seek(2).Build();
         var first = await repo.QueryAsync(firstQuery);
         var secondQuery = firstQuery with { Keyset = QueryBuilder<Customer>.Cursor(first.Last(), firstQuery) };
@@ -126,6 +132,9 @@ internal static class QueryBuilderTests
             "Outer QBE preserves aggregate and UNION ALL, base parameters and keyset");
         var projectedOffset = await projection.QuerySqlAsync(new QueryBuilder<QbeProjection>().OrderBy(nameof(QbeProjection.Id)).Page(1, 1).Compose(source, provider));
         Check(projectedOffset.Single().Id == 913, "Custom SQL offset");
+        var literalProjection = await projection.QuerySqlAsync(new QueryBuilder<QbeProjection>()
+            .Where(Criterion.Contains(nameof(QbeProjection.Name), "%_![")).OrderBy(nameof(QbeProjection.Id)).Compose(source, provider));
+        Check(literalProjection.Single().Id == 915, "Literal search over composable SQL");
         await Expect<ArgumentException>(() => Task.FromResult(new QueryBuilder<QbeProjection>().Compose(source, provider)));
         await Expect<ArgumentException>(() => Task.FromResult(new QueryBuilder<QbeProjection>().OrderBy(nameof(QbeProjection.Id))
             .Compose(new SqlQuerySpec(source.CommandText + $" ORDER BY {Q(nameof(QbeProjection.Id))}", source.Parameters), provider)));

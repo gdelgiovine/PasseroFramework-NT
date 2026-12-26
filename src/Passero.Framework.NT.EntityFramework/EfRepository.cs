@@ -85,7 +85,7 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
         await using var db = contextFactory();
         IQueryable<T> source = db.Set<T>().AsNoTracking();
         var entity = Expression.Parameter(typeof(T), "e");
-        Expression? predicate = advanced?.Predicate is { } criteria ? BuildPredicate(criteria, entity) : null;
+        Expression? predicate = advanced?.Predicate is { } criteria ? BuildPredicate(criteria, entity, db.Database.IsSqlServer()) : null;
         foreach (var filter in advanced is null ? query.Filters ?? [] : Array.Empty<Filter>())
         {
             var property = Expression.Property(entity, _map.Property(filter.Property));
@@ -120,16 +120,20 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
         var ordered = source.Provider.CreateQuery<T>(order);
         return await (query.Keyset is null ? ordered.Skip(query.Offset) : ordered).Take(query.Limit).ToListAsync(cancellationToken);
     }
-    private Expression BuildPredicate(Criterion criterion, ParameterExpression entity)
+    private Expression BuildPredicate(Criterion criterion, ParameterExpression entity, bool sqlServer)
     {
         if (criterion is CriterionGroup group)
         {
-            var children = group.Children.Select(c => BuildPredicate(c, entity));
+            var children = group.Children.Select(c => BuildPredicate(c, entity, sqlServer));
             return children.Aggregate((a, b) => group.Match == FilterMatch.All
                 ? Expression.AndAlso(a, b) : Expression.OrElse(a, b));
         }
         var filter = ((FilterCriterion)criterion).Filter;
         var property = Expression.Property(entity, _map.Property(filter.Property));
+        if (QueryCompiler<T>.IsLiteralSearch(filter.Operator))
+            return Expression.Call(typeof(DbFunctionsExtensions), nameof(DbFunctionsExtensions.Like),
+                Type.EmptyTypes, Expression.Property(null, typeof(EF), nameof(EF.Functions)), property,
+                CapturedValue(QueryCompiler<T>.LiteralPattern(filter, sqlServer)), Expression.Constant("!"));
         Expression value = filter.Value is null ? Expression.Constant(null, property.Type) :
             Expression.Convert(CapturedValue(filter.Value), property.Type);
         return filter.Operator switch
