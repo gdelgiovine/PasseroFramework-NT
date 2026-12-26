@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.CompilerServices;
 
 namespace Passero.Framework.NT;
@@ -73,6 +74,7 @@ public class ViewModel<T>(IPasseroRepository<T> repository) : INotifyPropertyCha
         CheckIdle();
         LoadPosition(_isNew ? _previousIndex : _index);
     }
+    public IReadOnlyList<ValidationResult> ValidateCurrent() => _current is null ? [] : _map.ValidateModel(_current);
     public void NotifyEdited() => Notify(nameof(IsDirty));
     private async Task RunAsync(Func<Task> action)
     {

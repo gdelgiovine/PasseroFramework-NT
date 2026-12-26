@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Reflection;
+using Microsoft.EntityFrameworkCore;
 
 namespace Passero.Framework.NT;
 
@@ -16,22 +17,38 @@ public sealed class EntityMap<T> where T : class, new()
     public PropertyInfo? Identity { get; }
     public PropertyInfo? Version { get; }
     public IReadOnlyList<PropertyInfo> Writable { get; }
+    public IReadOnlyList<ModelField> Fields { get; }
     private readonly Dictionary<string, PropertyInfo> _byName;
+    private readonly Dictionary<PropertyInfo, ModelField> _fields;
+    private readonly PropertyInfo[] _cloneProperties;
     private EntityMap()
     {
         var table = typeof(T).GetCustomAttribute<TableAttribute>();
         Table = table?.Name ?? typeof(T).Name;
         Schema = table?.Schema;
-        Properties = Array.AsReadOnly(typeof(T).GetProperties(BindingFlags.Instance | BindingFlags.Public)
-            .Where(p => p.GetMethod?.IsPublic == true && p.SetMethod?.IsPublic == true &&
-                p.GetIndexParameters().Length == 0 && !p.IsDefined(typeof(NotMappedAttribute))).ToArray());
+        if (typeof(T).IsDefined(typeof(KeylessAttribute)))
+            throw new NotSupportedException("Keyless entities are not editable repositories.");
+        var publicProperties = typeof(T).GetProperties(BindingFlags.Instance | BindingFlags.Public)
+            .Where(p => p.GetMethod?.IsPublic == true && p.SetMethod?.IsPublic == true && p.GetIndexParameters().Length == 0).ToArray();
+        Properties = Array.AsReadOnly(publicProperties.Where(p => !p.IsDefined(typeof(NotMappedAttribute))).ToArray());
+        _cloneProperties = publicProperties.Where(p => IsScalar(p.PropertyType)).ToArray();
         if (Properties.Any(p => !IsScalar(p.PropertyType)))
             throw new NotSupportedException("Map only scalar properties; mark navigation properties [NotMapped].");
         _byName = Properties.ToDictionary(p => p.Name, StringComparer.Ordinal);
-        Keys = Array.AsReadOnly(Properties.Where(p => p.IsDefined(typeof(KeyAttribute)))
-            .OrderBy(p => p.GetCustomAttribute<ColumnAttribute>()?.Order ?? -1)
-            .ThenBy(p => p.Name, StringComparer.Ordinal).ToArray());
-        if (Keys.Count == 0) throw new InvalidOperationException("At least one [Key] is required.");
+        var primary = typeof(T).GetCustomAttribute<PrimaryKeyAttribute>();
+        var keys = primary is not null ? primary.PropertyNames.Select(Property).ToArray() :
+            Properties.Where(p => p.IsDefined(typeof(KeyAttribute)))
+                .OrderBy(p => p.GetCustomAttribute<ColumnAttribute>()?.Order ?? -1)
+                .ThenBy(p => p.Name, StringComparer.Ordinal).ToArray();
+        if (keys.Length == 0)
+        {
+            var convention = Properties.FirstOrDefault(p => p.Name.Equals("Id", StringComparison.OrdinalIgnoreCase)) ??
+                Properties.FirstOrDefault(p => p.Name.Equals(typeof(T).Name + "Id", StringComparison.OrdinalIgnoreCase));
+            if (convention is not null) keys = [convention];
+        }
+        Keys = Array.AsReadOnly(keys);
+        if (Keys.Count == 0 || Keys.Distinct().Count() != Keys.Count)
+            throw new InvalidOperationException("A unique primary key definition is required.");
         if (Keys.Any(p => Nullable.GetUnderlyingType(p.PropertyType) is not null || p.PropertyType == typeof(byte[])))
             throw new NotSupportedException("Nullable or binary keys are not supported.");
         var generated = Properties.Where(p => p.GetCustomAttribute<DatabaseGeneratedAttribute>() is
@@ -53,6 +70,9 @@ public sealed class EntityMap<T> where T : class, new()
         if (Properties.Select(Column).Distinct(StringComparer.OrdinalIgnoreCase).Count() != Properties.Count)
             throw new InvalidOperationException("Duplicate mapped column names.");
         Writable = Array.AsReadOnly(Properties.Where(p => !Keys.Contains(p)).ToArray());
+        var nullability = new NullabilityInfoContext();
+        Fields = Array.AsReadOnly(Properties.Select(p => ModelField.Create(p, Column(p), nullability, Keys.Contains(p))).ToArray());
+        _fields = Fields.ToDictionary(f => f.Property);
     }
     private static bool IsScalar(Type type)
     {
@@ -64,10 +84,11 @@ public sealed class EntityMap<T> where T : class, new()
     public string Column(PropertyInfo p) => p.GetCustomAttribute<ColumnAttribute>()?.Name ?? p.Name;
     public PropertyInfo Property(string name) => _byName.TryGetValue(name, out var p) ? p
         : throw new ArgumentException($"Unknown mapped property: {name}", nameof(name));
+    public ModelField Field(PropertyInfo p) => _fields[p];
     public T Clone(T item)
     {
         var result = new T();
-        foreach (var p in Properties)
+        foreach (var p in _cloneProperties)
         {
             var value = p.GetValue(item);
             p.SetValue(result, value is byte[] bytes ? bytes.ToArray() : value);
@@ -116,8 +137,9 @@ public sealed class EntityMap<T> where T : class, new()
     }
     public Change<T> PrepareChange(Change<T> change)
     {
+        ArgumentNullException.ThrowIfNull(change);
+        ValidateChange(change);
         var copy = new Change<T>(change.Kind, Clone(change.Item), change.Original is null ? null : Clone(change.Original));
-        ValidateChange(copy);
         if (Version is not null && copy.Kind != ChangeKind.Delete)
         {
             var next = copy.Kind == ChangeKind.Insert ? 1L : checked((long)Version.GetValue(copy.Original!)! + 1);
@@ -125,6 +147,24 @@ public sealed class EntityMap<T> where T : class, new()
         }
         return copy;
     }
+    public IReadOnlyList<ValidationResult> ValidateModel(T item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        var errors = new List<ValidationResult>();
+        Validator.TryValidateObject(item, new ValidationContext(item), errors, true);
+        foreach (var field in Fields)
+        {
+            var value = field.Property.GetValue(item);
+            if (value is null && field.Required && !errors.Any(e => e.MemberNames.Contains(field.Property.Name)))
+                errors.Add(new ValidationResult($"{field.Property.Name} is required.", [field.Property.Name]));
+            if (value is decimal number && field.Precision is { } precision &&
+                !ModelField.FitsDecimal(number, precision, field.Scale))
+                errors.Add(new ValidationResult($"{field.Property.Name} exceeds precision {precision}, scale {field.Scale?.ToString() ?? "unspecified"}.",
+                    [field.Property.Name]));
+        }
+        return errors.AsReadOnly();
+    }
+
     public void ValidateChange(Change<T> change)
     {
         if (!Enum.IsDefined(change.Kind)) throw new ArgumentOutOfRangeException(nameof(change.Kind));
@@ -151,6 +191,9 @@ public sealed class EntityMap<T> where T : class, new()
                 throw new InvalidOperationException("Managed version is read-only and requires the original snapshot.");
         }
         if (change.Kind != ChangeKind.Delete)
-            Validator.ValidateObject(change.Item, new ValidationContext(change.Item), true);
+        {
+            var errors = ValidateModel(change.Item);
+            if (errors.Count != 0) throw new ModelValidationException(errors);
+        }
     }
 }

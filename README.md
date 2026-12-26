@@ -56,7 +56,7 @@ await vm.SaveAsync();
 
 Models use DataAnnotations [Table], [Column], [Key], [NotMapped], validation.
 The shared contract supports scalar POCOs with a public parameterless constructor,
-application-assigned single or composite keys (`[Key]`, ordered by `[Column(Order = ...)]` then name),
+application-assigned single or composite keys (`[Key]`, EF `[PrimaryKey]`, or EF Id conventions),
 and one explicitly annotated Int32/Int64 identity primary key (`[DatabaseGenerated(DatabaseGeneratedOption.Identity)]`).
 For optimistic concurrency annotate a non-key `long` with `[ConcurrencyCheck]`.
 The framework initializes its version to 1, increments it on updates and compares the original version on updates/deletes.
@@ -96,6 +96,41 @@ Call EndEdit (via the navigator) before saving or moving. Keep ViewModels scoped
 one UI session/thread. Disable editable controls during asynchronous saves and handle
 errors in the UI. For browser/WASM deployments, host database access on a server
 behind an authenticated API, rather than distributing credentials/drivers to browsers.
+
+## Shared model annotations
+
+The Core references only Microsoft.EntityFrameworkCore.Abstractions, not the EF runtime,
+so the same POCO declarations work with Dapper and EF Core.
+
+```csharp
+[Table("PRODUCTS"), Index(nameof(Code), IsUnique = true)]
+public sealed class Product
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public int Id { get; set; }
+    [Required, StringLength(32, MinimumLength = 2), Unicode(false)]
+    public string Code { get; set; } = "";
+    [Required, MaxLength(120)]
+    public string Description { get; set; } = "";
+    [Precision(12, 2), Range(typeof(decimal), "0", "9999999999.99")]
+    public decimal UnitPrice { get; set; }
+    [ConcurrencyCheck]
+    public long Version { get; set; }
+    public string? Notes { get; set; }
+}
+```
+
+- DataAnnotations validation, including object-level IValidatableObject, runs before SQL
+  in both repositories. ViewModel.ValidateCurrent() returns member-level validation errors.
+- Nullable reference annotations are treated as required/optional mappings; lengths,
+  precision and Unicode facets are shared. Dapper sets parameter size, precision,
+  scale and ANSI/Unicode hints where supported. Decimal precision is validated without rounding.
+- EF [PrimaryKey] preserves declared compound-key order; conventional Id keys are supported.
+  Identity generation is explicit so both engines agree. [Column(TypeName)] and [Index] apply
+  to EF schema generation; Dapper uses the existing database schema and its constraints.
+- [NotMapped] scalar UI validation fields are copied with the edit buffer but never persisted.
+  Navigation/owned entities, computed columns, database-generated rowversion and keyless
+  writable entities are outside the current common contract.
 
 ## Initial scope and validation
 

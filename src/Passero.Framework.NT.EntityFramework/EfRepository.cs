@@ -36,7 +36,16 @@ public sealed class PasseroDbContext<T>(DbContextOptions<PasseroDbContext<T>> op
         entity.HasKey(map.Keys.Select(p => p.Name).ToArray());
         foreach (var p in map.Properties)
         {
-            var property = entity.Property(p.PropertyType, p.Name).HasColumnName(map.Column(p));
+            var field = map.Field(p);
+            var property = entity.Property(p.PropertyType, p.Name).HasColumnName(field.Column).IsRequired(field.Required);
+            if (field.MaxLength is { } length && (p.PropertyType == typeof(string) || p.PropertyType == typeof(byte[])))
+                property.HasMaxLength(length);
+            if (field.Precision is { } precision)
+            {
+                if (field.Scale is { } scale) property.HasPrecision(precision, scale);
+                else property.HasPrecision(precision);
+            }
+            if (field.Unicode is { } unicode) property.IsUnicode(unicode);
             if (p == map.Identity) property.ValueGeneratedOnAdd();
             else property.ValueGeneratedNever();
             if (p == map.Version) property.IsConcurrencyToken();

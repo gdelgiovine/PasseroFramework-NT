@@ -155,7 +155,14 @@ public sealed class DapperRepository<T> : IPasseroRepository<T> where T : class,
             var name = $"v{i}";
             columns.Add(_dialect.Quote(_map.Column(p)));
             values.Add(_dialect.Parameter(name));
-            args.Add(name, p.GetValue(change.Item));
+            var field = _map.Field(p);
+            var value = p.GetValue(change.Item);
+            var type = Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType;
+            DbType? dbType = type == typeof(string) ? field.Unicode == false ? DbType.AnsiString : DbType.String :
+                type == typeof(decimal) ? DbType.Decimal : type == typeof(byte[]) ? DbType.Binary : null;
+            args.Add(name, value, dbType: dbType, size: field.MaxLength is > 0 ? field.MaxLength : null,
+                precision: type == typeof(decimal) && field.Precision is { } precision ? checked((byte)precision) : null,
+                scale: type == typeof(decimal) && field.Scale is { } scale ? checked((byte)scale) : null);
         }
         if (change.Kind == ChangeKind.Insert)
         {

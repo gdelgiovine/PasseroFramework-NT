@@ -111,10 +111,10 @@ public sealed class VersionedRecord
     public string Name { get; set; } = "";
 }
 
-[Table("COMPOSITE_RECORD")]
+[Table("COMPOSITE_RECORD"), PrimaryKey(nameof(Tenant), nameof(Code))]
 public sealed class CompositeRecord
 {
-    [Key, Column("TENANT", Order = 0)] public int Tenant { get; set; }
-    [Key, Column("CODE", Order = 1)] public int Code { get; set; }
+    [Column("TENANT", Order = 0)] public int Tenant { get; set; }
+    [Column("CODE", Order = 1)] public int Code { get; set; }
     [MaxLength(120), Column("LABEL")] public string? Label { get; set; }
 }
