@@ -110,7 +110,7 @@ EF Core provider limitation: its generated PL/SQL uses physical names as local
 identifiers. The EF repository now uses the existing parameterized relational
 write approach for Oracle non-simple column aliases, retaining EF type mappings,
 the transaction, generated-key RETURNING and post-write refresh. Ordinary EF
-tracked writes remain unchanged. The corrective CI run is pending.
+tracked writes remain unchanged. Verified on 2026-12-26 at code commit [0793db8](https://github.com/gdelgiovine/PasseroFramework-NT/commit/0793db8070c4bcb4d90989d966d35acff7419aba): [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52011032351) and [LIVE database matrix](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52011032347) PASS (all ten DBMS/ORM combinations).
 The shared contract supports scalar POCOs with a public parameterless constructor,
 application-assigned single or composite keys (`[Key]`, EF `[PrimaryKey]`, or EF Id conventions),
 and one explicitly annotated Int32/Int64 identity primary key (`[DatabaseGenerated(DatabaseGeneratedOption.Identity)]`).
