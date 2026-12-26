@@ -266,11 +266,11 @@ internal static class LiveTests
 [Table("LIVE_GENERATED_LINE")]
 public sealed class LiveGeneratedLine
 {
-    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity), Column("ID")]
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity), Column("Line ID")]
     public int Id { get; set; }
-    [Range(1, 100), Column("QTY")] public int Qty { get; set; }
-    [Range(1, 100), Column("PRICE")] public int Price { get; set; }
-    [DatabaseGenerated(DatabaseGeneratedOption.Computed), Column("TOTAL")] public int Total { get; set; }
-    [Required, MaxLength(20), Unicode(false), DatabaseGenerated(DatabaseGeneratedOption.Computed), Column("LABEL")] public string? Label { get; set; }
-    [Timestamp, MaxLength(16), Column("TOKEN")] public byte[] Token { get; set; } = [];
+    [Range(1, 100), Column("Unit-Qty")] public int Qty { get; set; }
+    [Range(1, 100), Column("Price Value")] public int Price { get; set; }
+    [DatabaseGenerated(DatabaseGeneratedOption.Computed), Column("Total Value")] public int Total { get; set; }
+    [Required, MaxLength(20), Unicode(false), DatabaseGenerated(DatabaseGeneratedOption.Computed), Column("Line Label")] public string? Label { get; set; }
+    [Timestamp, MaxLength(16), Column("Row Token")] public byte[] Token { get; set; } = [];
 }

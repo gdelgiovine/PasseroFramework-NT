@@ -6,6 +6,6 @@ CREATE TABLE [COMPOSITE_RECORD] ([TENANT] int NOT NULL, [CODE] int NOT NULL, [LA
 -- batch
 CREATE TABLE [ANNOTATED_MODEL] ([Id] int PRIMARY KEY, [Code] varchar(4) NOT NULL UNIQUE, [Mandatory] nvarchar(120) NOT NULL, [Optional] nvarchar(120) NULL, [Amount] decimal(5,2) NOT NULL, [Quantity] int NOT NULL)
 -- batch
-CREATE TABLE [LIVE_GENERATED_LINE] ([ID] int IDENTITY PRIMARY KEY, [QTY] int NOT NULL, [PRICE] int NOT NULL, [TOTAL] AS ([QTY]*[PRICE]), [LABEL] AS ('Line '+CONVERT(varchar(10),[QTY])), [TOKEN] rowversion NOT NULL)
+CREATE TABLE [LIVE_GENERATED_LINE] ([Line ID] int IDENTITY PRIMARY KEY, [Unit-Qty] int NOT NULL, [Price Value] int NOT NULL, [Total Value] AS ([Unit-Qty]*[Price Value]), [Line Label] AS ('Line '+CONVERT(varchar(10),[Unit-Qty])), [Row Token] rowversion NOT NULL)
 -- batch
 CREATE TABLE [MUTABLE_KEY_RECORD] ([Tenant ID] int NOT NULL, [Code-Number] int NOT NULL, [Order] int NOT NULL, [Revision No] bigint NOT NULL, [Total Value] AS ([Order]*2), PRIMARY KEY ([Tenant ID],[Code-Number]))

@@ -1,4 +1,6 @@
 using System.Data;
+using System.Data.Common;
+using Oracle.ManagedDataAccess.Types;
 using System.Linq.Expressions;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
@@ -127,14 +129,15 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory) : IPasseroRe
         if (batch.Length == 0) return [];
         await using var db = contextFactory();
         ValidateGeneratedMapping(db);
+        bool oracleQuotedAlias = RequiresOracleAliasWrite(db);
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
         try
         {
             foreach (var change in batch)
             {
-                if (_map.HasKeyChange(change))
+                if (_map.HasKeyChange(change) || oracleQuotedAlias)
                 {
-                    await UpdateKeyAsync(db, change, cancellationToken);
+                    await ApplyRelationalAsync(db, change, cancellationToken);
                     continue;
                 }
                 switch (change.Kind)
@@ -175,11 +178,30 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory) : IPasseroRe
         }
         return batch.Select(c => c.Item).ToArray();
     }
-    // EF tracking intentionally forbids changing primary key values. Use an actual
-    // parameterized relational UPDATE, not DELETE+INSERT (which changes FK/trigger semantics).
-    // EF supplies the mapped column names, provider quoting and typed parameters,
-    // and executes the command in the same DbContext transaction as the rest of the batch.
-    private async Task UpdateKeyAsync(DbContext db, Change<T> change, CancellationToken ct)
+    // Oracle EF's generated PL/SQL can use physical column names as local identifiers.
+    // Quoted names containing spaces/punctuation can therefore break RETURNING blocks.
+    // Avoid that provider-specific path for non-simple physical identifiers only.
+    private bool RequiresOracleAliasWrite(DbContext db)
+    {
+        if (db.Database.ProviderName != "Oracle.EntityFrameworkCore") return false;
+        var entity = db.Model.FindEntityType(typeof(T)) ??
+            throw new InvalidOperationException("The supplied DbContext does not map this entity.");
+        var table = entity.GetTableName() ?? throw new InvalidOperationException("The entity has no table mapping.");
+        var store = StoreObjectIdentifier.Table(table, entity.GetSchema());
+        return _map.Properties.Any(p =>
+        {
+            var name = entity.FindProperty(p.Name)?.GetColumnName(store) ??
+                throw new InvalidOperationException($"Missing column mapping for {p.Name}.");
+            return name.Length == 0 || !char.IsAsciiLetter(name[0]) ||
+                name.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_');
+        });
+    }
+
+    // EF tracking forbids primary-key changes. A real UPDATE preserves FK/trigger
+    // semantics; for Oracle quoted aliases the same relational path also avoids
+    // invalid provider-generated PL/SQL. Use EF metadata, typed parameters and
+    // the existing EF transaction. Never interpolate caller values in SQL.
+    private async Task ApplyRelationalAsync(DbContext db, Change<T> change, CancellationToken ct)
     {
         var entity = db.Model.FindEntityType(typeof(T)) ??
             throw new InvalidOperationException("The supplied DbContext does not map this entity.");
@@ -189,25 +211,61 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory) : IPasseroRe
         var sql = db.GetService<ISqlGenerationHelper>();
         await using var parameterFactory = db.Database.GetDbConnection().CreateCommand();
         var parameters = new List<object>();
-        string Assignment(PropertyInfo p, object? value)
+
+        IProperty Property(PropertyInfo p) => entity.FindProperty(p.Name) ??
+            throw new InvalidOperationException($"Missing EF mapping for {p.Name}.");
+        string Column(PropertyInfo p) => sql.DelimitIdentifier(Property(p).GetColumnName(store) ??
+            throw new InvalidOperationException($"Missing column mapping for {p.Name}."));
+        string Parameter(PropertyInfo p, object? value, ParameterDirection direction = ParameterDirection.Input)
         {
-            var property = entity.FindProperty(p.Name) ??
-                throw new InvalidOperationException($"Missing EF mapping for {p.Name}.");
-            var column = property.GetColumnName(store) ??
-                throw new InvalidOperationException($"Missing column mapping for {p.Name}.");
+            var property = Property(p);
             var name = $"p{parameters.Count}";
             parameters.Add(property.GetRelationalTypeMapping().CreateParameter(parameterFactory,
-                sql.GenerateParameterName(name), value, property.IsNullable));
-            return $"{sql.DelimitIdentifier(column)} = {sql.GenerateParameterNamePlaceholder(name)}";
+                sql.GenerateParameterName(name), value, property.IsNullable, direction));
+            return sql.GenerateParameterNamePlaceholder(name);
         }
-        var sets = _map.UpdateProperties(change).Select(p => Assignment(p, p.GetValue(change.Item))).ToArray();
-        var predicates = _map.Keys.Select(p => Assignment(p, p.GetValue(change.Original!))).ToList();
-        if (_map.ConcurrencyToken is { } token)
-            predicates.Add(Assignment(token, token.GetValue(change.Original!)));
-        var statement = $"UPDATE {sql.DelimitIdentifier(table, schema)} SET {string.Join(", ", sets)} WHERE {string.Join(" AND ", predicates)}";
+        string Assignment(PropertyInfo p, object? value) => $"{Column(p)} = {Parameter(p, value)}";
+        var target = sql.DelimitIdentifier(table, schema);
+        string statement;
+        DbParameter? identityOutput = null;
+        if (change.Kind == ChangeKind.Insert)
+        {
+            var columns = _map.Insertable.Select(Column).ToArray();
+            var values = _map.Insertable.Select(p => Parameter(p, p.GetValue(change.Item))).ToArray();
+            statement = $"INSERT INTO {target} ({string.Join(", ", columns)}) VALUES ({string.Join(", ", values)})";
+            if (_map.Identity is { } identity)
+            {
+                // INSERT reaches this path only for the Oracle quoted-alias workaround.
+                var output = Parameter(identity, null, ParameterDirection.Output);
+                identityOutput = (DbParameter)parameters[^1];
+                statement += $" RETURNING {Column(identity)} INTO {output}";
+            }
+        }
+        else
+        {
+            var sets = change.Kind == ChangeKind.Update
+                ? _map.UpdateProperties(change).Select(p => Assignment(p, p.GetValue(change.Item))).ToArray()
+                : [];
+            var predicates = _map.Keys.Select(p => Assignment(p, p.GetValue(change.Original ?? change.Item))).ToList();
+            if (_map.ConcurrencyToken is { } token)
+                predicates.Add(Assignment(token, token.GetValue(change.Original!)));
+            var where = string.Join(" AND ", predicates);
+            statement = change.Kind == ChangeKind.Delete ? $"DELETE FROM {target} WHERE {where}"
+                : $"UPDATE {target} SET {string.Join(", ", sets)} WHERE {where}";
+        }
+        // EF raw SQL treats braces as format placeholders, even inside identifiers.
+        statement = statement.Replace("{", "{{").Replace("}", "}}");
         if (await db.Database.ExecuteSqlRawAsync(statement, parameters, ct) != 1)
-            throw new DBConcurrencyException("The original key or concurrency token no longer matches a row.");
-        if (_map.RequiresRefresh)
+            throw new DBConcurrencyException("Expected one affected row; the original key or concurrency token may be stale.");
+        if (identityOutput is not null && _map.Identity is { } generatedIdentity)
+        {
+            var returned = identityOutput.Value;
+            if (returned is null or DBNull)
+                throw new InvalidOperationException("Oracle did not return the generated identity key.");
+            long key = returned is OracleDecimal number ? Convert.ToInt64(number.Value) : Convert.ToInt64(returned);
+            generatedIdentity.SetValue(change.Item, generatedIdentity.PropertyType == typeof(int) ? (object)checked((int)key) : key);
+        }
+        if (change.Kind != ChangeKind.Delete && _map.RequiresRefresh)
         {
             var keys = _map.Keys.Select(p => p.GetValue(change.Item)).ToArray();
             var persisted = await db.Set<T>().FindAsync(keys, ct) ??

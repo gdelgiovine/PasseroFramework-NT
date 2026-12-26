@@ -103,9 +103,14 @@ same mapping for INSERT, UPDATE, DELETE, keys and concurrency tokens, including
 original Shadow keys. No proprietary alias attribute is required. Names must match
 the actual schema's casing and identifier rules.
 
-The shared mutable-key regression fixture now deliberately covers physical column
+The shared mutable-key and LIVE generated-value fixtures cover physical column
 names containing spaces, a hyphen and the reserved word Order, including aliased
-computed values and concurrency columns. This expanded test is pending CI verification.
+computed values, identity and concurrency columns. The first run exposed an Oracle
+EF Core provider limitation: its generated PL/SQL uses physical names as local
+identifiers. The EF repository now uses the existing parameterized relational
+write approach for Oracle non-simple column aliases, retaining EF type mappings,
+the transaction, generated-key RETURNING and post-write refresh. Ordinary EF
+tracked writes remain unchanged. The corrective CI run is pending.
 The shared contract supports scalar POCOs with a public parameterless constructor,
 application-assigned single or composite keys (`[Key]`, EF `[PrimaryKey]`, or EF Id conventions),
 and one explicitly annotated Int32/Int64 identity primary key (`[DatabaseGenerated(DatabaseGeneratedOption.Identity)]`).
