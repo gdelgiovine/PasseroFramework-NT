@@ -58,6 +58,14 @@ internal static class MutableKeyTests
             Sorts: [new(nameof(MutableKeyRecord.Code), true)], Limit: 1);
         Check((await repo.QueryAsync(aliasQuery)).Single().Code == 2 &&
             (await reader.QueryAsync(aliasQuery)).Single().Code == 2, "Both ORMs filter, sort and page using property names and quoted physical aliases");
+        var keyset = new QueryBuilder<MutableKeyRecord>()
+            .Where(Criterion.All(Criterion.Between(nameof(MutableKeyRecord.Amount), 10, 20),
+                Criterion.Where(nameof(MutableKeyRecord.Tenant), 1)))
+            .OrderBy(nameof(MutableKeyRecord.Code), true).Seek(1).Build();
+        var keysetFirst = (await repo.QueryAsync(keyset)).Single();
+        var keysetNext = keyset with { Keyset = QueryBuilder<MutableKeyRecord>.Cursor(keysetFirst, keyset) };
+        Check(keysetFirst.Code == 2 && (await reader.QueryAsync(keysetNext)).Single().Code == 1,
+            "Advanced QBE and cross-ORM keyset preserve quoted aliases including reserved words and composite keys");
         var vm = new ViewModel<MutableKeyRecord>(repo);
         await vm.LoadAsync();
         var original = vm.ModelItemShadow!;

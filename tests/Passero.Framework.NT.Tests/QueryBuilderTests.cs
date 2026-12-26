@@ -81,6 +81,9 @@ internal static class QueryBuilderTests
         var second = await repo.QueryAsync(secondQuery);
         var third = await repo.QueryAsync(secondQuery with { Keyset = QueryBuilder<Customer>.Cursor(second.Last(), secondQuery) });
         Check(first.Concat(second).Concat(third).Select(x => x.Id).SequenceEqual(new[] { 915, 914, 913, 912, 911 }), "Keyset pages without gaps or duplicates");
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await Expect<OperationCanceledException>(() => repo.QueryAsync(firstQuery, cancelled.Token));
         await Expect<ArgumentException>(() => repo.QueryAsync(firstQuery with { Offset = 1 }));
         await Expect<ArgumentException>(() => repo.QueryAsync(firstQuery with { Keyset = new KeysetPage([null]) }));
         await Expect<ArgumentException>(() => repo.QueryAsync(firstQuery with { Keyset = new KeysetPage([911L]) }));

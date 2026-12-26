@@ -10,35 +10,7 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 - Non-UI fluent QueryBuilder, nested AND/OR QBE groups, LIKE, literal text searches, IN, BETWEEN and explicit NULL checks.
 - Shared validation and lexicographic keyset pagination for Dapper and EF Core, with primary-key tie-breakers for mapped models.
 - Compose filters, ordering and pages over an existing custom SELECT without rewriting its joins, unions or aggregates.
-- Linux SQLite and LIVE DBMS verification pending on the F04 branch.
-
-## F04 — Advanced QBE and keyset pagination
-
-```csharp
-var query = new QueryBuilder<Customer>()
-    .Where(Criterion.Any(
-        Criterion.All(Criterion.Where(nameof(Customer.Name), "A%", FilterOperator.Like),
-                      Criterion.IsNotNull(nameof(Customer.City))),
-        Criterion.In(nameof(Customer.Id), 10, 20)))
-    .OrderBy(nameof(Customer.Id), descending: true)
-    .Seek(50)
-    .Build();
-
-var rows = await repository.QueryAsync(query, cancellationToken);
-if (rows.Count != 0)
-{
-    var next = query with { Keyset = QueryBuilder<Customer>.Cursor(rows[^1], query) };
-    rows = await repository.QueryAsync(next, cancellationToken);
-}
-```
-
-- `Page(offset, limit)` uses offset paging; `Seek(limit, ...cursorValues)` uses a lexicographic seek and page size without a growing offset. The initial seek has no cursor.
-- Existing `QuerySpec.Filters` and `Match` stay compatible; they are ANDed with the new `Criteria` tree. Use CLR property names; physical column aliases are resolved by the entity map.
-- LIKE uses database wildcard/collation rules (% and _; additional dialect-specific behavior may apply). Use `Criterion.Contains`, `StartsWith` and `EndsWith` for literal search with provider-aware wildcard escaping (case sensitivity follows database collation). IN expands to equality/OR with explicit null matching; BETWEEN is inclusive. Empty groups and empty IN are rejected. Criteria have bounded depth and size; limit is 1–1000.
-- The seek order is deterministic for mapped entities: missing PK components are appended ascending. The cursor must contain every effective sort value, with exact CLR types. Non-nullable integral/decimal/date-time sort properties are supported; nullable, string, floating-point, binary and other sort types are intentionally rejected for keyset. Offset pagination remains available for those types. Concurrent data changes are not a snapshot.
-- For a custom F03 SELECT, call `QueryCompiler<Projection>.Compose(baseSql, query, provider)` or `builder.Compose(baseSql, provider)`, then pass the returned `SqlQuerySpec` to `QuerySqlAsync`. The base parameters and timeout are retained. The outer query uses CLR result aliases with a derived table. Explicit sort is required; the caller must ensure a unique ordering and supply all cursor values. Base SQL must be trusted, unordered and unpaged; top-level CTE, ORDER BY, LIMIT/OFFSET/FETCH, TOP and locking/hints are not composable portably. Standalone F03 CTE queries continue to work. Reserved generated parameter prefix: `qbe_`.
-- EF mapped queries use translated LINQ expressions; composed projections use EF Core keyless FromSqlRaw. Both engines execute the filters server-side and bind values separately. No UI, writes, Shadow semantics or primary-key editing changes in F04.
-
+- F04 verified at code commit [3471fb4](https://github.com/gdelgiovine/PasseroFramework-NT/commit/3471fb45c4b81494a1405e2d61385c270509e968): [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52014426193) and [LIVE matrix](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52014426190) PASS (10/10 DBMS/ORM combinations including legacy regression and F04 tests).
 
 ### 0.3.0 — F03 (2026-12-26)
 
@@ -66,6 +38,33 @@ if (rows.Count != 0)
 ## Maintenance
 
 Before every merge, update this README with the version and relevant changes, verified test outcomes and remaining limitations. See [AGENTS.md](AGENTS.md).
+
+## F04 — Advanced QBE and keyset pagination
+
+```csharp
+var query = new QueryBuilder<Customer>()
+    .Where(Criterion.Any(
+        Criterion.All(Criterion.Where(nameof(Customer.Name), "A%", FilterOperator.Like),
+                      Criterion.IsNotNull(nameof(Customer.City))),
+        Criterion.In(nameof(Customer.Id), 10, 20)))
+    .OrderBy(nameof(Customer.Id), descending: true)
+    .Seek(50)
+    .Build();
+
+var rows = await repository.QueryAsync(query, cancellationToken);
+if (rows.Count != 0)
+{
+    var next = query with { Keyset = QueryBuilder<Customer>.Cursor(rows[^1], query) };
+    rows = await repository.QueryAsync(next, cancellationToken);
+}
+```
+
+- `Page(offset, limit)` uses offset paging; `Seek(limit, ...cursorValues)` uses a lexicographic seek and page size without a growing offset. The initial seek has no cursor.
+- Existing `QuerySpec.Filters` and `Match` stay compatible; they are ANDed with the new `Criteria` tree. Use CLR property names; physical column aliases are resolved by the entity map.
+- LIKE uses database wildcard/collation rules (% and _; additional dialect-specific behavior may apply). Use `Criterion.Contains`, `StartsWith` and `EndsWith` for literal search with provider-aware wildcard escaping (case sensitivity follows database collation). IN expands to equality/OR with explicit null matching; BETWEEN is inclusive. Empty groups and empty IN are rejected. Criteria have bounded depth and size; limit is 1–1000.
+- The seek order is deterministic for mapped entities: missing PK components are appended ascending. The cursor must contain every effective sort value, with exact CLR types. Non-nullable integral/decimal/date-time sort properties are accepted subject to provider type mapping and comparison semantics (LIVE tests cover integral keys); nullable, string, floating-point, binary and other sort types are intentionally rejected for keyset. Offset pagination remains available for those types. Concurrent data changes are not a snapshot.
+- For a custom F03 SELECT, call `QueryCompiler<Projection>.Compose(baseSql, query, provider)` or `builder.Compose(baseSql, provider)`, then pass the returned `SqlQuerySpec` to `QuerySqlAsync`. The base parameters and timeout are retained. The outer query uses CLR result aliases with a derived table. Explicit sort is required; the caller must ensure a unique ordering and supply all cursor values. Base SQL must be trusted, unordered and unpaged; top-level CTE, ORDER BY, LIMIT/OFFSET/FETCH, TOP and locking/hints are not composable portably. Standalone F03 CTE queries continue to work. Reserved generated parameter prefix: `qbe_`.
+- EF mapped queries use translated LINQ expressions; composed projections use EF Core keyless FromSqlRaw. Both engines execute the filters server-side and bind values separately. No UI, writes, Shadow semantics or primary-key editing changes in F04.
 
 ## F03 — Custom SQL query repositories
 
@@ -114,8 +113,8 @@ var results = await queries.QuerySqlAsync(request, cancellationToken);
   dollar quoting) and is **not a SQL security sandbox**. Never accept arbitrary
   end-user SQL; database permissions remain the security boundary, especially for
   functions with side effects. Results are buffered; callers must bound expensive
-  queries and use cancellation/timeout. QueryBuilder composition, keyset paging,
-  retry policy and telemetry remain separate later phases.
+  queries and use cancellation/timeout. F04 supports explicit QueryBuilder composition
+  and keyset paging; retry policy and telemetry remain separate later phases.
 
 ## Build and verification
 
@@ -332,7 +331,7 @@ This is a new API, not a binary-compatible port. The design follows the source
 framework's generic ViewModel, repository abstraction, shadow state, DataNavigator,
 and QBE idea, but decouples UI and database technologies. No source project is modified.
 The current release implements typed QBE criteria at the data layer, not a graphical QBEForm.
-Roadmap: nested criteria, keyset pagination, multi-entity units of work,
+Roadmap: multi-entity units of work,
 authorization hooks, QBEForm/QBEReport, visual demos and UI runtime tests.
 
 Verified on 2026-12-26 at code commit [92ce03c](https://github.com/gdelgiovine/PasseroFramework-NT/commit/92ce03c5945fc86f1dd1d9f31757c6f88e6d47e3): the [full Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52009748318) and the [LIVE matrix](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52009748391) both passed. The first run exposed MySQL binary logging restrictions on triggers and Oracle virtual-column length; both fixture corrections passed the rerun.
@@ -364,7 +363,7 @@ The existing SQLite CI is unchanged.
 
 The fixtures in `tests/Passero.Framework.NT.Tests/Live/` create the same logical
 schema with provider-specific DDL. Each engine runs CRUD, ViewModel AddNew/Save/Undo,
-parameterized QBE, null filters, paging, composite and generated keys, decimal
+parameterized QBE, nested criteria, literal searches, custom SQL composition, offset/keyset paging, composite and generated keys, decimal
 precision, validation, cross-ORM optimistic concurrency (Int64 and binary token),
 computed values, mutable primary keys using original shadows, and atomic rollback. Both ORM directions are exercised. SQLite
 retains its missing-trigger fail-closed regression test. The LIVE jobs fail rather
