@@ -3,12 +3,18 @@ namespace Passero.Framework.NT;
 public enum DatabaseProvider { SqlServer, Oracle, MySql, PostgreSql, Sqlite }
 public enum OrmEngine { Dapper, EntityFrameworkCore }
 public enum ChangeKind { Insert, Update, Delete }
-public enum FilterOperator { Equal, NotEqual, GreaterThan, GreaterOrEqual, LessThan, LessOrEqual }
+public enum FilterOperator { Equal, NotEqual, GreaterThan, GreaterOrEqual, LessThan, LessOrEqual, Like, In, Between, IsNull, IsNotNull }
 public enum FilterMatch { All, Any }
 public sealed record Filter(string Property, object? Value, FilterOperator Operator = FilterOperator.Equal);
 public sealed record Sort(string Property, bool Descending = false);
 public sealed record QuerySpec(int Offset = 0, int Limit = 100, IReadOnlyList<Filter>? Filters = null,
-    IReadOnlyList<Sort>? Sorts = null, FilterMatch Match = FilterMatch.All);
+    IReadOnlyList<Sort>? Sorts = null, FilterMatch Match = FilterMatch.All)
+{
+    public Criterion? Criteria { get; init; }
+    public KeysetPage? Keyset { get; init; }
+    public bool UsesAdvancedCriteria => Criteria is not null || Keyset is not null ||
+        (Filters?.Any(f => (int)f.Operator >= (int)FilterOperator.Like) ?? false);
+}
 public sealed record Change<T>(ChangeKind Kind, T Item, T? Original = null) where T : class;
 
 /// <summary>Stateless persistence; each Apply call is an atomic transaction.</summary>

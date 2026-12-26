@@ -78,6 +78,11 @@ internal static class CustomSqlTests
         Check(row.CustomerId == 901 && row.CustomerName == input && row.PartnerName == "Partner" && row.PartnerCity is null,
             "JOIN, projected aliases, bound literal and typed NULL");
 
+        var composedJoin = new QueryBuilder<CustomerJoinResult>()
+            .Where(Criterion.Where(nameof(CustomerJoinResult.CustomerName), "O'Reilly%", FilterOperator.Like))
+            .OrderBy(nameof(CustomerJoinResult.CustomerId)).Seek(1).Compose(join, provider);
+        Check((await projections.QuerySqlAsync(composedJoin)).Single().CustomerId == 901, "Outer QBE over base JOIN");
+
         var cte = new SqlQuerySpec($"""
             WITH selected_rows AS (
                 SELECT {Q("ID")}, {Q("DISPLAY_NAME")}, {Q("CITY")}

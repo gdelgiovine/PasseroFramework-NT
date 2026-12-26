@@ -96,3 +96,5 @@ await AnnotationTests.RunAsync();
 await GeneratedColumnTests.RunAsync();
 await MutableKeyTests.RunSqliteAsync();
 await CustomSqlTests.RunSqliteAsync();
+
+await QueryBuilderTests.RunSqliteAsync();
