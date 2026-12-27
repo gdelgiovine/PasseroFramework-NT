@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><Description>Microsoft extensions dependency injection integration for PasseroFramework-NT.</Description></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Passero.Framework.NT.Core/Passero.Framework.NT.Core.csproj" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />

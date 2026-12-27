@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><Description>Wisej.NET presentation adapter for PasseroFramework-NT (UI runtime validation pending).</Description></PropertyGroup>
   <PropertyGroup><DefineConstants>$(DefineConstants);WISEJ</DefineConstants></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Passero.Framework.NT.Core/Passero.Framework.NT.Core.csproj" />

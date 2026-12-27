@@ -67,6 +67,18 @@ public sealed class QueryBuilder<T> where T : class, new()
         _ = QueryCompiler<T>.ForEntity(query with { Offset = 0, Keyset = cursor });
         return cursor;
     }
+    /// <summary>Extract a continuation cursor using explicitly supplied metadata without property discovery.</summary>
+    public static KeysetPage Cursor(T last, QuerySpec query, IEntityMetadata<T> metadata)
+    {
+        ArgumentNullException.ThrowIfNull(last);
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(metadata);
+        var sorts = QueryCompiler<T>.EffectiveSorts(query, metadata);
+        var cursor = new KeysetPage(Array.AsReadOnly(sorts.Select(s => metadata.Member(s.Property).GetValue(last)).ToArray()));
+        _ = QueryCompiler<T>.ForEntity(query with { Offset = 0, Keyset = cursor }, metadata);
+        return cursor;
+    }
+
     /// <summary>Compose outside a trusted SELECT (including joins, unions and aggregates).</summary>
     public SqlQuerySpec Compose(SqlQuerySpec source, DatabaseProvider provider) => QueryCompiler<T>.Compose(source, Build(), provider);
 }
@@ -80,7 +92,22 @@ public static class QueryCompiler<T> where T : class, new()
     {
         ArgumentNullException.ThrowIfNull(query);
         var map = EntityMap<T>.Instance;
-        return Compile(query, map.Property, map.EffectiveSorts(query));
+        return Compile(query, name => map.Property(name).PropertyType, map.EffectiveSorts(query));
+    }
+
+    /// <summary>Validate and lower an entity query without reflection-based property discovery.</summary>
+    public static CompiledQuery ForEntity(QuerySpec query, IEntityMetadata<T> metadata)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(metadata);
+        return Compile(query, name => metadata.Member(name).ValueType, EffectiveSorts(query, metadata));
+    }
+
+    internal static IReadOnlyList<Sort> EffectiveSorts(QuerySpec query, IEntityMetadata<T> metadata)
+    {
+        var sorts = (query.Sorts ?? []).ToList();
+        sorts.AddRange(metadata.KeyMembers.Where(p => !sorts.Any(s => s.Property == p.Name)).Select(p => new Sort(p.Name)));
+        return sorts;
     }
 
     private static PropertyInfo ProjectionProperty(string name) =>
@@ -92,7 +119,7 @@ public static class QueryCompiler<T> where T : class, new()
         t == typeof(decimal) || t == typeof(DateTime) || t == typeof(DateOnly) ||
         t == typeof(TimeOnly) || t == typeof(DateTimeOffset);
 
-    private static CompiledQuery Compile(QuerySpec query, Func<string, PropertyInfo> property, IReadOnlyList<Sort> sorts)
+    private static CompiledQuery Compile(QuerySpec query, Func<string, Type> propertyType, IReadOnlyList<Sort> sorts)
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentOutOfRangeException.ThrowIfNegative(query.Offset);
@@ -103,7 +130,7 @@ public static class QueryCompiler<T> where T : class, new()
         if (sorts.Select(s => s.Property).Distinct(StringComparer.Ordinal).Count() != sorts.Count)
             throw new ArgumentException("Duplicate sort.");
         foreach (var sort in sorts)
-            if (property(sort.Property).PropertyType == typeof(byte[])) throw new NotSupportedException("Binary sorting.");
+            if (propertyType(sort.Property) == typeof(byte[])) throw new NotSupportedException("Binary sorting.");
         int budget = 0;
         Criterion Normalize(Criterion node, int depth)
         {
@@ -115,9 +142,9 @@ public static class QueryCompiler<T> where T : class, new()
                 return new CriterionGroup(group.Match, group.Children.Select(c => Normalize(c, depth + 1)).ToArray());
             }
             if (node is not FilterCriterion { Filter: { } f }) throw new ArgumentException("Invalid criterion.");
-            var p = property(f.Property);
-            var t = Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType;
-            bool nullable = !p.PropertyType.IsValueType || Nullable.GetUnderlyingType(p.PropertyType) is not null;
+            var declaredType = propertyType(f.Property);
+            var t = Nullable.GetUnderlyingType(declaredType) ?? declaredType;
+            bool nullable = !declaredType.IsValueType || Nullable.GetUnderlyingType(declaredType) is not null;
             if (!Enum.IsDefined(f.Operator)) throw new ArgumentException("Invalid filter operator.");
             if (t == typeof(byte[])) throw new NotSupportedException("Binary filters are not portable.");
             switch (f.Operator)
@@ -148,9 +175,9 @@ public static class QueryCompiler<T> where T : class, new()
                     break;
                 default:
                     if (f.Value is null && (!nullable || f.Operator is not (FilterOperator.Equal or FilterOperator.NotEqual)))
-                        throw new ArgumentException($"Cannot compare {p.Name} to null with this operator.");
+                        throw new ArgumentException($"Cannot compare {f.Property} to null with this operator.");
                     if (f.Value is not null && !t.IsInstanceOfType(f.Value))
-                        throw new ArgumentException($"Filter {p.Name} requires {t.Name}.");
+                        throw new ArgumentException($"Filter {f.Property} requires {t.Name}.");
                     if (f.Operator is not (FilterOperator.Equal or FilterOperator.NotEqual) && !Comparable(t))
                         throw new NotSupportedException($"Ordering comparison is unsupported for {t.Name}.");
                     break;
@@ -166,7 +193,7 @@ public static class QueryCompiler<T> where T : class, new()
             if (query.Offset != 0 || sorts.Count > 20) throw new ArgumentException("Keyset requires zero offset and at most 20 effective sorts.");
             foreach (var sort in sorts)
             {
-                var t = property(sort.Property).PropertyType;
+                var t = propertyType(sort.Property);
                 if (!Comparable(t) || t == typeof(float) || t == typeof(double))
                     throw new NotSupportedException("Keyset requires non-nullable numeric (non-floating-point) or date/time sort properties.");
             }
@@ -174,7 +201,7 @@ public static class QueryCompiler<T> where T : class, new()
             {
                 if (after.Count != sorts.Count) throw new ArgumentException("Cursor must contain every effective sort value.");
                 for (int i = 0; i < sorts.Count; i++)
-                    if (after[i] is null || !property(sorts[i].Property).PropertyType.IsInstanceOfType(after[i]))
+                    if (after[i] is null || !propertyType(sorts[i].Property).IsInstanceOfType(after[i]))
                         throw new ArgumentException("Invalid cursor value type or null cursor value.");
                 var alternatives = new List<Criterion>();
                 for (int i = 0; i < sorts.Count; i++)
@@ -233,7 +260,7 @@ public static class QueryCompiler<T> where T : class, new()
         ArgumentNullException.ThrowIfNull(query);
         if (!Enum.IsDefined(provider)) throw new ArgumentOutOfRangeException(nameof(provider));
         ValidateComposable(source.CommandText);
-        var compiled = Compile(query, ProjectionProperty, query.Sorts ?? []);
+        var compiled = Compile(query, name => ProjectionProperty(name).PropertyType, query.Sorts ?? []);
         var parameters = source.Parameters.ToList();
         string Quote(string name) => provider switch
         {
