@@ -73,6 +73,7 @@ internal static class LiveTests
             Console.WriteLine($"RUN {provider}/{engine}");
             Console.WriteLine("  CRUD/MVVM");
             await CrudAsync(factory, other);
+            await BatchUpdateTests.RunAsync(factory.Create<Customer>(), other.Create<Customer>());
             Console.WriteLine("  Custom SQL projections / JOIN / CTE");
             await CustomSqlTests.RunAsync(factory, provider);
             Console.WriteLine("  F04 nested QBE / keyset / SQL composition");
@@ -262,6 +263,11 @@ internal static class LiveTests
             new(ChangeKind.Delete, original, original)]));
         Check(input.Id == 0 && input.Token.Length == 0 && input.Label is null &&
             (await reader.QueryAsync(new())).Count == 1, "Generated values do not leak on rollback");
+        var partial = vm.CreateBatchEdit(0);
+        partial.Item.Price = 16;
+        Check(await vm.SaveBatchAsync([partial]) == 1 && vm.ModelItemShadow!.Total == 48 &&
+            !vm.ModelItemShadow.Token.SequenceEqual(partial.Original.Token) &&
+            partial.Item.Token.SequenceEqual(partial.Original.Token), "F06 timestamp and computed refresh");
         await vm.DeleteAsync();
         Check((await reader.QueryAsync(new())).Count == 0, "Current timestamp delete");
     }
