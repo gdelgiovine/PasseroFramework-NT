@@ -73,7 +73,7 @@ public sealed class PasseroDbContext<T>(DbContextOptions<PasseroDbContext<T>> op
 }
 
 /// <summary>Fresh context per operation, with detached results and atomic batches.</summary>
-public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRepository<T>? sqlRepository) : IPasseroRepository<T>, ISqlQueryRepository<T> where T : class, new()
+public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRepository<T>? sqlRepository) : IPartialUpdateRepository<T>, ISqlQueryRepository<T> where T : class, new()
 {
     public EfRepository(Func<DbContext> contextFactory) : this(contextFactory, null) { }
     private readonly EntityMap<T> _map = EntityMap<T>.Instance;
@@ -165,6 +165,16 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
     public async Task ApplyAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken = default)
         => _ = await ApplyAndReturnAsync(changes, cancellationToken);
 
+    public Task<IReadOnlyList<T>> ApplyChangedAndReturnAsync(IReadOnlyList<Change<T>> changes,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        if (changes.Any(c => c.Kind != ChangeKind.Update))
+            throw new ArgumentException("Only UPDATE is supported in a changed-column batch.", nameof(changes));
+        return ApplyAndReturnAsync(changes.Select(c => c with { UpdateMode = UpdateMode.ChangedColumns }).ToArray(),
+            cancellationToken);
+    }
+
     public async Task<IReadOnlyList<T>> ApplyAndReturnAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken = default)
     {
         var batch = changes.Select(_map.PrepareChange).ToArray();
@@ -187,7 +197,7 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
                     case ChangeKind.Insert: db.Set<T>().Add(change.Item); break;
                     case ChangeKind.Update:
                         var entry = db.Attach(change.Item);
-                        foreach (var p in _map.Writable) entry.Property(p.Name).IsModified = true;
+                        foreach (var p in _map.UpdateProperties(change)) entry.Property(p.Name).IsModified = true;
                         if (_map.ConcurrencyToken is { } version)
                             entry.Property(version.Name).OriginalValue = _map.GetValue(version, change.Original!);
                         break;
@@ -200,7 +210,7 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
                 }
                 if (await db.SaveChangesAsync(cancellationToken) != 1)
                     throw new DBConcurrencyException("Expected one changed entity.");
-                if (change.Kind != ChangeKind.Delete && _map.RequiresRefresh)
+                if (change.Kind != ChangeKind.Delete && (_map.RequiresRefresh || change.UpdateMode == UpdateMode.ChangedColumns))
                 {
                     var refreshed = db.Entry(change.Item);
                     // Do not trust generated values returned by the DML statement: AFTER triggers
@@ -208,7 +218,7 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
                     await refreshed.ReloadAsync(cancellationToken);
                     if (refreshed.State == EntityState.Detached)
                         throw new DBConcurrencyException("The generated row could not be reloaded.");
-                    _map.ApplyGeneratedValues(change.Item, change.Item, change);
+                    _map.ApplyPersistedValues(change.Item, change.Item, change);
                 }
                 db.ChangeTracker.Clear();
             }
@@ -307,12 +317,12 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
             long key = returned is OracleDecimal number ? Convert.ToInt64(number.Value) : Convert.ToInt64(returned);
             _map.SetValue(generatedIdentity, change.Item, generatedIdentity.PropertyType == typeof(int) ? (object)checked((int)key) : key);
         }
-        if (change.Kind != ChangeKind.Delete && _map.RequiresRefresh)
+        if (change.Kind != ChangeKind.Delete && (_map.RequiresRefresh || change.UpdateMode == UpdateMode.ChangedColumns))
         {
             var keys = _map.Keys.Select(p => _map.GetValue(p, change.Item)).ToArray();
             var persisted = await db.Set<T>().FindAsync(keys, ct) ??
                 throw new DBConcurrencyException("The generated row could not be reloaded.");
-            _map.ApplyGeneratedValues(change.Item, persisted, change);
+            _map.ApplyPersistedValues(change.Item, persisted, change);
             db.ChangeTracker.Clear();
         }
     }

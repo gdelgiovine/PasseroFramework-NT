@@ -182,15 +182,37 @@ public sealed class EntityMap<T> : IEntityRuntime<T> where T : class, new()
         Keys.Any(p => !ValuesEqual(GetValue(p, change.Item), GetValue(p, change.Original)));
 
     // Preserve the usual non-key update path; only changed application-assigned keys enter SET.
-    public IReadOnlyList<PropertyInfo> UpdateProperties(Change<T> change) =>
-        Insertable.Where(p => !Keys.Contains(p) || change.Original is not null &&
-            !ValuesEqual(GetValue(p, change.Item), GetValue(p, change.Original))).ToArray();
+    public IReadOnlyList<PropertyInfo> UpdateProperties(Change<T> change)
+    {
+        if (change.UpdateMode != UpdateMode.ChangedColumns)
+            return Insertable.Where(p => !Keys.Contains(p) || change.Original is not null &&
+                !ValuesEqual(GetValue(p, change.Item), GetValue(p, change.Original))).ToArray();
+        if (change.Original is null) return [];
+        var changed = ChangedMembers(change.Original, change.Item).ToHashSet(StringComparer.Ordinal);
+        // A managed version alone is never a user edit. Include it only for a real UPDATE.
+        var writable = Insertable.Where(p => p != Version && changed.Contains(p.Name)).ToArray();
+        if (writable.Length == 0 || Version is null) return writable;
+        return Insertable.Where(p => p == Version || changed.Contains(p.Name)).ToArray();
+    }
+
+    /// <summary>Merge a database row into a detached item, preserving NotMapped state.</summary>
+    public void ApplyPersistedValues(T item, T persisted, Change<T> change)
+    {
+        ApplyGeneratedValues(item, persisted, change);
+        if (change.UpdateMode != UpdateMode.ChangedColumns) return;
+        foreach (var p in Properties)
+        {
+            if (Computed.Contains(p)) continue;
+            var value = GetValue(p, persisted);
+            SetValue(p, item, value is byte[] bytes ? bytes.ToArray() : value);
+        }
+    }
 
     public Change<T> PrepareChange(Change<T> change)
     {
         ArgumentNullException.ThrowIfNull(change);
         ValidateChange(change);
-        var copy = new Change<T>(change.Kind, Clone(change.Item), change.Original is null ? null : Clone(change.Original));
+        var copy = change with { Item = Clone(change.Item), Original = change.Original is null ? null : Clone(change.Original) };
         if (Version is not null && copy.Kind != ChangeKind.Delete)
         {
             var next = copy.Kind == ChangeKind.Insert ? 1L : checked((long)GetValue(Version, copy.Original!)! + 1);
@@ -241,6 +263,8 @@ public sealed class EntityMap<T> : IEntityRuntime<T> where T : class, new()
     public void ValidateChange(Change<T> change)
     {
         if (!Enum.IsDefined(change.Kind)) throw new ArgumentOutOfRangeException(nameof(change.Kind));
+        if (!Enum.IsDefined(change.UpdateMode) || change.Kind != ChangeKind.Update && change.UpdateMode != UpdateMode.AllWritable)
+            throw new ArgumentException("Changed-column mode is available only for UPDATE.", nameof(change));
         foreach (var key in Keys)
         {
             var value = GetValue(key, change.Item);

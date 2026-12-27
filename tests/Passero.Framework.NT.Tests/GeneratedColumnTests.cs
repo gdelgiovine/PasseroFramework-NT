@@ -86,6 +86,11 @@ internal static class GeneratedColumnTests
                     new(ChangeKind.Delete, original, original)]));
                 Check(input.Id == 0 && input.Token.Length == 0 && input.Label is null &&
                     (await repo.QueryAsync(new())).Count == 1, "Rollback does not leak generated values.");
+                var partial = vm.CreateBatchEdit(0);
+                partial.Item.Price = 16;
+                Check(await vm.SaveBatchAsync([partial]) == 1 && vm.ModelItemShadow!.Total == 48 &&
+                    !vm.ModelItemShadow.Token.SequenceEqual(partial.Original.Token) &&
+                    partial.Item.Token.SequenceEqual(partial.Original.Token), "F06 timestamp and computed refresh");
                 // A missing trigger must fail closed rather than silently accepting a stale token.
                 await using (var ctx = new PasseroDbContext<GeneratedLine>(EfRepositoryFactory.CreateOptions<GeneratedLine>(options)))
                     await ctx.Database.ExecuteSqlRawAsync("DROP TRIGGER GENERATED_LINE_VERSION");

@@ -105,6 +105,8 @@ internal static class CustomSqlTests
         Check(vm.IsReadOnlyQuery && vm.ModelItem?.Id == 901 && vm.Count == 1, "ViewModel SQL result");
         await Expect<InvalidOperationException>(() => vm.SaveAsync());
         await Expect<InvalidOperationException>(() => vm.DeleteAsync());
+        await Expect<InvalidOperationException>(() => vm.SaveBatchAsync([]));
+        await Expect<InvalidOperationException>(() => Task.FromResult(vm.CreateBatchEdit(0)));
         await Expect<InvalidOperationException>(() => { vm.AddNew(); return Task.CompletedTask; });
         await vm.ReloadAsync();
         Check(vm.ModelItem?.Name == input && vm.IsReadOnlyQuery, "Reload uses current custom SQL");

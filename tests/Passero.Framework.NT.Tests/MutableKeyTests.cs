@@ -116,6 +116,24 @@ internal static class MutableKeyTests
         await Expect<DBConcurrencyException>(() => repo.ApplyAsync([new(ChangeKind.Update, rollback, committed[0]),
             new(ChangeKind.Update, conflict, a)]));
         Check((await reader.QueryAsync(new())).All(x => x.Code != 8) && rollback.Version == committed[0].Version, "Rollback retains input and original database keys");
+        // F06: partial update with mutable composite key, computed column and managed version.
+        await vm.ReloadAsync();
+        var partialA = vm.CreateBatchEdit(0);
+        var partialB = vm.CreateBatchEdit(1);
+        partialA.Item.Amount += 2;
+        partialB.Item.Code = 9;
+        var selected = map.UpdateProperties(new(ChangeKind.Update, partialB.Item, partialB.Original)
+            { UpdateMode = UpdateMode.ChangedColumns });
+        Check(selected.Select(p => p.Name).ToHashSet().SetEquals([nameof(MutableKeyRecord.Code), nameof(MutableKeyRecord.Version)]),
+            "F06 only changed key and managed revision in SET");
+        Check(await vm.SaveBatchAsync([partialB, partialA]) == 2, "F06 composite partial batch");
+        committed = await reader.QueryAsync(new());
+        Check(committed[0].Amount == partialA.Item.Amount && committed[0].Total == partialA.Item.Amount * 2 &&
+            committed[0].Version == partialA.Original.Version + 1 &&
+            committed[1].Code == 9 && committed[1].Version == partialB.Original.Version + 1,
+            "F06 committed generated and version values");
+        Check(vm.ModelItemsShadow[1].Code == 9 && partialB.Item.Version == partialB.Original.Version,
+            "F06 publish only committed values and do not mutate inputs");
         var deleting = committed.Single(x => x.Tenant == 3);
         await repo.ApplyAsync([new(ChangeKind.Delete, deleting, deleting)]);
         Check((await reader.QueryAsync(new())).Single().Tenant == 1, "Delete targets aliased composite key and concurrency column");
