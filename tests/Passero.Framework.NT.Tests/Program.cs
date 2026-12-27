@@ -28,6 +28,7 @@ await LifecycleTests.RunStateAsync();
 await LifecycleTests.RunBoundaryAsync();
 await BatchUpdateTests.RunPublicationAsync();
 await UnitOfWorkTests.RunStateTestsAsync();
+await SessionTests.RunAsync();
 
 if (args.Length != 0)
 {
@@ -106,6 +107,7 @@ foreach (var engine in Enum.GetValues<OrmEngine>())
         IRepositoryFactory other = engine == OrmEngine.Dapper ? new EfRepositoryFactory(options) : new DapperRepositoryFactory(options);
         await BatchUpdateTests.RunAsync(repo, other.Create<Customer>());
         await LifecycleTests.RunProviderAsync(options, engine);
+        await SessionTests.RunProviderAsync(options, engine);
         Console.WriteLine($"PASS SQLite CRUD/MVVM/batch: {engine}");
     }
     finally { File.Delete(path); }
