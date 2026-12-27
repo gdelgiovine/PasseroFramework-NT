@@ -31,7 +31,16 @@ edit.Item.Bytes[0] = 7;
 if (await vm.SaveBatchAsync([edit]) != 1 || vm.ModelItemShadow!.Bytes[0] != 7 ||
     edit.Original.Bytes[0] != 1 || vm.IsDirty)
     throw new Exception("F06 generated batch shadow failed");
-Console.WriteLine("PASS generated metadata ViewModel AOT smoke (including F06 batch)");
+await using (var uow = new SmokeUnit())
+{
+    var a = uow.Enqueue<SmokeModel>([new(ChangeKind.Insert, new() { Id = 2, Name = "First" })]);
+    var b = uow.Enqueue<SmokeOther>([new(ChangeKind.Insert, new() { Id = 3, Note = "Second" })]);
+    if (a.IsCommitted || b.IsCommitted) throw new Exception("F07 results leaked");
+    await uow.CommitAsync();
+    if (a.Values.Single().Id != 2 || b.Values.Single().Note != "Second")
+        throw new Exception("F07 typed committed results");
+}
+Console.WriteLine("PASS generated metadata ViewModel AOT smoke (including F06 batch and F07 UoW)");
 
 [GenerateEntityMetadata]
 public sealed class SmokeModel
@@ -70,5 +79,27 @@ public sealed class MemoryRepository : IPartialUpdateRepository<SmokeModel>
             _rows.Add(_metadata.Clone(change.Item));
         }
         return Task.FromResult<IReadOnlyList<SmokeModel>>(changes.Select(x => _metadata.Clone(x.Item)).ToArray());
+    }
+}
+
+[GenerateEntityMetadata]
+public sealed class SmokeOther
+{
+    [Key] public int Id { get; set; }
+    public string Note { get; set; } = "";
+}
+
+public sealed class SmokeUnit : UnitOfWork
+{
+    protected override Task<IUnitOfWorkTransaction> BeginTransactionAsync(CancellationToken ct) =>
+        Task.FromResult<IUnitOfWorkTransaction>(new SmokeTransaction());
+
+    private sealed class SmokeTransaction : IUnitOfWorkTransaction
+    {
+        public Task<IReadOnlyList<T>> ApplyAsync<T>(IReadOnlyList<Change<T>> changes, CancellationToken ct) where T : class, new() =>
+            Task.FromResult<IReadOnlyList<T>>(changes.Select(c => c.Item).ToArray());
+        public Task CommitAsync(CancellationToken ct) => Task.CompletedTask;
+        public Task RollbackAsync(CancellationToken ct) => Task.CompletedTask;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }
