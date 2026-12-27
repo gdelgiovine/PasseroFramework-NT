@@ -15,6 +15,13 @@ static async Task Throws(Func<Task> action, string message)
     throw new Exception(message);
 }
 
+if (args is ["--reflection-accessors"])
+{
+    AppContext.SetSwitch("Passero.Framework.NT.DisableCompiledAccessors", true);
+    args = [];
+}
+MetadataTests.Run();
+
 if (args.Length != 0)
 {
     if (args.Length != 2 || args[0] != "--live")

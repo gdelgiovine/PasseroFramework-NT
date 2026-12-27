@@ -5,6 +5,22 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 
 ## Version history
 
+### 0.4.1 — F04.1.1 + F04.1.2 (2026-12-27)
+
+- Per-model cached mapping attributes and a PropertyInfo-independent metadata contract
+  (`IEntityMetadata<T>`, `IEntityMember<T>`) implemented by the existing `EntityMap<T>`.
+  Ordered composite keys, column alias and data facets remain accessible through the original API.
+- Shared cached getter/setter delegates for scalar model access in clone, equality, Shadow/change
+  preparation, generated values, keyset cursors and Dapper/EF persistence parameters.
+- Reflection fallback when runtime dynamic code is unavailable, or when
+  `AppContext.SetSwitch("Passero.Framework.NT.DisableCompiledAccessors", true)` is set
+  before the first use of a model map. The original reflection binder is retained for incompatible
+  setter values. NotMapped scalar clone semantics and independent binary copies are preserved.
+- Dedicated metadata/accessor parity tests and a second SQLite regression pass with reflection
+  accessors forced. CI results pending.
+- No Source Generator, Native AOT/trimming guarantee, EF query-expression changes or benchmark
+  results yet; DataAnnotations, ORM materialization and runtime binding continue to use their existing paths.
+
 ### 0.4.0 — F04 (2026-12-26)
 
 - Non-UI fluent QueryBuilder, nested AND/OR QBE groups, LIKE, literal text searches, IN, BETWEEN and explicit NULL checks.
