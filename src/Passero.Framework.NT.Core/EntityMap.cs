@@ -128,8 +128,13 @@ public sealed class EntityMap<T> : IEntityRuntime<T> where T : class, new()
         }
         return result;
     }
-    public bool Equal(T a, T b) => EntityRuntime<T>.TryGetGenerated(out var generated)
-        ? generated!.Equal(a, b) : _mappedAccessors.All(p => ValuesEqual(p.GetValue(a), p.GetValue(b)));
+    public bool Equal(T a, T b)
+    {
+        if (EntityRuntime<T>.TryGetGenerated(out var generated)) return generated!.Equal(a, b);
+        foreach (var accessor in _mappedAccessors)
+            if (!ValuesEqual(accessor.GetValue(a), accessor.GetValue(b))) return false;
+        return true;
+    }
     public IReadOnlyList<string> ChangedMembers(T first, T second) =>
         EntityRuntime<T>.TryGetGenerated(out var generated) ? generated!.ChangedMembers(first, second) :
             Properties.Where(p => !ValuesEqual(GetValue(p, first), GetValue(p, second))).Select(p => p.Name).ToArray();

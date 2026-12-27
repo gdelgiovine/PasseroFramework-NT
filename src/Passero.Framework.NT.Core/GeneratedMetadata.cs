@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Threading;
+using System.Reflection;
 
 namespace Passero.Framework.NT;
 
@@ -75,18 +76,28 @@ public sealed class GeneratedMember<T, TValue>(string name, string column, bool 
         identity, concurrency, validation) where T : class, new()
 {
     public override Type ValueType => typeof(TValue);
-    public override object? GetValue(T item) => get(item);
-    public override void SetValue(T item, object? value) => set(item, (TValue)value!);
+    private TValue GetTyped(T item)
+    {
+        try { return get(item); }
+        catch (Exception e) { throw new TargetInvocationException(e); }
+    }
+    private void SetTyped(T item, TValue value)
+    {
+        try { set(item, value); }
+        catch (Exception e) { throw new TargetInvocationException(e); }
+    }
+    public override object? GetValue(T item) => GetTyped(item);
+    public override void SetValue(T item, object? value) => SetTyped(item, (TValue)value!);
     internal override void Copy(T from, T to)
     {
-        var value = get(from);
+        var value = GetTyped(from);
         if (typeof(TValue) == typeof(byte[]) && value is byte[] bytes)
             value = (TValue)(object)bytes.ToArray();
-        set(to, value);
+        SetTyped(to, value);
     }
     internal override bool Same(T first, T second)
     {
-        var a = get(first); var b = get(second);
+        var a = GetTyped(first); var b = GetTyped(second);
         return typeof(TValue) == typeof(byte[]) && a is byte[] x && b is byte[] y
             ? x.AsSpan().SequenceEqual(y) : EqualityComparer<TValue>.Default.Equals(a, b);
     }
@@ -119,9 +130,19 @@ public sealed class GeneratedEntityRuntime<T> : IEntityRuntime<T> where T : clas
         foreach (var member in _all) member.Copy(item, copy);
         return copy;
     }
-    public bool Equal(T first, T second) => _mapped.All(m => m.Same(first, second));
-    public IReadOnlyList<string> ChangedMembers(T first, T second) =>
-        _mapped.Where(m => !m.Same(first, second)).Select(m => m.Name).ToArray();
+    public bool Equal(T first, T second)
+    {
+        foreach (var member in _mapped)
+            if (!member.Same(first, second)) return false;
+        return true;
+    }
+    public IReadOnlyList<string> ChangedMembers(T first, T second)
+    {
+        List<string>? changed = null;
+        foreach (var member in _mapped)
+            if (!member.Same(first, second)) (changed ??= []).Add(member.Name);
+        return changed is null ? [] : changed.AsReadOnly();
+    }
 
     public IReadOnlyList<ValidationResult> ValidateModel(T item)
     {

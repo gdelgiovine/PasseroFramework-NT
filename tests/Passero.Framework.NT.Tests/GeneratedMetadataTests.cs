@@ -16,6 +16,8 @@ internal static class GeneratedMetadataTests
             !ReferenceEquals(clone.Transient, original.Transient), "Generated copy");
         clone.Code = "X"; clone.Binary[0] = 9;
         Check(runtime.ChangedMembers(original, clone).SequenceEqual(new[] { "Code", "Binary" }), "Generated change tracking");
+        try { runtime.Member("Throwing").SetValue(clone, -1); throw new Exception("Expected wrapped setter exception"); }
+        catch (System.Reflection.TargetInvocationException e) when (e.InnerException is InvalidOperationException) { }
         Check(runtime.KeyMembers.Single().Name == "Id" && runtime.Member("Code").Column == "code name" &&
             runtime.Member("Number").Precision == 6, "Generated facets");
         var invalid = new GeneratedTestModel { Code = "", Number = 123456m };
@@ -53,4 +55,6 @@ public sealed class GeneratedTestModel
     [Precision(6, 2)] public decimal Number { get; set; }
     public byte[] Binary { get; set; } = [];
     [NotMapped] public byte[] Transient { get; set; } = [];
+    private int _throwing;
+    public int Throwing { get => _throwing; set => _throwing = value >= 0 ? value : throw new InvalidOperationException(); }
 }

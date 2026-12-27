@@ -35,7 +35,7 @@ jobs:
           dotnet new install Microsoft.NET.Runtime.WebAssembly.Templates.net10@10.0.14
       - name: Generate the SDK WebAssembly console host
         run: |
-          dotnet new wasmconsole --no-restore -n PasseroWasmSmoke -o .wasm-smoke
+          dotnet new wasmconsole -n PasseroWasmSmoke -o .wasm-smoke
           cp tests/Passero.Framework.NT.AotSmoke/Program.cs .wasm-smoke/Program.cs
           python3 - <<'PY'
           from pathlib import Path
@@ -78,10 +78,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - run: dotnet run --project benchmarks/Passero.Framework.NT.Benchmarks -c Release -- --filter '*' --job short
+      - name: Build exact 0.4.0 Core baseline under a separate assembly identity
+        run: |
+          git worktree add --detach /tmp/passero040 4b393e7b1d44adce7875027b6308ee2892e7613f
+          dotnet build /tmp/passero040/src/Passero.Framework.NT.Core -c Release -p:AssemblyName=Passero.Framework.NT.Core.Baseline040 -o /tmp/passero040-core
+      - name: Measure historical, cached and generated paths on the same runner
+        env:
+          PASSERO_BASELINE_DLL: /tmp/passero040-core/Passero.Framework.NT.Core.Baseline040.dll
+        run: |
+          dotnet run --project benchmarks/Passero.Framework.NT.Benchmarks -c Release -- --filter '*MetadataBenchmarks*' --job short
+          dotnet run --project benchmarks/Passero.Framework.NT.Benchmarks -c Release -- --filter '*ColdStartBenchmarks*'
+          test -s BenchmarkDotNet.Artifacts/results/MetadataBenchmarks-report-github.md
+          test -s BenchmarkDotNet.Artifacts/results/ColdStartBenchmarks-report-github.md
       - uses: actions/upload-artifact@v4
         with:
           name: passero-metadata-benchmarks

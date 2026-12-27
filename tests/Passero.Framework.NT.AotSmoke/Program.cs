@@ -21,14 +21,18 @@ if (vm.IsDirty || vm.ModelItem!.Bytes[0] != 1)
     throw new Exception("Undo failed");
 vm.ModelItem.Name = "";
 if (vm.ValidateCurrent().Count == 0) throw new Exception("Generated validation failed");
+vm.ModelItem.Name = "hello";
+vm.ModelItem.Bytes = new byte[17];
+if (!vm.ValidateCurrent().Any(e => e.MemberNames.Contains(nameof(SmokeModel.Bytes))))
+    throw new Exception("Generated binary length validation failed");
 Console.WriteLine("PASS generated metadata ViewModel AOT smoke");
 
 [GenerateEntityMetadata]
 public sealed class SmokeModel
 {
     [Key] public int Id { get; set; }
-    [Required, StringLength(20)] public string Name { get; set; } = "";
-    public byte[] Bytes { get; set; } = [];
+    [Required, StringLength(20), MaxLength(20)] public string Name { get; set; } = "";
+    [MaxLength(16)] public byte[] Bytes { get; set; } = [];
     [NotMapped] public int Transient { get; set; }
 }
 
