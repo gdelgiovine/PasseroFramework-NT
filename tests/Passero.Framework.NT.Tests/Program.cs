@@ -23,6 +23,7 @@ if (args is ["--reflection-accessors"])
 }
 MetadataTests.Run();
 GeneratedMetadataTests.Run();
+await ViewModelStateTests.RunAsync();
 
 if (args.Length != 0)
 {
@@ -59,11 +60,14 @@ foreach (var engine in Enum.GetValues<OrmEngine>())
         var vm = new ViewModel<Customer>(repo);
         await vm.LoadAsync();
         Assert(vm.Count == 2 && vm.ModelItem?.Id == 1, "Load");
+        Assert(vm.State == ViewModelState.Browsing && vm.CanExecute(ViewModelCommand.Next), "F05 loaded state");
         vm.AddNew();
         Assert(vm.AddNewState && vm.ModelItem?.Id == 0 && vm.ModelItem.Name == "", "AddNew must be a blank edit buffer");
+        vm.NotifyEdited();
+        Assert(vm.HasErrors && vm.State == ViewModelState.Adding && !vm.CanExecute(ViewModelCommand.Save), "F05 validation");
         Assert(vm.ModelItems[0].Name == "Existing", "Existing rows unaffected");
         vm.Undo();
-        Assert(vm.ModelItem?.Id == 1 && !vm.IsDirty, "Undo new restores currency");
+        Assert(vm.ModelItem?.Id == 1 && !vm.IsDirty && !vm.HasErrors, "Undo new restores currency");
         vm.ModelItem!.Name = "Dirty";
         await Throws(() => { vm.MoveNext(); return Task.CompletedTask; }, "Dirty navigation must fail");
         vm.Undo();
