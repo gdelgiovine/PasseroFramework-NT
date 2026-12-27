@@ -67,4 +67,22 @@ or arbitrary trusted SQL from a browser. That transport is not introduced here.
 
 Run the Linux CI and LIVE DBMS/ORM workflow unchanged. F21 adds external package
 consumers and the packaged WASM smoke; regression suite includes generated and
-reflection QBE parity. Results pending GitHub Actions on the F21 head.
+reflection QBE parity. At code head [696a6ad](https://github.com/gdelgiovine/PasseroFramework-NT/commit/696a6ad429327462d2dc3c94c5689bf0c044028f),
+all four workflows completed successfully (11/11 jobs):
+
+- [Linux](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52141955885):
+  solution, generated and forced-reflection suites, QBE parity and samples.
+- [LIVE](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52141955970):
+  both ORMs on four disposable servers; SQLite in Linux CI.
+- [Packages](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52141956014):
+  seven package layouts, Core JIT/trimmed/native, both SQLite samples,
+  DI and separate UI reference compile. Packages uploaded as Actions artifact.
+- [Deployment](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52141955913):
+  source Core trim/native, packaged WASM Node with explicit F21 QBE PASS,
+  fixed Dapper probe, ORM analyzer and both benchmark harnesses.
+
+ORM analyzer emitted IL2090, IL2026, IL3050, IL2091, IL2060 and IL2087;
+the packaged generated smoke also emits IL2026 for generated/model
+MaxLengthAttribute and IL2090/IL2026 in the retained fallback. Successful
+execution of the bounded smoke does not certify these APIs for arbitrary
+trimmed models, nor remove the warnings.

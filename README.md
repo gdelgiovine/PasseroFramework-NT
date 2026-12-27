@@ -71,7 +71,17 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
 - Remaining reflection/ORM trim-AOT limitations documented and analyzer logs archived.
   No UI implementation, runtime UI certification, public NuGet publication or
   claim of end-to-end ORM AOT compatibility.
-- CI results pending on the F21 branch; see [F21 packaging and audit](docs/F21-Packaging.md).
+- Verified at code head [696a6ad](https://github.com/gdelgiovine/PasseroFramework-NT/commit/696a6ad429327462d2dc3c94c5689bf0c044028f):
+  [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52141955885),
+  [LIVE](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52141955970),
+  [packaging](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52141956014)
+  and [deployment/benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52141955913)
+  all succeeded (11/11 jobs). Seven package layouts and external consumer tests passed;
+  all ten DBMS/ORM combinations, generated/reflection QBE parity, packaged trimmed/native
+  and Node WASM AOT, fixed Dapper probe and historical benchmarks passed.
+  Retained IL2090/IL2026, IL3050, IL2091, IL2060 and IL2087 diagnostics are not suppressed;
+  generated MaxLengthAttribute also emits IL2026, despite the passing bounded smoke.
+  See [F21 packaging and audit](docs/F21-Packaging.md).
 
 ### 0.20.0 — F20 (2026-12-27)
 
