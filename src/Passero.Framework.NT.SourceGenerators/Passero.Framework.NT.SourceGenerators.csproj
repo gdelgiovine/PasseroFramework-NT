@@ -1,7 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="PublishAot;PublishTrimmed;SelfContained;RuntimeIdentifier;RunAOTCompilation;WasmBuildNative;EnableTrimAnalyzer;EnableAotAnalyzer;IsAotCompatible;IsTrimmable">
+  <PropertyGroup><Description>Opt-in compile-time entity metadata generator for PasseroFramework-NT.</Description></PropertyGroup>
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <IsRoslynComponent>true</IsRoslynComponent>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackPasseroAnalyzer</TargetsForTfmSpecificContentInPackage>
     <!-- Analyzer executes in the compiler host, not in the published application. -->
     <PublishAot>false</PublishAot>
     <PublishTrimmed>false</PublishTrimmed>
@@ -20,4 +24,9 @@
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
     <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
   </ItemGroup>
+  <Target Name="PackPasseroAnalyzer">
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(TargetPath)" PackagePath="analyzers/dotnet/cs/" />
+    </ItemGroup>
+  </Target>
 </Project>

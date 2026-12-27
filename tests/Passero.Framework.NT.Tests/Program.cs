@@ -23,6 +23,7 @@ if (args is ["--reflection-accessors"])
 }
 MetadataTests.Run();
 GeneratedMetadataTests.Run();
+PackagingQueryTests.Run();
 await ViewModelStateTests.RunAsync();
 await LifecycleTests.RunStateAsync();
 await LifecycleTests.RunBoundaryAsync();

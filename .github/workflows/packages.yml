@@ -1,0 +1,31 @@
+name: F21 NuGet packages and consumers
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build and pack the seven separate libraries
+        shell: bash
+        run: |
+          mkdir -p /tmp/passero-packages
+          for project in src/*/*.csproj; do
+            dotnet pack "$project" -c Release -o /tmp/passero-packages
+          done
+          version=$(python3 -c 'from xml.etree import ElementTree as E; print(E.parse("Directory.Build.props").findtext(".//Version"))')
+          python3 scripts/verify-packages.py /tmp/passero-packages "$version"
+          echo "PASSERO_PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Build and execute external NuGet-only consumers
+        run: bash scripts/package-consumers.sh /tmp/passero-packages "$PASSERO_PACKAGE_VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: passero-nuget-packages
+          path: /tmp/passero-packages/*.nupkg
+          if-no-files-found: error

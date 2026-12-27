@@ -33,6 +33,12 @@ jobs:
           dotnet new globaljson --sdk-version "$sdk" --roll-forward latestFeature --force
           dotnet workload install wasm-tools
           dotnet new install Microsoft.NET.Runtime.WebAssembly.Templates.net10@10.0.14
+      - name: Build NuGet-only Core and analyzer feed for WASM
+        run: |
+          dotnet pack src/Passero.Framework.NT.Core -c Release -o /tmp/passero-wasm-feed
+          dotnet pack src/Passero.Framework.NT.SourceGenerators -c Release -o /tmp/passero-wasm-feed
+          version=$(python3 -c 'from xml.etree import ElementTree as E; print(E.parse("Directory.Build.props").findtext(".//Version"))')
+          echo "PASSERO_PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
       - name: Generate the SDK WebAssembly console host
         run: |
           dotnet new wasmconsole -n PasseroWasmSmoke -o .wasm-smoke
@@ -47,10 +53,15 @@ jobs:
           JS
           python3 - <<'PY'
           from pathlib import Path
+          import os
+          version=os.environ["PASSERO_PACKAGE_VERSION"]
           p=next(Path('.wasm-smoke').glob('*.csproj'))
-          p.write_text(p.read_text().replace('</Project>', '''<ItemGroup>
-            <ProjectReference Include="../src/Passero.Framework.NT.Core/Passero.Framework.NT.Core.csproj" />
-            <ProjectReference Include="../src/Passero.Framework.NT.SourceGenerators/Passero.Framework.NT.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="PublishAot;PublishTrimmed;SelfContained;RuntimeIdentifier;RunAOTCompilation;WasmBuildNative;EnableTrimAnalyzer;EnableAotAnalyzer" />
+          p.write_text(p.read_text().replace('</Project>', f'''<PropertyGroup>
+            <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+            <RestoreAdditionalProjectSources>/tmp/passero-wasm-feed</RestoreAdditionalProjectSources>
+          </PropertyGroup><ItemGroup>
+            <PackageReference Include="Passero.Framework.NT.Core" Version="[{version}]" />
+            <PackageReference Include="Passero.Framework.NT.SourceGenerators" Version="[{version}]" PrivateAssets="all" />
           </ItemGroup></Project>'''))
           PY
       - name: Run WASM AOT smoke (Node, not the browser UI)
@@ -62,6 +73,7 @@ jobs:
           test -n "$main"
           (cd "$(dirname "$main")" && node main.mjs) | tee /tmp/passero-wasm.log
           grep -F 'PASS generated metadata ViewModel AOT smoke' /tmp/passero-wasm.log
+          grep -F 'PASS F21 generated QBE metadata' /tmp/passero-wasm.log
   dapper-probe:
     runs-on: ubuntu-latest
     steps:
@@ -98,7 +110,16 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - name: Collect AOT and trimming analyzer warnings for actual ORM repositories
-        run: dotnet build samples/Passero.Framework.NT.Sample -c Release -p:EnableAotAnalyzer=true -p:EnableTrimAnalyzer=true -p:TrimmerSingleWarn=false
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p /tmp/passero-aot-audit
+          dotnet build samples/Passero.Framework.NT.Sample -c Release -p:EnableAotAnalyzer=true -p:EnableTrimAnalyzer=true -p:TrimmerSingleWarn=false | tee /tmp/passero-aot-audit/build.log
+          grep -E 'warning IL[0-9]+' /tmp/passero-aot-audit/build.log | sort -u > /tmp/passero-aot-audit/trim-aot-warnings.txt || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: passero-trim-aot-warnings
+          path: /tmp/passero-aot-audit/
   benchmarks:
     runs-on: ubuntu-latest
     steps:

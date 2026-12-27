@@ -3,6 +3,19 @@ using System.ComponentModel.DataAnnotations.Schema;
 using Passero.Framework.NT;
 
 var metadata = EntityRuntime<SmokeModel>.GetGenerated();
+var seek = new QueryBuilder<SmokeModel>().Where(Criterion.Contains(nameof(SmokeModel.Name), "hello"))
+    .OrderBy(nameof(SmokeModel.Id)).Seek(5).Build();
+var cursor = QueryBuilder<SmokeModel>.Cursor(new() { Id = 7 }, seek, metadata);
+var compiled = QueryCompiler<SmokeModel>.ForEntity(seek with { Keyset = cursor }, metadata);
+if (cursor.After?.Count != 1 || !Equals(cursor.After[0], 7) || compiled.Predicate is null || compiled.Sorts.Count != 1)
+    throw new Exception("F21 generated QBE cursor/criteria");
+try
+{
+    _ = QueryCompiler<SmokeModel>.ForEntity(new QueryBuilder<SmokeModel>().OrderBy("Unknown").Build(), metadata);
+    throw new Exception("F21 accepted unknown property");
+}
+catch (ArgumentException) { }
+Console.WriteLine("PASS F21 generated QBE metadata");
 var repository = new MemoryRepository();
 var vm = new ViewModel<SmokeModel>(repository, metadata);
 var requests = 0;

@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><Description>WinForms-NT presentation adapter for PasseroFramework-NT (UI runtime validation pending).</Description></PropertyGroup>
   <PropertyGroup><DefineConstants>$(DefineConstants);WINFORMS_NT</DefineConstants></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Passero.Framework.NT.Core/Passero.Framework.NT.Core.csproj" />

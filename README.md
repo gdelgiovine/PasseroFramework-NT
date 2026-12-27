@@ -60,6 +60,19 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
 
 ## Version history
 
+### 0.21.0 — F21 (2026-12-27)
+
+- Seven independent NuGet packages with MIT metadata and README; the source
+  generator is an opt-in compiler analyzer only, not a runtime dependency.
+- External package-only consumer checks, including Core generated JIT/trimmed/native,
+  packaged Node WASM AOT, SQLite Dapper/EF samples and DI/UI compile-only consumers.
+- Explicit metadata overloads for entity QBE and keyset cursor extraction avoid
+  reflective discovery on the portable path while retaining existing APIs.
+- Remaining reflection/ORM trim-AOT limitations documented and analyzer logs archived.
+  No UI implementation, runtime UI certification, public NuGet publication or
+  claim of end-to-end ORM AOT compatibility.
+- CI results pending on the F21 branch; see [F21 packaging and audit](docs/F21-Packaging.md).
+
 ### 0.20.0 — F20 (2026-12-27)
 
 - Bounded defensive ViewModel snapshots and opt-in committed row deltas,
