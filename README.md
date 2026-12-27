@@ -5,7 +5,7 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 
 ## Version history
 
-### 0.13.0 — F13 (2026-12-27; proposed)
+### 0.13.0 — F13 (2026-12-27)
 
 - Non-visual ViewModel lifecycle with monotonic veto, typed transition outcomes,
   validation notifications, observer failure isolation and explicit reconciliation
@@ -16,8 +16,16 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
   Known commit is not reverted by observer/cleanup errors, no implicit retry.
 - Existing APIs and UI untouched. F14 DI, F16 security, F20 performance and F21
   deployment audit remain separate. See [F13 implementation](docs/F13-Lifecycle.md).
-- Tests added to existing Linux/SQLite, LIVE and Core AOT smoke suites. CI pending,
-  no new results claimed; historical F08 evidence below is for the prior commit.
+- Verified on code head [d2c9c06](https://github.com/gdelgiovine/PasseroFramework-NT/commit/d2c9c068514756a21d01048949e758cb71745399):
+  [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52133419109),
+  [LIVE](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52133419107),
+  [deployment and benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52133419098)
+  all succeeded (10/10 jobs). F13 PASS explicitly confirmed in logs: SQLite both metadata modes,
+  SQL Server, Oracle, PostgreSQL and MySQL, both ORMs (10/10 combinations);
+  ViewModel and standalone deterministic boundary tests; trimmed/native and Node WASM
+  Core smoke. Existing metadata benchmark, Dapper fixed-query AOT probe and ORM analyzer job passed.
+  No F13-specific performance benchmark, UI runtime certification or end-to-end ORM AOT certification.
+  Final documentation-only commit must pass CI before merge.
 
 ### 0.8.0 — F08 (2026-12-27)
 
