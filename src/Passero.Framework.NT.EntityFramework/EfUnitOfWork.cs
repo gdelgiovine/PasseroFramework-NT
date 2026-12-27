@@ -11,6 +11,7 @@ public sealed class EfUnitOfWork : UnitOfWork
     {
         options.Validate();
         _options = options;
+        TelemetryEngine = OrmEngine.EntityFrameworkCore;
         PersistenceInterceptor = options.PersistenceInterceptor;
     }
 

@@ -29,6 +29,7 @@ await LifecycleTests.RunBoundaryAsync();
 await BatchUpdateTests.RunPublicationAsync();
 await UnitOfWorkTests.RunStateTestsAsync();
 await SessionTests.RunAsync();
+await PerformanceTests.RunAsync();
 
 if (args.Length != 0)
 {
@@ -108,6 +109,7 @@ foreach (var engine in Enum.GetValues<OrmEngine>())
         await BatchUpdateTests.RunAsync(repo, other.Create<Customer>());
         await LifecycleTests.RunProviderAsync(options, engine);
         await SessionTests.RunProviderAsync(options, engine);
+        await PerformanceTests.RunProviderAsync(options, engine);
         Console.WriteLine($"PASS SQLite CRUD/MVVM/batch: {engine}");
     }
     finally { File.Delete(path); }

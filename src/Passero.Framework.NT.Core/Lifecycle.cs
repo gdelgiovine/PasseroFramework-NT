@@ -75,13 +75,15 @@ internal static class StandalonePersistence
     internal static async Task<IReadOnlyList<T>> ExecuteAsync<T>(
         IPersistenceInterceptor? interceptor, IReadOnlyList<Change<T>> changes,
         Func<IReadOnlyList<Change<T>>, Change<T>[]> prepare,
-        Func<Change<T>[], CancellationToken, Task<StandaloneTransaction<T>>> begin, CancellationToken ct) where T : class, new()
+        Func<Change<T>[], CancellationToken, Task<StandaloneTransaction<T>>> begin, CancellationToken ct, OrmEngine? engine = null) where T : class, new()
     {
         var operation = new PersistenceOperation(Guid.NewGuid(), false);
+        var telemetry = PasseroTelemetry.Start("persistence", "write", engine, operation.Id);
         var outcome = OperationOutcome.Failed;
         Exception? error = null, cleanup = null;
         StandaloneTransaction<T>? tx = null;
         bool attempted = false;
+        int committedRows = 0;
         try
         {
             ct.ThrowIfCancellationRequested();
@@ -95,6 +97,7 @@ internal static class StandalonePersistence
             await PersistenceHooks.BeforeWriteAsync(interceptor, operation, snapshots, ct);
             ct.ThrowIfCancellationRequested();
             var prepared = prepare(snapshots);
+            committedRows = prepared.Length;
             if (interceptor is not null) await interceptor.AfterValidationAsync<T>(operation, prepared.Length, ct);
             ct.ThrowIfCancellationRequested();
             tx = await begin(prepared, ct);
@@ -137,6 +140,7 @@ internal static class StandalonePersistence
                 catch (Exception ex) { cleanup = cleanup is null ? ex : new AggregateException(cleanup, ex); }
             }
             PersistenceHooks.Complete(interceptor, new(operation, outcome, error, cleanup));
+            telemetry?.Complete(outcome, outcome == OperationOutcome.Committed ? committedRows : null, cleanup is not null);
         }
     }
 }

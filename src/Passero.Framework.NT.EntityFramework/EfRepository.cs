@@ -84,47 +84,68 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
     private readonly EntityMap<T> _map = EntityMap<T>.Instance;
     public async Task<IReadOnlyList<T>> QueryAsync(QuerySpec query, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(query);
-        if (Authorization is { } security) query = security.Restrict<T>(query);
-        var advanced = query.UsesAdvancedCriteria ? QueryCompiler<T>.ForEntity(query) : null;
-        if (advanced is null) _map.ValidateQuery(query);
-        await using var db = contextFactory();
-        IQueryable<T> source = db.Set<T>().AsNoTracking();
-        var entity = Expression.Parameter(typeof(T), "e");
-        Expression? predicate = advanced?.Predicate is { } criteria ? BuildPredicate(criteria, entity, db.Database.IsSqlServer()) : null;
-        foreach (var filter in advanced is null ? query.Filters ?? [] : Array.Empty<Filter>())
+        var telemetry = PasseroTelemetry.Start("repository", "query", OrmEngine.EntityFrameworkCore);
+        var outcome = OperationOutcome.Failed;
+        long? rowCount = null;
+        try
         {
-            var property = Expression.Property(entity, _map.Property(filter.Property));
-            // Captured values are parameterized by EF instead of generating one query plan per literal.
-            Expression value = filter.Value is null ? Expression.Constant(null, property.Type) :
-                Expression.Convert(CapturedValue(filter.Value), property.Type);
-            var clause = filter.Operator switch
+            ArgumentNullException.ThrowIfNull(query);
+            if (Authorization is { } security) query = security.Restrict<T>(query);
+            var advanced = query.UsesAdvancedCriteria ? QueryCompiler<T>.ForEntity(query) : null;
+            if (advanced is null) _map.ValidateQuery(query);
+            await using var db = contextFactory();
+            IQueryable<T> source = db.Set<T>().AsNoTracking();
+            var entity = Expression.Parameter(typeof(T), "e");
+            Expression? predicate = advanced?.Predicate is { } criteria ? BuildPredicate(criteria, entity, db.Database.IsSqlServer()) : null;
+            foreach (var filter in advanced is null ? query.Filters ?? [] : Array.Empty<Filter>())
             {
-                FilterOperator.Equal => Expression.Equal(property, value),
-                FilterOperator.NotEqual => Expression.NotEqual(property, value),
-                FilterOperator.GreaterThan => Expression.GreaterThan(property, value),
-                FilterOperator.GreaterOrEqual => Expression.GreaterThanOrEqual(property, value),
-                FilterOperator.LessThan => Expression.LessThan(property, value),
-                FilterOperator.LessOrEqual => Expression.LessThanOrEqual(property, value),
-                _ => throw new ArgumentOutOfRangeException()
-            };
-            predicate = predicate is null ? clause : query.Match == FilterMatch.All
-                ? Expression.AndAlso(predicate, clause) : Expression.OrElse(predicate, clause);
+                var property = Expression.Property(entity, _map.Property(filter.Property));
+                // Captured values are parameterized by EF instead of generating one query plan per literal.
+                Expression value = filter.Value is null ? Expression.Constant(null, property.Type) :
+                    Expression.Convert(CapturedValue(filter.Value), property.Type);
+                var clause = filter.Operator switch
+                {
+                    FilterOperator.Equal => Expression.Equal(property, value),
+                    FilterOperator.NotEqual => Expression.NotEqual(property, value),
+                    FilterOperator.GreaterThan => Expression.GreaterThan(property, value),
+                    FilterOperator.GreaterOrEqual => Expression.GreaterThanOrEqual(property, value),
+                    FilterOperator.LessThan => Expression.LessThan(property, value),
+                    FilterOperator.LessOrEqual => Expression.LessThanOrEqual(property, value),
+                    _ => throw new ArgumentOutOfRangeException()
+                };
+                predicate = predicate is null ? clause : query.Match == FilterMatch.All
+                    ? Expression.AndAlso(predicate, clause) : Expression.OrElse(predicate, clause);
+            }
+            if (predicate is not null) source = source.Where(Expression.Lambda<Func<T, bool>>(predicate, entity));
+            Expression order = source.Expression;
+            bool first = true;
+            foreach (var sort in advanced?.Sorts ?? _map.EffectiveSorts(query))
+            {
+                var key = Expression.Property(entity, _map.Property(sort.Property));
+                var selector = Expression.Lambda(key, entity);
+                var method = first ? (sort.Descending ? nameof(Queryable.OrderByDescending) : nameof(Queryable.OrderBy))
+                    : (sort.Descending ? nameof(Queryable.ThenByDescending) : nameof(Queryable.ThenBy));
+                order = Expression.Call(typeof(Queryable), method, [typeof(T), key.Type], order, Expression.Quote(selector));
+                first = false;
+            }
+            var ordered = source.Provider.CreateQuery<T>(order);
+            var result = await (query.Keyset is null ? ordered.Skip(query.Offset) : ordered).Take(query.Limit).ToListAsync(cancellationToken);
+            rowCount = result.Count;
+            outcome = OperationOutcome.Succeeded;
+            return result;
+    
         }
-        if (predicate is not null) source = source.Where(Expression.Lambda<Func<T, bool>>(predicate, entity));
-        Expression order = source.Expression;
-        bool first = true;
-        foreach (var sort in advanced?.Sorts ?? _map.EffectiveSorts(query))
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            var key = Expression.Property(entity, _map.Property(sort.Property));
-            var selector = Expression.Lambda(key, entity);
-            var method = first ? (sort.Descending ? nameof(Queryable.OrderByDescending) : nameof(Queryable.OrderBy))
-                : (sort.Descending ? nameof(Queryable.ThenByDescending) : nameof(Queryable.ThenBy));
-            order = Expression.Call(typeof(Queryable), method, [typeof(T), key.Type], order, Expression.Quote(selector));
-            first = false;
+            outcome = OperationOutcome.Canceled;
+            throw;
         }
-        var ordered = source.Provider.CreateQuery<T>(order);
-        return await (query.Keyset is null ? ordered.Skip(query.Offset) : ordered).Take(query.Limit).ToListAsync(cancellationToken);
+        catch
+        {
+            outcome = OperationOutcome.Failed;
+            throw;
+        }
+        finally { telemetry?.Complete(outcome, outcome == OperationOutcome.Succeeded ? rowCount : null); }
     }
     private Expression BuildPredicate(Criterion criterion, ParameterExpression entity, bool sqlServer)
     {
@@ -211,7 +232,7 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
                 try { await db.DisposeAsync(); } catch { }
                 throw;
             }
-        }, cancellationToken);
+        }, cancellationToken, OrmEngine.EntityFrameworkCore);
     }
 
     internal async Task<IReadOnlyList<T>> ApplyInTransactionAsync(DbContext db, IReadOnlyList<Change<T>> changes,

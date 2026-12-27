@@ -51,6 +51,9 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     public event PropertyChangingEventHandler? PropertyChanging;
     public event EventHandler<DataErrorsChangedEventArgs>? ErrorsChanged;
     public event EventHandler? CommandsChanged;
+    /// <summary>Opt-in committed collection deltas; legacy property notifications remain unchanged.</summary>
+    public event EventHandler<RowsChangedEventArgs>? RowsChanged;
+    public long RowsRevision { get; private set; }
     public event EventHandler<TransitionRequestEventArgs>? TransitionRequested;
     public event EventHandler<TransitionFinishedEventArgs>? TransitionFinished;
     public event EventHandler? ValidationStarted;
@@ -122,12 +125,25 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         cancellation.Cancel();
         Publish(CommandsChanged, h => h(this, EventArgs.Empty));
     }
-    public IReadOnlyList<T> ModelItems => _items.Select(_map.Clone).ToArray();
+    public IReadOnlyList<T> ModelItems => GetModelItems(0, Count);
+    /// <summary>Detached snapshot of a bounded window. O(count), independent of total loaded rows.
+    /// The caller can freely modify returned objects without changing the committed collection.</summary>
+    public IReadOnlyList<T> GetModelItems(int offset, int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        if (offset > Count || count > Count - offset) throw new ArgumentOutOfRangeException(nameof(count));
+        if (count == 0) return Array.Empty<T>();
+        var result = new T[count];
+        for (int i = 0; i < count; i++) result[i] = _map.Clone(_items[offset + i]);
+        return result;
+    }
+    public IReadOnlyList<T> GetModelItemsShadow(int offset, int count) => GetModelItems(offset, count);
     public T? ModelItem => _current;
     /// <summary>Independent copy of the current committed snapshot; null for an unsaved new row.</summary>
     public T? ModelItemShadow => _shadow is null ? null : _map.Clone(_shadow);
     /// <summary>Independent copies of the committed loaded rows, in ViewModel order.</summary>
-    public IReadOnlyList<T> ModelItemsShadow => _items.Select(_map.Clone).ToArray();
+    public IReadOnlyList<T> ModelItemsShadow => GetModelItems(0, Count);
     public int Position => _index;
     public int Count => _items.Count;
     public bool AddNewState => _isNew;
@@ -157,13 +173,22 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         }
         finally { _publishing = previous; }
     }
-    protected void Notify([CallerMemberName] string? name = null) =>
-        Publish(PropertyChanged, h => h(this, new(name)));
-    private void NotifyChanging(string name) =>
-        Publish(PropertyChanging, h => h(this, new(name)));
+    protected void Notify([CallerMemberName] string? name = null)
+    {
+        if (PropertyChanged is not { } handlers) return;
+        var args = new PropertyChangedEventArgs(name);
+        Publish(handlers, h => h(this, args));
+    }
+    private void NotifyChanging(string name)
+    {
+        if (PropertyChanging is not { } handlers) return;
+        var args = new PropertyChangingEventArgs(name);
+        Publish(handlers, h => h(this, args));
+    }
 
     private bool Request(ViewModelTransition transition, int? target = null)
     {
+        if (TransitionRequested is null) return true;
         var args = new TransitionRequestEventArgs(transition, target);
         // Request handlers are intentionally fallible; the transition has not started.
         _requesting = true;
@@ -198,6 +223,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         CheckIdle();
         ResetOutcome();
         _transitionActive = true;
+        var telemetry = PasseroTelemetry.Start("viewmodel", transition.ToString());
         try
         {
             if (!Request(transition, target)) { LastOutcome = OperationOutcome.Vetoed; return; }
@@ -214,6 +240,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         {
             Finish(transition);
             _transitionActive = false;
+            telemetry?.Complete(LastOutcome);
         }
     }
 
@@ -233,11 +260,19 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         Notify(nameof(ChangedMembers));
         Publish(CommandsChanged, h => h(this, EventArgs.Empty));
     }
+    private static readonly string[] StateProperties = [nameof(ModelItem), nameof(ModelItems), nameof(ModelItemShadow), nameof(ModelItemsShadow),
+        nameof(Position), nameof(Count), nameof(AddNewState), nameof(HasCurrent)];
     private void StateChanged()
     {
-        foreach (var property in new[] { nameof(ModelItem), nameof(ModelItems), nameof(ModelItemShadow), nameof(ModelItemsShadow), nameof(Position), nameof(Count),
-            nameof(AddNewState), nameof(HasCurrent) }) Notify(property);
+        foreach (var property in StateProperties) Notify(property);
         EditStateChanged();
+    }
+    private void PublishRows(RowsChangeKind kind, int position = -1, IReadOnlyList<int>? positions = null)
+    {
+        RowsRevision = unchecked(RowsRevision + 1);
+        if (RowsChanged is not { } handlers) return;
+        var args = new RowsChangedEventArgs(kind, RowsRevision, Count, positions ?? (position < 0 ? [] : [position]));
+        Publish(handlers, h => h(this, args));
     }
     private void CheckIdle()
     {
@@ -303,6 +338,8 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
 
     private void SetErrors(IReadOnlyList<ValidationResult> results)
     {
+        // The common valid navigation/commit path has no error-map work to do.
+        if (results.Count == 0 && _errors.Count == 0) return;
         var next = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var result in results)
         {
@@ -321,7 +358,8 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         }
         if ((previous.Count != 0) != HasErrors) Notify(nameof(HasErrors));
     }
-    public IReadOnlyList<ValidationResult> ValidateCurrent()
+    public IReadOnlyList<ValidationResult> ValidateCurrent() => ValidateCurrent(notifyCommands: true);
+    private IReadOnlyList<ValidationResult> ValidateCurrent(bool notifyCommands)
     {
         ObjectDisposedException.ThrowIf(IsDisposed, this);
         if (!_publishing) Publish(ValidationStarted, h => h(this, EventArgs.Empty));
@@ -330,7 +368,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         {
             SetErrors(errors);
             Publish(ValidationCompleted, h => h(this, EventArgs.Empty));
-            Publish(CommandsChanged, h => h(this, EventArgs.Empty));
+            if (notifyCommands) Publish(CommandsChanged, h => h(this, EventArgs.Empty));
         }
         return errors;
     }
@@ -339,11 +377,11 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     {
         if (_publishing) return;
         CheckIdle();
-        ValidateCurrent();
+        ValidateCurrent(notifyCommands: false);
         EditStateChanged();
     }
 
-    private async Task<bool> RunAsync(ViewModelOperation operation, CancellationToken ct, Func<CancellationToken, Task> action)
+    private async Task<bool> RunAsync(ViewModelOperation operation, CancellationToken ct, Func<CancellationToken, Task> action, int? changedRows = null)
     {
         CheckIdle();
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, _sessionToken);
@@ -362,6 +400,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
             ViewModelOperation.SaveBatch => ViewModelTransition.SaveBatch,
             _ => throw new ArgumentOutOfRangeException(nameof(operation))
         };
+        var telemetry = PasseroTelemetry.Start("viewmodel", transition.ToString());
         try
         {
             Notify(nameof(IsBusy));
@@ -410,6 +449,9 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
             Finish(transition);
             _transitionActive = false;
             _operationFinished = null;
+            telemetry?.Complete(LastOutcome,
+                LastOutcome == OperationOutcome.Succeeded ? Count :
+                LastOutcome == OperationOutcome.Committed ? changedRows ?? 1 : null);
             finished.TrySetResult();
         }
     }
@@ -442,6 +484,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
             RequiresReconciliation = false;
             SetErrors([]);
             StateChanged();
+            PublishRows(RowsChangeKind.Reset);
             Notify(nameof(CurrentSqlQuery));
             Notify(nameof(IsReadOnlyQuery));
             Notify(nameof(CurrentQuery));
@@ -476,6 +519,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
             RequiresReconciliation = false;
             SetErrors([]);
             StateChanged();
+            PublishRows(RowsChangeKind.Reset);
             Notify(nameof(CurrentSqlQuery));
             Notify(nameof(IsReadOnlyQuery));
         });
@@ -518,6 +562,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
                 _editing = false;
                 SetErrors([]);
                 StateChanged();
+                PublishRows(inserting ? RowsChangeKind.Insert : RowsChangeKind.Replace, _index);
             });
         });
     }
@@ -583,8 +628,10 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
                 else
                     for (int i = 0; i < pending.Count; i++) _items[pending[i].Position] = copies[i];
                 StateChanged();
+                if (RowsChanged is null) PublishRows(RowsChangeKind.Replace);
+                else PublishRows(RowsChangeKind.Replace, positions: pending.Select(x => x.Position).ToArray());
             });
-        });
+        }, pending.Count);
         return committed ? pending.Count : 0;
     }
 
@@ -604,6 +651,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
                 var current = next < 0 ? null : _map.Clone(_items[next >= _index ? next + 1 : next]);
                 var shadow = current is null ? null : _map.Clone(current);
                 NotifyChanging(nameof(ModelItem));
+                var removed = _index;
                 _items.RemoveAt(_index);
                 _index = next;
                 _current = current;
@@ -612,6 +660,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
                 _editing = false;
                 SetErrors([]);
                 StateChanged();
+                PublishRows(RowsChangeKind.Remove, removed);
             });
         });
     }
@@ -640,6 +689,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         PropertyChanging = null;
         ErrorsChanged = null;
         CommandsChanged = null;
+        RowsChanged = null;
         TransitionRequested = null;
         TransitionFinished = null;
         ValidationStarted = null;

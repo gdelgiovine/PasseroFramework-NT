@@ -60,6 +60,18 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
 
 ## Version history
 
+### 0.20.0 — F20 (2026-12-27)
+
+- Bounded defensive ViewModel snapshots and opt-in committed row deltas,
+  compatible with existing full snapshot and lifecycle contracts; coalesced
+  duplicate NotifyEdited command notification and reduced hot-path allocations.
+- Optional standard ActivitySource/Meter for ViewModel, repository and
+  transaction operations with trace correlation, durations, outcome and count;
+  isolated listeners and no sensitive payload. No automatic retries or UI changes.
+- Headless measurements at 100/1,000/10,000 rows, deterministic clone-count and
+  notification tests, provider telemetry tests across both ORMs. CI pending.
+  See [F20 performance and observability](docs/F20-Performance.md).
+
 ### 0.16.0 — F16 (2026-12-27)
 
 - Opt-in trusted identity/policy enforcement in both ORM repositories and UoW:

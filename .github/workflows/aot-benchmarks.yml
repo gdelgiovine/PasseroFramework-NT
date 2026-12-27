@@ -112,6 +112,15 @@ jobs:
         run: |
           git worktree add --detach /tmp/passero040 4b393e7b1d44adce7875027b6308ee2892e7613f
           dotnet build /tmp/passero040/src/Passero.Framework.NT.Core -c Release -p:AssemblyName=Passero.Framework.NT.Core.Baseline040 -o /tmp/passero040-core
+      - name: Measure F20 Core windows, operations and notifications
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p BenchmarkDotNet.Artifacts/results
+          dotnet run --project benchmarks/Passero.Framework.NT.Benchmarks -c Release -- --f20 | tee /tmp/passero-f20.log
+          grep '^F20CSV,' /tmp/passero-f20.log > BenchmarkDotNet.Artifacts/results/F20-viewmodel.csv
+          test "$(wc -l < BenchmarkDotNet.Artifacts/results/F20-viewmodel.csv)" -eq 28
+          grep -F 'PASS F20 measurement harness' /tmp/passero-f20.log
       - name: Measure historical, cached and generated paths on the same runner
         env:
           PASSERO_BASELINE_DLL: /tmp/passero040-core/Passero.Framework.NT.Core.Baseline040.dll

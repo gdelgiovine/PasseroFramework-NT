@@ -103,9 +103,11 @@ public abstract class UnitOfWork : IAsyncDisposable
     }
 
     protected abstract Task<IUnitOfWorkTransaction> BeginTransactionAsync(CancellationToken ct);
+    protected OrmEngine? TelemetryEngine { get; init; }
 
     private interface IEntry
     {
+        int Count { get; }
         Task ExecuteAsync(IUnitOfWorkTransaction transaction, IPersistenceInterceptor? interceptor, PersistenceOperation operation, CancellationToken ct);
         void Discard();
     }
@@ -113,6 +115,7 @@ public abstract class UnitOfWork : IAsyncDisposable
     private sealed class Entry<T>(Change<T>[] changes, UnitOfWorkResult<T> result,
         Action<Change<T>[], CancellationToken>? bind = null) : IEntry where T : class, new()
     {
+        public int Count => changes.Length;
         public async Task ExecuteAsync(IUnitOfWorkTransaction transaction, IPersistenceInterceptor? interceptor, PersistenceOperation operation, CancellationToken ct)
         {
             bind?.Invoke(changes, ct);
@@ -238,6 +241,8 @@ public abstract class UnitOfWork : IAsyncDisposable
         }
 
         var operation = _operation;
+        var telemetry = PasseroTelemetry.Start("persistence", "unit-of-work", TelemetryEngine, operation.Id);
+        long? rows = telemetry is null ? null : _entries.Sum(e => (long)e.Count);
         IUnitOfWorkTransaction? transaction = null;
         bool commitStarted = false;
         try
@@ -296,6 +301,7 @@ public abstract class UnitOfWork : IAsyncDisposable
                 _ => OperationOutcome.RollbackFailed
             };
             PersistenceHooks.Complete(PersistenceInterceptor, new(operation, outcome, Failure, CleanupError));
+            telemetry?.Complete(outcome, outcome == OperationOutcome.Committed ? rows : null, CleanupError is not null);
             finished.TrySetResult();
         }
     }

@@ -10,6 +10,7 @@ public sealed class DapperUnitOfWork : UnitOfWork
     {
         options.Validate();
         _options = options;
+        TelemetryEngine = OrmEngine.Dapper;
         PersistenceInterceptor = options.PersistenceInterceptor;
     }
 
