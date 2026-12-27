@@ -97,6 +97,7 @@ public abstract class UnitOfWork : IAsyncDisposable
         // override this overload promise a pre-DML validation boundary.
         Task<IReadOnlyList<T>> ApplyAsync<T>(IReadOnlyList<Change<T>> changes, Func<CancellationToken, ValueTask>? validated, CancellationToken ct)
             where T : class, new() => ApplyAsync(changes, ct);
+        void RecheckAuthorization() { }
         Task CommitAsync(CancellationToken ct);
         Task RollbackAsync(CancellationToken ct);
     }
@@ -253,6 +254,7 @@ public abstract class UnitOfWork : IAsyncDisposable
                     await entry.ExecuteAsync(transaction, PersistenceInterceptor, operation, ct);
                 }
                 if (PersistenceInterceptor is not null) await PersistenceInterceptor.BeforeCommitAsync(operation, ct);
+                transaction.RecheckAuthorization();
                 ct.ThrowIfCancellationRequested();
                 // Once commit is attempted, cancellation is no longer a safe
                 // rollback guarantee. Do not retry an uncertain commit.

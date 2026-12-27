@@ -5,6 +5,18 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 
 ## Version history
 
+### 0.16.0 — F16 (2026-12-27)
+
+- Opt-in trusted identity/policy enforcement in both ORM repositories and UoW:
+  deny-by-default grants, mandatory integral row scopes, member restrictions,
+  scoped DML and generated-value refresh, and policy recheck before commit.
+- Custom SQL uses trusted identity/type-specific approved query instances only;
+  command availability is advisory, never the enforcement boundary. Legacy
+  null authorization remains unprotected for compatibility. No UI or authentication provider.
+- Regression tests cover isolation, scoped paging, forged snapshots, composite key,
+  batch/dependent rollback, policy revocation and approved SQL. CI results pending.
+  See [F16 security](docs/F16-Security.md).
+
 ### 0.14.0 — F14 (2026-12-27)
 
 - Explicit, immutable session correlation context and owned edit scope; independent

@@ -21,6 +21,7 @@ public sealed class EfSqlQueryRepository<T>(DatabaseOptions options) : ISqlQuery
     public async Task<IReadOnlyList<T>> QuerySqlAsync(SqlQuerySpec query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
+        options.Authorization?.AuthorizeSql<T>(query);
         cancellationToken.ThrowIfCancellationRequested();
         var builder = new DbContextOptionsBuilder<SqlProjectionContext<T>>();
         EfRepositoryFactory.Configure(builder, options);

@@ -7,6 +7,7 @@ public sealed class DapperSqlQueryRepository<T>(DatabaseOptions options) : ISqlQ
     public async Task<IReadOnlyList<T>> QuerySqlAsync(SqlQuerySpec query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
+        options.Authorization?.AuthorizeSql<T>(query);
         options.Validate();
         cancellationToken.ThrowIfCancellationRequested();
         var parameters = new DynamicParameters();

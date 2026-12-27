@@ -35,6 +35,8 @@ public sealed class EfUnitOfWork : UnitOfWork
     private sealed class Transaction(DatabaseOptions options, DbContext owner, IDbContextTransaction transaction)
         : IUnitOfWorkTransaction
     {
+        private readonly AuthorizationChecks _checks = new();
+        public void RecheckAuthorization() => _checks.Recheck();
         public Task<IReadOnlyList<T>> ApplyAsync<T>(IReadOnlyList<Change<T>> changes, CancellationToken ct)
             where T : class, new() => ApplyAsync(changes, null, ct);
 
@@ -46,7 +48,7 @@ public sealed class EfUnitOfWork : UnitOfWork
             await db.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
             // The context does not own the connection/transaction. The coordinator
             // alone commits or rolls back. No retrying execution strategy is enabled.
-            return await new EfRepository<T>(() => db).ApplyInTransactionAsync(db, changes, ct, validated);
+            return await new EfRepository<T>(() => db) { Authorization = options.Authorization }.ApplyInTransactionAsync(db, changes, ct, validated, _checks);
         }
 
         public Task CommitAsync(CancellationToken ct) => transaction.CommitAsync(ct);

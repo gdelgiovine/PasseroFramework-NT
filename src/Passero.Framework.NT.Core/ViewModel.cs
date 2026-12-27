@@ -67,18 +67,19 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         _editing || IsDirty ? ViewModelState.Editing : ViewModelState.Browsing;
     public IReadOnlyList<string> ChangedMembers =>
         _current is not null && _shadow is not null ? _map.ChangedMembers(_shadow, _current) : [];
+    public bool CanAccess(DataOperation operation) => Repository is not IRepositoryAuthorization authorization || authorization.CanAccess(operation);
     public bool CanExecute(ViewModelCommand command) => !IsDisposed && (command == ViewModelCommand.CancelOperation
         ? _operationCancellation is { IsCancellationRequested: false }
         : !_busy && (command switch
         {
             ViewModelCommand.First or ViewModelCommand.Previous => !IsDirty && Position > 0,
             ViewModelCommand.Last or ViewModelCommand.Next => !IsDirty && Position >= 0 && Position < Count - 1,
-            ViewModelCommand.AddNew => !RequiresReconciliation && !IsReadOnlyQuery && !IsDirty,
-            ViewModelCommand.Edit => !RequiresReconciliation && !IsReadOnlyQuery && HasCurrent && !_isNew && !_editing,
-            ViewModelCommand.Save => !RequiresReconciliation && !IsReadOnlyQuery && HasCurrent && IsDirty && !HasErrors,
-            ViewModelCommand.Delete => !RequiresReconciliation && !IsReadOnlyQuery && HasCurrent && !IsDirty,
+            ViewModelCommand.AddNew => CanAccess(DataOperation.Insert) && !RequiresReconciliation && !IsReadOnlyQuery && !IsDirty,
+            ViewModelCommand.Edit => CanAccess(DataOperation.Update) && !RequiresReconciliation && !IsReadOnlyQuery && HasCurrent && !_isNew && !_editing,
+            ViewModelCommand.Save => CanAccess(_isNew ? DataOperation.Insert : DataOperation.Update) && !RequiresReconciliation && !IsReadOnlyQuery && HasCurrent && IsDirty && !HasErrors,
+            ViewModelCommand.Delete => CanAccess(DataOperation.Delete) && !RequiresReconciliation && !IsReadOnlyQuery && HasCurrent && !IsDirty,
             ViewModelCommand.Undo => HasCurrent && (_editing || IsDirty),
-            ViewModelCommand.Reload => !IsDirty,
+            ViewModelCommand.Reload => CanAccess(IsReadOnlyQuery ? DataOperation.SqlRead : DataOperation.Read) && !IsDirty,
             _ => false
         }));
 
