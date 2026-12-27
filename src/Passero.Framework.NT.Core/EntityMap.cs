@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Passero.Framework.NT;
 
 /// <summary>Shared scalar POCO mapping and persistence invariants.</summary>
-public sealed class EntityMap<T> where T : class, new()
+public sealed class EntityMap<T> : IEntityRuntime<T> where T : class, new()
 {
     public static EntityMap<T> Instance { get; } = new();
     public string Table { get; }
@@ -25,7 +25,13 @@ public sealed class EntityMap<T> where T : class, new()
     public IReadOnlyList<ModelField> Fields { get; }
     private readonly Dictionary<string, PropertyInfo> _byName;
     private readonly Dictionary<PropertyInfo, ModelField> _fields;
-    private readonly PropertyInfo[] _cloneProperties;
+    public IReadOnlyList<IEntityMember<T>> Members { get; }
+    public IReadOnlyList<IEntityMember<T>> KeyMembers { get; }
+    private readonly Dictionary<string, IEntityMember<T>> _members;
+    private readonly Dictionary<PropertyInfo, PropertyAnnotations> _annotations;
+    private readonly Dictionary<PropertyInfo, PropertyAccessor<T>> _accessors;
+    private readonly PropertyAccessor<T>[] _cloneAccessors;
+    private readonly PropertyAccessor<T>[] _mappedAccessors;
     private EntityMap()
     {
         var table = typeof(T).GetCustomAttribute<TableAttribute>();
@@ -36,14 +42,18 @@ public sealed class EntityMap<T> where T : class, new()
         var publicProperties = typeof(T).GetProperties(BindingFlags.Instance | BindingFlags.Public)
             .Where(p => p.GetMethod?.IsPublic == true && p.SetMethod?.IsPublic == true && p.GetIndexParameters().Length == 0).ToArray();
         Properties = Array.AsReadOnly(publicProperties.Where(p => !p.IsDefined(typeof(NotMappedAttribute))).ToArray());
-        _cloneProperties = publicProperties.Where(p => IsScalar(p.PropertyType)).ToArray();
+        var cloneProperties = publicProperties.Where(p => IsScalar(p.PropertyType)).ToArray();
+        _accessors = cloneProperties.ToDictionary(p => p, p => new PropertyAccessor<T>(p));
+        _cloneAccessors = cloneProperties.Select(p => _accessors[p]).ToArray();
         if (Properties.Any(p => !IsScalar(p.PropertyType)))
             throw new NotSupportedException("Map only scalar properties; mark navigation properties [NotMapped].");
         _byName = Properties.ToDictionary(p => p.Name, StringComparer.Ordinal);
+        _annotations = Properties.ToDictionary(p => p, PropertyAnnotations.Read);
+        _mappedAccessors = Properties.Select(p => _accessors[p]).ToArray();
         var primary = typeof(T).GetCustomAttribute<PrimaryKeyAttribute>();
         var keys = primary is not null ? primary.PropertyNames.Select(Property).ToArray() :
-            Properties.Where(p => p.IsDefined(typeof(KeyAttribute)))
-                .OrderBy(p => p.GetCustomAttribute<ColumnAttribute>()?.Order ?? -1)
+            Properties.Where(p => _annotations[p].Key)
+                .OrderBy(p => _annotations[p].ColumnOrder)
                 .ThenBy(p => p.Name, StringComparer.Ordinal).ToArray();
         if (keys.Length == 0)
         {
@@ -56,11 +66,11 @@ public sealed class EntityMap<T> where T : class, new()
             throw new InvalidOperationException("A unique primary key definition is required.");
         if (Keys.Any(p => Nullable.GetUnderlyingType(p.PropertyType) is not null || p.PropertyType == typeof(byte[])))
             throw new NotSupportedException("Nullable or binary keys are not supported.");
-        var computed = Properties.Where(p => p.GetCustomAttribute<DatabaseGeneratedAttribute>()?.DatabaseGeneratedOption
-            == DatabaseGeneratedOption.Computed || p.IsDefined(typeof(TimestampAttribute))).ToArray();
+        var computed = Properties.Where(p => _annotations[p].Generated
+            == DatabaseGeneratedOption.Computed || _annotations[p].Timestamp).ToArray();
         if (computed.Any(Keys.Contains)) throw new NotSupportedException("Computed primary keys are not supported.");
         Computed = Array.AsReadOnly(computed);
-        var identities = Properties.Where(p => p.GetCustomAttribute<DatabaseGeneratedAttribute>()?.DatabaseGeneratedOption
+        var identities = Properties.Where(p => _annotations[p].Generated
             == DatabaseGeneratedOption.Identity).ToArray();
         if (identities.Length > 0)
         {
@@ -69,12 +79,12 @@ public sealed class EntityMap<T> where T : class, new()
                 throw new NotSupportedException("Only a single Int32/Int64 identity primary key is supported.");
             Identity = Key;
         }
-        var timestamps = Properties.Where(p => p.IsDefined(typeof(TimestampAttribute))).ToArray();
+        var timestamps = Properties.Where(p => _annotations[p].Timestamp).ToArray();
         if (timestamps.Length > 1 || timestamps.Any(p => Keys.Contains(p) || p.PropertyType != typeof(byte[]) ||
-            p.GetCustomAttribute<DatabaseGeneratedAttribute>() is { DatabaseGeneratedOption: not DatabaseGeneratedOption.Computed }))
+            _annotations[p].Generated is { } generated && generated != DatabaseGeneratedOption.Computed))
             throw new NotSupportedException("Use one non-key byte[] [Timestamp] generated by the database.");
         Timestamp = timestamps.SingleOrDefault();
-        var versions = Properties.Where(p => p.IsDefined(typeof(ConcurrencyCheckAttribute)) && p != Timestamp).ToArray();
+        var versions = Properties.Where(p => _annotations[p].ConcurrencyCheck && p != Timestamp).ToArray();
         if (versions.Length > 1 || versions.Any(p => Keys.Contains(p) || Computed.Contains(p) || p.PropertyType != typeof(long)) ||
             versions.Length != 0 && Timestamp is not null)
             throw new NotSupportedException("Use either one managed Int64 [ConcurrencyCheck] or one database-generated byte[] [Timestamp].");
@@ -85,8 +95,11 @@ public sealed class EntityMap<T> where T : class, new()
         if (Insertable.Count == 0) throw new NotSupportedException("At least one insertable column is required.");
         Writable = Array.AsReadOnly(Insertable.Where(p => !Keys.Contains(p)).ToArray());
         var nullability = new NullabilityInfoContext();
-        Fields = Array.AsReadOnly(Properties.Select(p => ModelField.Create(p, Column(p), nullability, Keys.Contains(p))).ToArray());
+        Fields = Array.AsReadOnly(Properties.Select(p => ModelField.Create(p, _annotations[p], nullability, Keys.Contains(p))).ToArray());
         _fields = Fields.ToDictionary(f => f.Property);
+        Members = Array.AsReadOnly(Fields.Select(f => (IEntityMember<T>)new EntityMember<T>(f, _accessors[f.Property])).ToArray());
+        _members = Members.ToDictionary(m => m.Name, StringComparer.Ordinal);
+        KeyMembers = Array.AsReadOnly(Keys.Select(p => _members[p.Name]).ToArray());
     }
     private static bool IsScalar(Type type)
     {
@@ -95,21 +108,36 @@ public sealed class EntityMap<T> where T : class, new()
             type == typeof(Guid) || type == typeof(DateTime) || type == typeof(DateTimeOffset) ||
             type == typeof(DateOnly) || type == typeof(TimeOnly) || type == typeof(TimeSpan) || type == typeof(byte[]);
     }
-    public string Column(PropertyInfo p) => p.GetCustomAttribute<ColumnAttribute>()?.Name ?? p.Name;
+    public string Column(PropertyInfo p) => _annotations.TryGetValue(p, out var metadata) ? metadata.Column
+        : p.GetCustomAttribute<ColumnAttribute>()?.Name ?? p.Name;
+    public IEntityMember<T> Member(string name) => _members.TryGetValue(name, out var member) ? member
+        : throw new ArgumentException($"Unknown mapped property: {name}", nameof(name));
+    public object? GetValue(PropertyInfo property, T item) => _accessors[property].GetValue(item);
+    public void SetValue(PropertyInfo property, T item, object? value) => _accessors[property].SetValue(item, value);
     public PropertyInfo Property(string name) => _byName.TryGetValue(name, out var p) ? p
         : throw new ArgumentException($"Unknown mapped property: {name}", nameof(name));
     public ModelField Field(PropertyInfo p) => _fields[p];
     public T Clone(T item)
     {
+        if (EntityRuntime<T>.TryGetGenerated(out var generated)) return generated!.Clone(item);
         var result = new T();
-        foreach (var p in _cloneProperties)
+        foreach (var p in _cloneAccessors)
         {
             var value = p.GetValue(item);
             p.SetValue(result, value is byte[] bytes ? bytes.ToArray() : value);
         }
         return result;
     }
-    public bool Equal(T a, T b) => Properties.All(p => ValuesEqual(p.GetValue(a), p.GetValue(b)));
+    public bool Equal(T a, T b)
+    {
+        if (EntityRuntime<T>.TryGetGenerated(out var generated)) return generated!.Equal(a, b);
+        foreach (var accessor in _mappedAccessors)
+            if (!ValuesEqual(accessor.GetValue(a), accessor.GetValue(b))) return false;
+        return true;
+    }
+    public IReadOnlyList<string> ChangedMembers(T first, T second) =>
+        EntityRuntime<T>.TryGetGenerated(out var generated) ? generated!.ChangedMembers(first, second) :
+            Properties.Where(p => !ValuesEqual(GetValue(p, first), GetValue(p, second))).Select(p => p.Name).ToArray();
     public static bool ValuesEqual(object? a, object? b) =>
         a is byte[] x && b is byte[] y ? x.AsSpan().SequenceEqual(y) : Equals(a, b);
     public IReadOnlyList<Sort> EffectiveSorts(QuerySpec query)
@@ -151,12 +179,12 @@ public sealed class EntityMap<T> where T : class, new()
         }
     }
     public bool HasKeyChange(Change<T> change) => change.Kind == ChangeKind.Update && change.Original is not null &&
-        Keys.Any(p => !ValuesEqual(p.GetValue(change.Item), p.GetValue(change.Original)));
+        Keys.Any(p => !ValuesEqual(GetValue(p, change.Item), GetValue(p, change.Original)));
 
     // Preserve the usual non-key update path; only changed application-assigned keys enter SET.
     public IReadOnlyList<PropertyInfo> UpdateProperties(Change<T> change) =>
         Insertable.Where(p => !Keys.Contains(p) || change.Original is not null &&
-            !ValuesEqual(p.GetValue(change.Item), p.GetValue(change.Original))).ToArray();
+            !ValuesEqual(GetValue(p, change.Item), GetValue(p, change.Original))).ToArray();
 
     public Change<T> PrepareChange(Change<T> change)
     {
@@ -165,13 +193,14 @@ public sealed class EntityMap<T> where T : class, new()
         var copy = new Change<T>(change.Kind, Clone(change.Item), change.Original is null ? null : Clone(change.Original));
         if (Version is not null && copy.Kind != ChangeKind.Delete)
         {
-            var next = copy.Kind == ChangeKind.Insert ? 1L : checked((long)Version.GetValue(copy.Original!)! + 1);
-            Version.SetValue(copy.Item, next);
+            var next = copy.Kind == ChangeKind.Insert ? 1L : checked((long)GetValue(Version, copy.Original!)! + 1);
+            SetValue(Version, copy.Item, next);
         }
         return copy;
     }
     public IReadOnlyList<ValidationResult> ValidateModel(T item)
     {
+        if (EntityRuntime<T>.TryGetGenerated(out var generated)) return generated!.ValidateModel(item);
         ArgumentNullException.ThrowIfNull(item);
         var errors = new List<ValidationResult>();
         if (Computed.Count == 0)
@@ -198,7 +227,7 @@ public sealed class EntityMap<T> where T : class, new()
         foreach (var field in Fields)
         {
             if (Computed.Contains(field.Property)) continue;
-            var value = field.Property.GetValue(item);
+            var value = GetValue(field.Property, item);
             if (value is null && field.Required && !errors.Any(e => e.MemberNames.Contains(field.Property.Name)))
                 errors.Add(new ValidationResult($"{field.Property.Name} is required.", [field.Property.Name]));
             if (value is decimal number && field.Precision is { } precision &&
@@ -214,15 +243,15 @@ public sealed class EntityMap<T> where T : class, new()
         if (!Enum.IsDefined(change.Kind)) throw new ArgumentOutOfRangeException(nameof(change.Kind));
         foreach (var key in Keys)
         {
-            var value = key.GetValue(change.Item);
+            var value = GetValue(key, change.Item);
             if (value is null || value is string s && string.IsNullOrWhiteSpace(s))
                 throw new ValidationException("A primary key is required.");
             if (key == Identity && change.Kind == ChangeKind.Insert &&
-                !Equals(value, Activator.CreateInstance(key.PropertyType)))
+                !Equals(value, key.PropertyType == typeof(int) ? (object)0 : 0L))
                 throw new ValidationException("An identity key must be unset on insert.");
             if (change.Original is not null && change.Kind != ChangeKind.Insert)
             {
-                var originalKey = key.GetValue(change.Original);
+                var originalKey = GetValue(key, change.Original);
                 if (originalKey is null || originalKey is string originalText && string.IsNullOrWhiteSpace(originalText))
                     throw new ValidationException("An original primary key is required.");
                 if (!ValuesEqual(value, originalKey) && (key == Identity || change.Kind == ChangeKind.Delete))
@@ -233,24 +262,24 @@ public sealed class EntityMap<T> where T : class, new()
             throw new InvalidOperationException("Update requires an original snapshot and writable columns.");
         if (Version is not null)
         {
-            long current = (long)Version.GetValue(change.Item)!;
+            long current = (long)GetValue(Version, change.Item)!;
             if (change.Kind == ChangeKind.Insert && current != 0)
                 throw new ValidationException("Managed version must be zero on insert.");
             if (change.Kind != ChangeKind.Insert && (change.Original is null ||
-                current <= 0 || current != (long)Version.GetValue(change.Original)!))
+                current <= 0 || current != (long)GetValue(Version, change.Original)!))
                 throw new InvalidOperationException("Managed version is read-only and requires the original snapshot.");
         }
         if (Timestamp is { } timestamp)
         {
-            var current = timestamp.GetValue(change.Item) as byte[];
+            var current = GetValue(timestamp, change.Item) as byte[];
             if (change.Kind == ChangeKind.Insert && current is { Length: > 0 })
                 throw new ValidationException("Database-generated timestamp must be unset on insert.");
             if (change.Kind != ChangeKind.Insert && (change.Original is null ||
-                current is not { Length: > 0 } || !ValuesEqual(current, timestamp.GetValue(change.Original))))
+                current is not { Length: > 0 } || !ValuesEqual(current, GetValue(timestamp, change.Original))))
                 throw new InvalidOperationException("Timestamp is read-only and requires the original snapshot.");
         }
         if (change.Kind == ChangeKind.Update && change.Original is not null &&
-            Computed.Any(p => !ValuesEqual(p.GetValue(change.Item), p.GetValue(change.Original))))
+            Computed.Any(p => !ValuesEqual(GetValue(p, change.Item), GetValue(p, change.Original))))
             throw new InvalidOperationException("Computed columns cannot be edited.");
         if (change.Kind != ChangeKind.Delete)
         {
@@ -262,17 +291,17 @@ public sealed class EntityMap<T> where T : class, new()
     {
         if (Timestamp is { } token)
         {
-            var value = token.GetValue(persisted) as byte[];
+            var value = GetValue(token, persisted) as byte[];
             if (value is not { Length: > 0 } ||
-                change.Kind == ChangeKind.Update && ValuesEqual(value, token.GetValue(change.Original!)))
+                change.Kind == ChangeKind.Update && ValuesEqual(value, GetValue(token, change.Original!)))
                 throw new InvalidOperationException("The database did not generate a new timestamp. Check the column or trigger configuration.");
         }
         foreach (var p in Computed)
         {
-            var value = p.GetValue(persisted);
+            var value = GetValue(p, persisted);
             if (value is null && Field(p).Required)
                 throw new InvalidOperationException($"Database did not generate required column {p.Name}.");
-            p.SetValue(item, value is byte[] bytes ? bytes.ToArray() : value);
+            SetValue(p, item, value is byte[] bytes ? bytes.ToArray() : value);
         }
     }
 

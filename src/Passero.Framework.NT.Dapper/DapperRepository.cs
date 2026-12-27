@@ -151,7 +151,7 @@ public sealed class DapperRepository<T> : IPasseroRepository<T>, ISqlQueryReposi
                         commandTimeout: _options.CommandTimeout, cancellationToken: cancellationToken));
                 }
                 else key = await connection.QuerySingleAsync<long>(cmd);
-                identity.SetValue(change.Item, identity.PropertyType == typeof(int) ? (object)checked((int)key) : key);
+                _map.SetValue(identity, change.Item, identity.PropertyType == typeof(int) ? (object)checked((int)key) : key);
             }
             else
             {
@@ -166,7 +166,7 @@ public sealed class DapperRepository<T> : IPasseroRepository<T>, ISqlQueryReposi
                 {
                     var name = $"k{predicates.Count}";
                     predicates.Add($"{_dialect.Quote(_map.Column(key))} = {_dialect.Parameter(name)}");
-                    refreshArgs.Add(name, key.GetValue(change.Item));
+                    refreshArgs.Add(name, _map.GetValue(key, change.Item));
                 }
                 var refreshed = await connection.QuerySingleAsync<T>(new CommandDefinition(
                     $"SELECT {SelectColumns} FROM {Table} WHERE {string.Join(" AND ", predicates)}",
@@ -187,12 +187,12 @@ public sealed class DapperRepository<T> : IPasseroRepository<T>, ISqlQueryReposi
             {
                 var param = $"k{predicates.Count}";
                 predicates.Add($"{_dialect.Quote(_map.Column(key))} = {_dialect.Parameter(param)}");
-                args.Add(param, key.GetValue(change.Original ?? change.Item));
+                args.Add(param, _map.GetValue(key, change.Original ?? change.Item));
             }
             if (_map.ConcurrencyToken is { } version)
             {
                 predicates.Add($"{_dialect.Quote(_map.Column(version))} = {_dialect.Parameter("originalVersion")}");
-                args.Add("originalVersion", version.GetValue(change.Original!),
+                args.Add("originalVersion", _map.GetValue(version, change.Original!),
                     dbType: version == _map.Timestamp ? DbType.Binary : null);
             }
         }
@@ -208,7 +208,7 @@ public sealed class DapperRepository<T> : IPasseroRepository<T>, ISqlQueryReposi
             columns.Add(_dialect.Quote(_map.Column(p)));
             values.Add(_dialect.Parameter(name));
             var field = _map.Field(p);
-            var value = p.GetValue(change.Item);
+            var value = _map.GetValue(p, change.Item);
             var type = Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType;
             DbType? dbType = type == typeof(string) ? field.Unicode == false ? DbType.AnsiString : DbType.String :
                 type == typeof(decimal) ? DbType.Decimal : type == typeof(byte[]) ? DbType.Binary : null;

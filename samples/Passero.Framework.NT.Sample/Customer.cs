@@ -3,6 +3,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 
 namespace Passero.Framework.NT.Sample;
 
+[global::Passero.Framework.NT.GenerateEntityMetadata]
 [Table("PASSERO_CUSTOMERS")]
 public sealed class Customer
 {

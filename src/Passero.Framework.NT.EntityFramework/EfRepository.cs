@@ -189,12 +189,12 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
                         var entry = db.Attach(change.Item);
                         foreach (var p in _map.Writable) entry.Property(p.Name).IsModified = true;
                         if (_map.ConcurrencyToken is { } version)
-                            entry.Property(version.Name).OriginalValue = version.GetValue(change.Original!);
+                            entry.Property(version.Name).OriginalValue = _map.GetValue(version, change.Original!);
                         break;
                     case ChangeKind.Delete:
                         var deleted = db.Set<T>().Remove(change.Item);
                         if (_map.ConcurrencyToken is { } token)
-                            deleted.Property(token.Name).OriginalValue = token.GetValue(change.Original!);
+                            deleted.Property(token.Name).OriginalValue = _map.GetValue(token, change.Original!);
                         break;
                     default: throw new ArgumentOutOfRangeException();
                 }
@@ -273,7 +273,7 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
         if (change.Kind == ChangeKind.Insert)
         {
             var columns = _map.Insertable.Select(Column).ToArray();
-            var values = _map.Insertable.Select(p => Parameter(p, p.GetValue(change.Item))).ToArray();
+            var values = _map.Insertable.Select(p => Parameter(p, _map.GetValue(p, change.Item))).ToArray();
             statement = $"INSERT INTO {target} ({string.Join(", ", columns)}) VALUES ({string.Join(", ", values)})";
             if (_map.Identity is { } identity)
             {
@@ -286,11 +286,11 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
         else
         {
             var sets = change.Kind == ChangeKind.Update
-                ? _map.UpdateProperties(change).Select(p => Assignment(p, p.GetValue(change.Item))).ToArray()
+                ? _map.UpdateProperties(change).Select(p => Assignment(p, _map.GetValue(p, change.Item))).ToArray()
                 : [];
-            var predicates = _map.Keys.Select(p => Assignment(p, p.GetValue(change.Original ?? change.Item))).ToList();
+            var predicates = _map.Keys.Select(p => Assignment(p, _map.GetValue(p, change.Original ?? change.Item))).ToList();
             if (_map.ConcurrencyToken is { } token)
-                predicates.Add(Assignment(token, token.GetValue(change.Original!)));
+                predicates.Add(Assignment(token, _map.GetValue(token, change.Original!)));
             var where = string.Join(" AND ", predicates);
             statement = change.Kind == ChangeKind.Delete ? $"DELETE FROM {target} WHERE {where}"
                 : $"UPDATE {target} SET {string.Join(", ", sets)} WHERE {where}";
@@ -305,11 +305,11 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
             if (returned is null or DBNull)
                 throw new InvalidOperationException("Oracle did not return the generated identity key.");
             long key = returned is OracleDecimal number ? Convert.ToInt64(number.Value) : Convert.ToInt64(returned);
-            generatedIdentity.SetValue(change.Item, generatedIdentity.PropertyType == typeof(int) ? (object)checked((int)key) : key);
+            _map.SetValue(generatedIdentity, change.Item, generatedIdentity.PropertyType == typeof(int) ? (object)checked((int)key) : key);
         }
         if (change.Kind != ChangeKind.Delete && _map.RequiresRefresh)
         {
-            var keys = _map.Keys.Select(p => p.GetValue(change.Item)).ToArray();
+            var keys = _map.Keys.Select(p => _map.GetValue(p, change.Item)).ToArray();
             var persisted = await db.Set<T>().FindAsync(keys, ct) ??
                 throw new DBConcurrencyException("The generated row could not be reloaded.");
             _map.ApplyGeneratedValues(change.Item, persisted, change);

@@ -14,7 +14,7 @@ public sealed record ModelField(PropertyInfo Property, string Column, bool Requi
 {
     public bool IsReadOnly => IsComputed || IsIdentity || IsConcurrencyToken;
 
-    internal static ModelField Create(PropertyInfo property, string column, NullabilityInfoContext nullability, bool key)
+    internal static ModelField Create(PropertyInfo property, PropertyAnnotations annotations, NullabilityInfoContext nullability, bool key)
     {
         var maxLength = property.GetCustomAttribute<MaxLengthAttribute>()?.Length;
         var stringLength = property.GetCustomAttribute<StringLengthAttribute>()?.MaximumLength;
@@ -23,16 +23,16 @@ public sealed record ModelField(PropertyInfo Property, string Column, bool Requi
         if (precision is not null && (precision.Precision <= 0 || precision.Precision > byte.MaxValue ||
             precision.Scale < 0 || precision.Scale > precision.Precision))
             throw new InvalidOperationException($"Invalid precision on {property.Name}.");
-        var generated = property.GetCustomAttribute<DatabaseGeneratedAttribute>()?.DatabaseGeneratedOption;
-        bool timestamp = property.IsDefined(typeof(TimestampAttribute));
+        var generated = annotations.Generated;
+        bool timestamp = annotations.Timestamp;
         bool required = key || timestamp || property.IsDefined(typeof(RequiredAttribute)) ||
             property.PropertyType.IsValueType && Nullable.GetUnderlyingType(property.PropertyType) is null ||
             !property.PropertyType.IsValueType && nullability.Create(property).ReadState == NullabilityState.NotNull;
-        return new(property, column, required, max, precision?.Precision, precision?.Scale,
+        return new(property, annotations.Column, required, max, precision?.Precision, precision?.Scale,
             property.GetCustomAttribute<UnicodeAttribute>()?.IsUnicode, key,
             timestamp || generated == DatabaseGeneratedOption.Computed,
             generated == DatabaseGeneratedOption.Identity,
-            timestamp || property.IsDefined(typeof(ConcurrencyCheckAttribute)));
+            timestamp || annotations.ConcurrencyCheck);
     }
 
     internal static bool FitsDecimal(decimal value, int precision, int? scale)

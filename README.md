@@ -5,6 +5,59 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 
 ## Version history
 
+### 0.4.2 — F04.1.3–F04.1.9 (2026-12-27)
+
+- Opt-in incremental Roslyn metadata generator: add the source generator project as an
+  analyzer and mark supported POCOs with `[GenerateEntityMetadata]`. It registers typed
+  metadata at module initialization without runtime scanning. Unsupported shapes/annotations
+  issue PASSERO001 and retain the existing reflection path.
+- Generated typed copy/equality/change tracking (including independent byte arrays and
+  NotMapped clone semantics), column/key metadata and supported validation rules.
+  Existing ViewModel constructor selects registered metadata; a new explicit-runtime
+  constructor supports isolated AOT-friendly clients. Persisted model/ORM rules remain
+  unchanged. Disable generated selection before use with the AppContext switch
+  `Passero.Framework.NT.DisableGeneratedMetadata` for fallback regression.
+- Generator currently supports public/internal top-level non-generic scalar classes with
+  public get/set accessors, no inherited model members, Required/StringLength/MaxLength and Int32 Range,
+  standard mapping facets and EF precision/Unicode/primary key. Custom DataAnnotations,
+  IValidatableObject, init-only/read-only members and other unsupported constructs fall back
+  with a diagnostic; existing validation remains available.
+- Initial generator build & full regression PASS at [2342cb5](https://github.com/gdelgiovine/PasseroFramework-NT/commit/2342cb5cecea51988972815fab0930686d4aadf4):
+  [Linux](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52086051320),
+  [LIVE](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52086051260).
+- F04.1.6–8: isolated Dapper.AOT fixed typed SQL probe; EF and ORM analyzer audit,
+  generated Core/ViewModel trim/native/WASM AOT smoke, and BenchmarkDotNet
+  reflection-equivalent vs cached vs generated paths. See [evaluation](docs/F04.1-AOT.md).
+  Expanded generated-model regressions PASS at [e278217](https://github.com/gdelgiovine/PasseroFramework-NT/commit/e27821745f75de17564ea8ed69b5cf990f48ac28):
+  [Linux](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52087017909),
+  [LIVE](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52087017884), 10/10 DBMS/ORM.
+  Exact 0.4.0 benchmark recorded in the evaluation. On code head
+  [3a38f30](https://github.com/gdelgiovine/PasseroFramework-NT/commit/3a38f30cdb0570cd63fdaf2fa694a4ed50da6052),
+  [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52087598054)
+  and [LIVE](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52087597987)
+  both passed (10/10 DBMS/ORM). The [deployment run](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52087598010)
+  verified trimmed and native binaries, Dapper fixed SQL and WASM AOT under Node
+  (19 assemblies AOT-compiled, managed smoke executed). ORM audit confirms
+  remaining IL2xxx/IL3xxx warnings and Dapper.AOT generic interceptor incompatibility.
+  No end-to-end ORM or UI AOT certification.
+
+### 0.4.1 — F04.1.1 + F04.1.2 (2026-12-27)
+
+- Per-model cached mapping attributes and a PropertyInfo-independent metadata contract
+  (`IEntityMetadata<T>`, `IEntityMember<T>`) implemented by the existing `EntityMap<T>`.
+  Ordered composite keys, column alias and data facets remain accessible through the original API.
+- Shared cached getter/setter delegates for scalar model access in clone, equality, Shadow/change
+  preparation, generated values, keyset cursors and Dapper/EF persistence parameters.
+- Reflection fallback when runtime dynamic code is unavailable, or when
+  `AppContext.SetSwitch("Passero.Framework.NT.DisableCompiledAccessors", true)` is set
+  before the first use of a model map. The original reflection binder is retained for incompatible
+  setter values. NotMapped scalar clone semantics and independent binary copies are preserved.
+- Dedicated metadata/accessor parity tests and a second SQLite regression pass with reflection
+  accessors forced. Both passes and both sample runs succeeded in [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52084639604).
+- [LIVE matrix](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52084639647) PASS on SQL Server, Oracle, MySQL and PostgreSQL for Dapper and EF Core; together with SQLite, 10/10 DBMS/ORM combinations. Verified F04.1 accessor parity and legacy regression logs at code commit [96092db](https://github.com/gdelgiovine/PasseroFramework-NT/commit/96092db2d2984bca5487c825017ef0f19beaa7ed).
+- No Source Generator, Native AOT/trimming guarantee, EF query-expression changes or benchmark
+  results yet; DataAnnotations, ORM materialization and runtime binding continue to use their existing paths.
+
 ### 0.4.0 — F04 (2026-12-26)
 
 - Non-UI fluent QueryBuilder, nested AND/OR QBE groups, LIKE, literal text searches, IN, BETWEEN and explicit NULL checks.

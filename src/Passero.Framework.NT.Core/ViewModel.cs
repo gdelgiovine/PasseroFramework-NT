@@ -5,9 +5,15 @@ using System.Runtime.CompilerServices;
 namespace Passero.Framework.NT;
 
 /// <summary>UI-thread confined edit session, independent of both ORM and UI platform.</summary>
-public class ViewModel<T>(IPasseroRepository<T> repository) : INotifyPropertyChanged where T : class, new()
+public class ViewModel<T> : INotifyPropertyChanged where T : class, new()
 {
-    private readonly EntityMap<T> _map = EntityMap<T>.Instance;
+    private readonly IEntityRuntime<T> _map;
+    public ViewModel(IPasseroRepository<T> repository) : this(repository, EntityRuntime<T>.Resolve()) { }
+    public ViewModel(IPasseroRepository<T> repository, IEntityRuntime<T> metadata)
+    {
+        Repository = repository ?? throw new ArgumentNullException(nameof(repository));
+        _map = metadata ?? throw new ArgumentNullException(nameof(metadata));
+    }
     private readonly List<T> _items = [];
     private T? _current;
     private T? _shadow;
@@ -15,7 +21,7 @@ public class ViewModel<T>(IPasseroRepository<T> repository) : INotifyPropertyCha
     private bool _isNew;
     private bool _busy;
     private int _previousIndex = -1;
-    public IPasseroRepository<T> Repository { get; } = repository ?? throw new ArgumentNullException(nameof(repository));
+    public IPasseroRepository<T> Repository { get; }
     public event PropertyChangedEventHandler? PropertyChanged;
     public IReadOnlyList<T> ModelItems => _items.Select(_map.Clone).ToArray();
     public T? ModelItem => _current;

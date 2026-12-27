@@ -1,0 +1,126 @@
+name: F04.1 deployment and benchmarks
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet publish tests/Passero.Framework.NT.AotSmoke -c Release -r linux-x64 -p:PublishTrimmed=true -p:TrimmerSingleWarn=false --self-contained -o /tmp/passero-trimmed
+      - run: /tmp/passero-trimmed/Passero.Framework.NT.AotSmoke
+      - run: dotnet publish tests/Passero.Framework.NT.AotSmoke -c Release -r linux-x64 -p:PublishAot=true -p:TrimmerSingleWarn=false -o /tmp/passero-native
+      - run: /tmp/passero-native/Passero.Framework.NT.AotSmoke
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Select .NET 10 SDK and install the WebAssembly template
+        run: |
+          sdk=$(dotnet --list-sdks | awk '$1 ~ /^10\./ {print $1}' | sort -V | tail -1)
+          test -n "$sdk"
+          dotnet new globaljson --sdk-version "$sdk" --roll-forward latestFeature --force
+          dotnet workload install wasm-tools
+          dotnet new install Microsoft.NET.Runtime.WebAssembly.Templates.net10@10.0.14
+      - name: Generate the SDK WebAssembly console host
+        run: |
+          dotnet new wasmconsole -n PasseroWasmSmoke -o .wasm-smoke
+          cp tests/Passero.Framework.NT.AotSmoke/Program.cs .wasm-smoke/Program.cs
+          host_main=$(find .wasm-smoke -name main.mjs -not -path '*/obj/*' -not -path '*/bin/*' | head -1)
+          test -n "$host_main"
+          cat > "$host_main" <<'JS'
+          import { dotnet } from './_framework/dotnet.js';
+          await dotnet.create();
+          const exitCode = await dotnet.run();
+          if (typeof exitCode === 'number' && exitCode !== 0) process.exitCode = exitCode;
+          JS
+          python3 - <<'PY'
+          from pathlib import Path
+          p=next(Path('.wasm-smoke').glob('*.csproj'))
+          p.write_text(p.read_text().replace('</Project>', '''<ItemGroup>
+            <ProjectReference Include="../src/Passero.Framework.NT.Core/Passero.Framework.NT.Core.csproj" />
+            <ProjectReference Include="../src/Passero.Framework.NT.SourceGenerators/Passero.Framework.NT.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="PublishAot;PublishTrimmed;SelfContained;RuntimeIdentifier;RunAOTCompilation;WasmBuildNative;EnableTrimAnalyzer;EnableAotAnalyzer" />
+          </ItemGroup></Project>'''))
+          PY
+      - name: Run WASM AOT smoke (Node, not the browser UI)
+        shell: bash
+        run: |
+          set -o pipefail
+          dotnet publish .wasm-smoke -c Release -p:RunAOTCompilation=true -p:WasmBuildNative=true
+          main=$(find .wasm-smoke/bin/Release -path '*/AppBundle/main.mjs' | head -1)
+          test -n "$main"
+          (cd "$(dirname "$main")" && node main.mjs) | tee /tmp/passero-wasm.log
+          grep -F 'PASS generated metadata ViewModel AOT smoke' /tmp/passero-wasm.log
+  dapper-probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet run --project tests/Passero.Framework.NT.DapperAotProbe -c Release
+      - name: Verify Dapper generated an interceptor
+        run: grep -R -l 'InterceptsLocation' tests/Passero.Framework.NT.DapperAotProbe/obj/Release --include='*.cs'
+      - name: Native AOT publish for the fixed-query probe
+        run: dotnet publish tests/Passero.Framework.NT.DapperAotProbe -c Release -r linux-x64 -p:PublishAot=true -p:TrimmerSingleWarn=false -o /tmp/dapper-aot
+      - run: /tmp/dapper-aot/Passero.Framework.NT.DapperAotProbe
+      - name: Evaluate interceptor eligibility in the actual generic repository
+        shell: bash
+        run: |
+          mkdir -p /tmp/dapper-audit
+          set +e
+          dotnet build src/Passero.Framework.NT.Dapper -c Release --no-incremental -p:PasseroDapperAotAudit=true 2>&1 | tee /tmp/dapper-audit/build.log
+          status=${PIPESTATUS[0]}
+          set -e
+          echo "Dapper.AOT diagnostic-only build exit code: $status" | tee /tmp/dapper-audit/status.txt
+          grep -E 'DAP[0-9]+|InterceptsLocation' /tmp/dapper-audit/build.log || true
+          find src/Passero.Framework.NT.Dapper/obj -name '*.generated.cs' | tee /tmp/dapper-audit/generated-files.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: passero-dapper-aot-diagnostics
+          path: /tmp/dapper-audit/
+  orm-analysis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Collect AOT and trimming analyzer warnings for actual ORM repositories
+        run: dotnet build samples/Passero.Framework.NT.Sample -c Release -p:EnableAotAnalyzer=true -p:EnableTrimAnalyzer=true -p:TrimmerSingleWarn=false
+  benchmarks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build exact 0.4.0 Core baseline under a separate assembly identity
+        run: |
+          git worktree add --detach /tmp/passero040 4b393e7b1d44adce7875027b6308ee2892e7613f
+          dotnet build /tmp/passero040/src/Passero.Framework.NT.Core -c Release -p:AssemblyName=Passero.Framework.NT.Core.Baseline040 -o /tmp/passero040-core
+      - name: Measure historical, cached and generated paths on the same runner
+        env:
+          PASSERO_BASELINE_DLL: /tmp/passero040-core/Passero.Framework.NT.Core.Baseline040.dll
+        run: |
+          dotnet run --project benchmarks/Passero.Framework.NT.Benchmarks -c Release -- --filter '*MetadataBenchmarks*' --job short
+          dotnet run --project benchmarks/Passero.Framework.NT.Benchmarks -c Release -- --filter '*ColdStartBenchmarks*'
+          test -s BenchmarkDotNet.Artifacts/results/MetadataBenchmarks-report-github.md
+          test -s BenchmarkDotNet.Artifacts/results/ColdStartBenchmarks-report-github.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: passero-metadata-benchmarks
+          path: BenchmarkDotNet.Artifacts/results/

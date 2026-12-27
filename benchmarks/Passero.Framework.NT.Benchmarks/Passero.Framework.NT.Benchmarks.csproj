@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><IsPackable>false</IsPackable></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" />
+    <ProjectReference Include="../../src/Passero.Framework.NT.Core/Passero.Framework.NT.Core.csproj" />
+    <ProjectReference Include="../../src/Passero.Framework.NT.SourceGenerators/Passero.Framework.NT.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="PublishAot;PublishTrimmed;SelfContained;RuntimeIdentifier;RunAOTCompilation;WasmBuildNative;EnableTrimAnalyzer;EnableAotAnalyzer" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(PASSERO_BASELINE_DLL)' != ''"><DefineConstants>$(DefineConstants);HISTORICAL_CORE</DefineConstants></PropertyGroup>
+  <ItemGroup Condition="'$(PASSERO_BASELINE_DLL)' != ''">
+    <Reference Include="Passero.Framework.NT.Core.Baseline040" HintPath="$(PASSERO_BASELINE_DLL)" Aliases="Historical" Private="true" />
+  </ItemGroup>
+</Project>
