@@ -5,7 +5,7 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 
 ## Version history
 
-### 0.6.0 — F06 (proposed)
+### 0.6.0 — F06 (2026-12-27)
 
 - Atomic, changed-column updates of detached ViewModel rows: capture edits with
   `CreateBatchEdit(position)`, modify each `Item`, then call
@@ -24,7 +24,15 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
   persistence, not provider-specific bulk SQL.
 - F06 regressions added to SQLite and LIVE suites (partial SET, external column
   preservation, stale shadow/duplicate position, rollback, generated values, key changes,
-  and cancellation/publication boundary). CI pending; no new tests claimed passed.
+  and cancellation/publication boundary). Verified at code head
+  [1298bba](https://github.com/gdelgiovine/PasseroFramework-NT/commit/1298bba59344ce468ff844c1ac9b31a6b904abe5):
+  [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52092115007),
+  [LIVE integration](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52092115015),
+  and [deployment/benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52092115003)
+  all passed (10/10 jobs; 10/10 DBMS/ORM combinations including SQLite).
+  Whole solution build, both metadata configurations, both sample executions,
+  trimmed/native Core and WASM AOT smoke including F06, and Dapper fixed-query probe passed.
+  Existing ORM AOT limitations and unverified graphical UI remain.
   See [F06 implementation](docs/F06-BatchUpdate.md).
 
 
