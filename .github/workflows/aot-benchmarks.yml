@@ -65,6 +65,21 @@ jobs:
       - name: Native AOT publish for the fixed-query probe
         run: dotnet publish tests/Passero.Framework.NT.DapperAotProbe -c Release -r linux-x64 -p:PublishAot=true -p:TrimmerSingleWarn=false -o /tmp/dapper-aot
       - run: /tmp/dapper-aot/Passero.Framework.NT.DapperAotProbe
+      - name: Evaluate interceptor eligibility in the actual generic repository
+        shell: bash
+        run: |
+          mkdir -p /tmp/dapper-audit
+          set +e
+          dotnet build src/Passero.Framework.NT.Dapper -c Release --no-incremental -p:PasseroDapperAotAudit=true 2>&1 | tee /tmp/dapper-audit/build.log
+          status=${PIPESTATUS[0]}
+          set -e
+          echo "Dapper.AOT diagnostic-only build exit code: $status" | tee /tmp/dapper-audit/status.txt
+          grep -E 'DAP[0-9]+|InterceptsLocation' /tmp/dapper-audit/build.log || true
+          find src/Passero.Framework.NT.Dapper/obj -name '*.generated.cs' | tee /tmp/dapper-audit/generated-files.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: passero-dapper-aot-diagnostics
+          path: /tmp/dapper-audit/
   orm-analysis:
     runs-on: ubuntu-latest
     steps:

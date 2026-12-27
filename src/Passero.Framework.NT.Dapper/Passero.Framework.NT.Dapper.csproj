@@ -10,4 +10,14 @@
     <PackageReference Include="Npgsql" />
     <PackageReference Include="Oracle.ManagedDataAccess.Core" />
   </ItemGroup>
+  <!-- Diagnostic build only; never used for the normal repository package. -->
+  <PropertyGroup Condition="'$(PasseroDapperAotAudit)' == 'true'">
+    <DefineConstants>$(DefineConstants);PASSERO_DAPPER_AOT_AUDIT</DefineConstants>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);Dapper.AOT</InterceptorsNamespaces>
+    <InterceptorsPreviewNamespaces>$(InterceptorsPreviewNamespaces);Dapper.AOT</InterceptorsPreviewNamespaces>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PasseroDapperAotAudit)' == 'true'">
+    <PackageReference Include="Dapper.AOT" PrivateAssets="all" />
+  </ItemGroup>
 </Project>
