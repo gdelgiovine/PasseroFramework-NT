@@ -25,7 +25,13 @@ vm.ModelItem.Name = "hello";
 vm.ModelItem.Bytes = new byte[17];
 if (!vm.ValidateCurrent().Any(e => e.MemberNames.Contains(nameof(SmokeModel.Bytes))))
     throw new Exception("Generated binary length validation failed");
-Console.WriteLine("PASS generated metadata ViewModel AOT smoke");
+vm.Undo();
+var edit = vm.CreateBatchEdit(0);
+edit.Item.Bytes[0] = 7;
+if (await vm.SaveBatchAsync([edit]) != 1 || vm.ModelItemShadow!.Bytes[0] != 7 ||
+    edit.Original.Bytes[0] != 1 || vm.IsDirty)
+    throw new Exception("F06 generated batch shadow failed");
+Console.WriteLine("PASS generated metadata ViewModel AOT smoke (including F06 batch)");
 
 [GenerateEntityMetadata]
 public sealed class SmokeModel
@@ -36,7 +42,7 @@ public sealed class SmokeModel
     [NotMapped] public int Transient { get; set; }
 }
 
-public sealed class MemoryRepository : IPasseroRepository<SmokeModel>
+public sealed class MemoryRepository : IPartialUpdateRepository<SmokeModel>
 {
     private readonly List<SmokeModel> _rows = [];
     private readonly IEntityRuntime<SmokeModel> _metadata = EntityRuntime<SmokeModel>.GetGenerated();
@@ -47,6 +53,14 @@ public sealed class MemoryRepository : IPasseroRepository<SmokeModel>
     }
     public async Task ApplyAsync(IReadOnlyList<Change<SmokeModel>> changes, CancellationToken cancellationToken = default) =>
         _ = await ApplyAndReturnAsync(changes, cancellationToken);
+    public Task<IReadOnlyList<SmokeModel>> ApplyChangedAndReturnAsync(IReadOnlyList<Change<SmokeModel>> changes, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var pending = changes.Select(c => _metadata.Clone(c.Item)).ToArray();
+        foreach (var item in pending)
+            _rows[_rows.FindIndex(row => row.Id == item.Id)] = _metadata.Clone(item);
+        return Task.FromResult<IReadOnlyList<SmokeModel>>(pending);
+    }
     public Task<IReadOnlyList<SmokeModel>> ApplyAndReturnAsync(IReadOnlyList<Change<SmokeModel>> changes, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
