@@ -1,7 +1,62 @@
 # PasseroFramework-NT
 
-C# / .NET 10 MVVM framework inspired by PasseroFramework.Dev, with a portable core,
-interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinForms-NT UI adapters.
+C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven business applications, inspired by PasseroFramework and PasseroFramework.Dev. PasseroFramework-NT is a new, modular architecture rather than a binary-compatible port of the original framework.
+
+**License:** [MIT](LICENSE).
+
+## Purpose
+
+PasseroFramework-NT is designed to let developers build and modernize business applications while keeping the Model and ViewModel independent of the presentation technology, ORM and database provider.
+
+Its main objectives are to:
+
+- Reuse the same application logic, models, validation and data-access contracts across different user interfaces.
+- Support **Wisej.NET** and **IceTeaGroup WinForms-NT** through separate UI adapters, sharing their common Windows Forms-style object model where appropriate.
+- Make Dapper and Entity Framework Core interchangeable at the repository boundary, without changing application ViewModels.
+- Reduce repetitive code for data-bound CRUD applications: navigation, edit buffers, undo, validation, querying, transactions and master/detail operations.
+- Provide a foundation for modernization from existing PasseroFramework applications while retaining a familiar programming model and standard .NET annotations.
+- Keep the framework testable outside the UI and progressively improve trimming, Native AOT, WebAssembly and performance readiness.
+
+## Architectural overview
+
+```mermaid
+flowchart TD
+    W[Wisej.NET UI]
+    N[WinForms-NT UI]
+    H[Headless applications and tests]
+    W --> A[Platform-specific UI adapter]
+    N --> B[Platform-specific UI adapter]
+    A --> V[Core: Model and ViewModel]
+    B --> V
+    H --> V
+    V --> R[Typed repository and Unit of Work contracts]
+    R --> D[Dapper]
+    R --> E[Entity Framework Core]
+    D --> DB[(Relational databases)]
+    E --> DB
+    S[Composition root: optional DI / session / authorization] -. configures .-> V
+    S -. configures .-> R
+```
+
+The diagram represents runtime collaboration and configuration, not assembly-reference direction. The Core defines the contracts; neither UI framework nor ORM implementation is a dependency of the Core.
+
+| Layer | Responsibility |
+|---|---|
+| Model and metadata | Standard POCOs and DataAnnotations; shared entity metadata, validation, keys, generated values and concurrency tokens. Optional source-generated metadata reduces reflective access. |
+| ViewModel / Core | Generic data navigation, detached edit buffers and original snapshots (Shadow), validation, commands, lifecycle notifications, QBE and committed-result publication. |
+| Persistence | Typed repository and Unit of Work abstractions, with separate Dapper and EF Core implementations supporting atomic transactions, generated values, optimistic concurrency and master/detail persistence. |
+| Session and security | Explicit edit-session lifetime, optional Microsoft DI integration and opt-in identity-bound authorization enforced in the built-in repositories and transactions. |
+| Presentation | Separate Wisej.NET and WinForms-NT adapters, with shared adapter source where applicable. UI binding, controls, dialogs and runtime-specific behavior remain outside the Core. |
+
+The supported relational database matrix is **Microsoft SQL Server, Oracle, MySQL, PostgreSQL and SQLite**, with both Dapper and EF Core. Compatibility with the tested provider versions is verified using Linux CI and real disposable database instances.
+
+### Development status
+
+PasseroFramework-NT is being developed incrementally. The headless Core and persistence contracts are established first; visual components such as enhanced data binding, DataNavigator, QBEForm/QBEReport, UI validation and platform-specific integration are developed and verified separately. Existing adapters are not yet a certification of full graphical runtime parity. The current AOT/trimmed and WASM smoke tests cover the Core; full ORM and graphical deployment support must be verified independently.
+
+### Licensing
+
+PasseroFramework-NT's own source code is released under the **MIT License**. See the [LICENSE](LICENSE) file. Third-party dependencies and runtimes, including Wisej.NET, WinForms-NT, ORMs and database providers, retain their respective licenses and distribution requirements.
 
 ## Version history
 
@@ -369,7 +424,7 @@ UI development requires the respective IceTeaGroup runtime/designer. WinForms-NT
 is a prerelease dependency, pinned centrally. GitHub Actions builds the entire solution, including both UI adapters, and
 runs the tests and samples on a single Linux runner (`ubuntu-latest`). No database server or license is required for SQLite tests.
 
-## Architecture
+## Project structure and database providers
 
 | Project | Role |
 |---|---|
@@ -570,8 +625,7 @@ This is a new API, not a binary-compatible port. The design follows the source
 framework's generic ViewModel, repository abstraction, shadow state, DataNavigator,
 and QBE idea, but decouples UI and database technologies. No source project is modified.
 The current release implements typed QBE criteria at the data layer, not a graphical QBEForm.
-Roadmap: multi-level master/detail with generated-key propagation,
-authorization hooks, QBEForm/QBEReport, visual demos and UI runtime tests.
+The original roadmap included multi-level master/detail and authorization, now implemented in F08 and F16 respectively. Graphical QBEForm/QBEReport, visual demos and UI runtime tests remain planned.
 
 Verified on 2026-12-26 at code commit [92ce03c](https://github.com/gdelgiovine/PasseroFramework-NT/commit/92ce03c5945fc86f1dd1d9f31757c6f88e6d47e3): the [full Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52009748318) and the [LIVE matrix](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52009748391) both passed. The first run exposed MySQL binary logging restrictions on triggers and Oracle virtual-column length; both fixture corrections passed the rerun.
 
