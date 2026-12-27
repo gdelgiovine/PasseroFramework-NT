@@ -8,6 +8,8 @@ using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Running;
 using Passero.Framework.NT;
 
+if (args is ["--f20"]) { ViewModelMeasurements.Run(); return; }
+
 BenchmarkSwitcher.FromAssembly(typeof(MetadataBenchmarks).Assembly).Run(args);
 
 [MemoryDiagnoser]

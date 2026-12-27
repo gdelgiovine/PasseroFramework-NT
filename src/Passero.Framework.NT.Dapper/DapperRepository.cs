@@ -104,11 +104,32 @@ public sealed class DapperRepository<T> : IPartialUpdateRepository<T>, ISqlQuery
         $"{_dialect.Quote(_map.Schema)}.{_dialect.Quote(_map.Table)}";
     public async Task<IReadOnlyList<T>> QueryAsync(QuerySpec query, CancellationToken cancellationToken = default)
     {
-        var (sql, parameters) = BuildQuery(query);
-        await using var connection = CreateConnection();
-        await connection.OpenAsync(cancellationToken);
-        return (await connection.QueryAsync<T>(new CommandDefinition(sql, parameters,
-            commandTimeout: _options.CommandTimeout, cancellationToken: cancellationToken))).AsList();
+        var telemetry = PasseroTelemetry.Start("repository", "query", OrmEngine.Dapper);
+        var outcome = OperationOutcome.Failed;
+        long? rowCount = null;
+        try
+        {
+            var (sql, parameters) = BuildQuery(query);
+            await using var connection = CreateConnection();
+            await connection.OpenAsync(cancellationToken);
+            var result = (await connection.QueryAsync<T>(new CommandDefinition(sql, parameters,
+                commandTimeout: _options.CommandTimeout, cancellationToken: cancellationToken))).AsList();
+            rowCount = result.Count;
+            outcome = OperationOutcome.Succeeded;
+            return result;
+    
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            outcome = OperationOutcome.Canceled;
+            throw;
+        }
+        catch
+        {
+            outcome = OperationOutcome.Failed;
+            throw;
+        }
+        finally { telemetry?.Complete(outcome, outcome == OperationOutcome.Succeeded ? rowCount : null); }
     }
     public Task<IReadOnlyList<T>> QuerySqlAsync(SqlQuerySpec query, CancellationToken cancellationToken = default) =>
         new DapperSqlQueryRepository<T>(_options).QuerySqlAsync(query, cancellationToken);
@@ -151,7 +172,7 @@ public sealed class DapperRepository<T> : IPartialUpdateRepository<T>, ISqlQuery
                 try { await connection.DisposeAsync(); } catch { }
                 throw;
             }
-        }, cancellationToken);
+        }, cancellationToken, OrmEngine.Dapper);
     }
 
     internal async Task<IReadOnlyList<T>> ApplyInTransactionAsync(DbConnection connection, DbTransaction tx,
