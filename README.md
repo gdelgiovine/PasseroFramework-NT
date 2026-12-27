@@ -5,6 +5,31 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 
 ## Version history
 
+### 0.7.0 — F07 (proposed)
+
+- `IUnitOfWorkFactory.CreateUnitOfWork()`, ordered typed
+  `Enqueue<T>(changes)` and one `CommitAsync()` for multiple models using the
+  same ORM, database options, physical connection and transaction. Dapper shares
+  its connection/transaction; EF creates typed contexts enlisted in one
+  relational transaction without owning its connection. Existing CRUD APIs and
+  F06 changed-column behavior are retained.
+- Inputs are snapshotted when queued. Typed `UnitOfWorkResult<T>.Values` and
+  generated keys/tokens are inaccessible before successful commit and return
+  detached copies. A failure rolls back the entire unit without publishing.
+- Single-use state machine, explicit pre-execution Rollback/disposal, cooperative
+  cancellation before commit, no retry after an attempted commit. A failed
+  commit response reports `CommitOutcomeUnknown`; reconcile database state
+  before any retry. Cleanup errors do not hide the primary failure.
+- Scope: writes to one database, one ORM, ordered homogeneous batches of multiple
+  model types; no distributed/cross-ORM transactions, transactional query API,
+  dependency on provisional generated keys, automatic ViewModel integration,
+  or UI changes. Generated-key master/detail propagation is F08.
+- SQLite and LIVE tests for multi-model writes, stale rollback, generated
+  results, partial updates, mutable keys, cancellation and single-use behavior;
+  deterministic ambiguous-commit tests and Core AOT smoke. CI pending.
+  See [F07 implementation](docs/F07-UnitOfWork.md).
+
+
 ### 0.6.0 — F06 (2026-12-27)
 
 - Atomic, changed-column updates of detached ViewModel rows: capture edits with
@@ -495,5 +520,6 @@ Use a new empty disposable database only. The suite creates tables and clears it
 own rows between engines; it is not intended for any production or shared database.
 No production credentials or external database services are required. The CI
 removes containers and volumes even after a failure.
+
 
 
