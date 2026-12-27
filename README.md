@@ -5,6 +5,23 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 
 ## Version history
 
+### 0.5.0 — F05 (proposed)
+
+- Portable ViewModel state and operation enums, explicit BeginEdit/CancelEdit,
+  command availability and task-based dispatch, with no UI dependency.
+- INotifyDataErrorInfo and property notifications; call NotifyEdited after
+  mutating a detached POCO. ValidateCurrent publishes a validation snapshot;
+  transitions clear it. Existing direct SaveAsync and repository validation
+  remain authoritative. ChangedMembers uses the registered entity runtime.
+- Cooperative operation cancellation, external CancellationToken support,
+  observable last operation failure and cancellation state. Cancellation is not
+  a rollback guarantee after a database commit; do not mutate the detached
+  edit buffer during an in-flight operation. ViewModel remains single-context.
+- Regression tests cover state transitions, validation, shadow recovery,
+  reentrancy guards, failed-save retry and cancellation. F05 CI pending;
+  no new test execution claimed. Batch, multi-model UoW and UI changes are deferred.
+
+
 ### 0.4.2 — F04.1.3–F04.1.9 (2026-12-27)
 
 - Opt-in incremental Roslyn metadata generator: add the source generator project as an
