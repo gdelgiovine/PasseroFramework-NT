@@ -172,7 +172,7 @@ public sealed class EntityMetadataGenerator : IIncrementalGenerator
                     default: Reject(p.Name + " attribute " + name); return;
                 }
             }
-            bool isMapped = mapped.Contains(p);
+            bool isMapped = mapped.Any(x => SymbolEqualityComparer.Default.Equals(x, p));
             bool key = keys.Contains(p.Name);
             bool required = key || Stamp(p) || Has(p, Da + "RequiredAttribute") ||
                 p.Type.IsValueType && SymbolEqualityComparer.Default.Equals(p.Type, Underlying(p.Type)) ||

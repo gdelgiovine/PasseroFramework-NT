@@ -26,21 +26,32 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: dotnet workload install wasm-tools
+      - name: Select .NET 10 SDK and install the WebAssembly template
+        run: |
+          sdk=$(dotnet --list-sdks | awk '$1 ~ /^10\./ {print $1}' | sort -V | tail -1)
+          test -n "$sdk"
+          dotnet new globaljson --sdk-version "$sdk" --roll-forward latestFeature --force
+          dotnet workload install wasm-tools
+          dotnet new install Microsoft.NET.Runtime.WebAssembly.Templates.net10@10.0.14
       - name: Generate the SDK WebAssembly console host
         run: |
-          dotnet new wasmconsole --no-restore -o .wasm-smoke
+          dotnet new wasmconsole --no-restore -n PasseroWasmSmoke -o .wasm-smoke
           cp tests/Passero.Framework.NT.AotSmoke/Program.cs .wasm-smoke/Program.cs
           python3 - <<'PY'
           from pathlib import Path
           p=next(Path('.wasm-smoke').glob('*.csproj'))
           p.write_text(p.read_text().replace('</Project>', '''<ItemGroup>
             <ProjectReference Include="../src/Passero.Framework.NT.Core/Passero.Framework.NT.Core.csproj" />
-            <ProjectReference Include="../src/Passero.Framework.NT.SourceGenerators/Passero.Framework.NT.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+            <ProjectReference Include="../src/Passero.Framework.NT.SourceGenerators/Passero.Framework.NT.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="PublishAot;PublishTrimmed;SelfContained;RuntimeIdentifier;RunAOTCompilation;WasmBuildNative;EnableTrimAnalyzer;EnableAotAnalyzer" />
           </ItemGroup></Project>'''))
           PY
       - name: Run WASM AOT smoke (Node, not the browser UI)
-        run: dotnet run --project .wasm-smoke -c Release -p:RunAOTCompilation=true -p:WasmBuildNative=true
+        run: |
+          dotnet publish .wasm-smoke -c Release -p:RunAOTCompilation=true -p:WasmBuildNative=true
+          main=$(find .wasm-smoke/bin/Release -name main.mjs -not -path '*/obj/*' | head -1)
+          test -n "$main"
+          (cd "$(dirname "$main")" && node main.mjs) | tee /tmp/passero-wasm.log
+          grep -F 'PASS generated metadata ViewModel AOT smoke' /tmp/passero-wasm.log
   dapper-probe:
     runs-on: ubuntu-latest
     steps:
