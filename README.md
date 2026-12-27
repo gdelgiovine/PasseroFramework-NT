@@ -14,7 +14,17 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
   no container dependency in Core, no ambient session or UI. Existing F13 persistence
   hooks remain configurable per scope; no authorization until F16.
 - New isolation, ownership, cancellation and commit-boundary tests; SQLite/LIVE
-  Dapper and EF parity and Core AOT smoke extended. CI results pending.
+  Dapper and EF parity and Core AOT smoke extended.
+- Verified on code head [b6bf225](https://github.com/gdelgiovine/PasseroFramework-NT/commit/b6bf2252de9a223e25a7f8c4f161a0c0eb73a486):
+  [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52134901809),
+  [LIVE](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52134901810),
+  [deployment and benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52134901830)
+  all succeeded (10/10 jobs). F14 PASS in SQLite generated/reflection modes,
+  SQL Server, PostgreSQL, MySQL and Oracle, both ORMs (10/10 DBMS/ORM);
+  Core trimmed/native and Node WASM AOT smoke passed. Solution build 13 warnings,
+  0 errors; ORM analyzer 34 warnings, 0 errors. Existing metadata benchmark and
+  Dapper fixed-query probe passed. No F14 performance benchmark, UI runtime,
+  DI/ORM end-to-end AOT or tenant authorization certification.
   See [F14 sessions](docs/F14-Sessions.md).
 
 ### 0.13.0 — F13 (2026-12-27)

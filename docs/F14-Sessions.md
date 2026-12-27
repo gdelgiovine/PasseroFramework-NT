@@ -36,4 +36,8 @@ Dapper and EF Core remain interchangeable via the factory delegate. For remote/W
 
 ## Verification
 
-Headless tests cover scope isolation, fresh editor buffers, typed capability preservation, pending UoW discard, cancellation and quiescence, commit boundary, and disposal ownership. Existing SQLite and LIVE suites run scoped editor CRUD/batch and UoW against both engines. Core smoke exercises generated metadata and session creation without DI. CI results pending.
+Headless tests cover scope isolation, fresh editor buffers, typed capability preservation, pending UoW discard, cancellation and quiescence, commit boundary, and disposal ownership. Existing SQLite and LIVE suites run scoped editor CRUD/batch and UoW against both engines. Core smoke exercises generated metadata and session creation without DI. Verified on code commit `b6bf2252de9a223e25a7f8c4f161a0c0eb73a486`:
+- [Linux solution CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52134901809): success, 13 warnings / 0 errors; both metadata configurations; both sample engines.
+- [LIVE](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52134901810): success, F14 PASS explicitly in SQL Server, Oracle, MySQL and PostgreSQL for both ORMs; SQLite both ORMs in Linux CI (all 10 DBMS/ORM combinations).
+- [Deployment/benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52134901830): success; F14 PASS in trimmed, native and Node WASM Core smoke. Existing metadata benchmarks, Dapper fixed-query AOT probe and ORM analyzer job pass (34 analyzer warnings / 0 errors).
+- No graphical UI test, F14-specific performance measurement, DI or ORM end-to-end AOT certification, or authorization enforcement. Final documentation-only commit must pass CI before merge.
