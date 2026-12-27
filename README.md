@@ -5,6 +5,18 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 
 ## Version history
 
+### 0.14.0 — F14 (2026-12-27)
+
+- Explicit, immutable session correlation context and owned edit scope; independent
+  ViewModels, typed repository/SQL capabilities and single-use UoW. Async shutdown
+  cancels pending work, waits for publication and commit cleanup, and releases owned resources.
+- Optional Microsoft DI module: scoped context/factory/session, typed transient ViewModels,
+  no container dependency in Core, no ambient session or UI. Existing F13 persistence
+  hooks remain configurable per scope; no authorization until F16.
+- New isolation, ownership, cancellation and commit-boundary tests; SQLite/LIVE
+  Dapper and EF parity and Core AOT smoke extended. CI results pending.
+  See [F14 sessions](docs/F14-Sessions.md).
+
 ### 0.13.0 — F13 (2026-12-27)
 
 - Non-visual ViewModel lifecycle with monotonic veto, typed transition outcomes,

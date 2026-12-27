@@ -70,6 +70,20 @@ public abstract class UnitOfWork : IAsyncDisposable
     private readonly PersistenceOperation _operation = new(Guid.NewGuid(), true);
     private readonly List<IEntry> _entries = [];
     private volatile UnitOfWorkState _state = UnitOfWorkState.Pending;
+    private CancellationToken _sessionToken;
+    private TaskCompletionSource? _commitFinished;
+    public PasseroSessionContext? SessionContext { get; private set; }
+
+    internal void AttachSession(PasseroSessionContext context, CancellationToken token)
+    {
+        lock (_gate)
+        {
+            RequirePending();
+            if (SessionContext is not null) throw new InvalidOperationException("Unit of work already belongs to a session.");
+            SessionContext = context;
+            _sessionToken = token;
+        }
+    }
     public UnitOfWorkState State => _state;
     public Exception? Failure { get; private set; }
     public IPersistenceInterceptor? PersistenceInterceptor { get; init; }
@@ -213,10 +227,13 @@ public abstract class UnitOfWork : IAsyncDisposable
 
     public async Task CommitAsync(CancellationToken ct = default)
     {
+        TaskCompletionSource finished;
         lock (_gate)
         {
             RequirePending();
             _state = UnitOfWorkState.Committing;
+            finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            _commitFinished = finished;
         }
 
         var operation = _operation;
@@ -224,6 +241,8 @@ public abstract class UnitOfWork : IAsyncDisposable
         bool commitStarted = false;
         try
         {
+            using var linked = _sessionToken.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(ct, _sessionToken) : null;
+            if (linked is not null) ct = linked.Token;
             ct.ThrowIfCancellationRequested();
             if (_entries.Count != 0)
             {
@@ -275,7 +294,28 @@ public abstract class UnitOfWork : IAsyncDisposable
                 _ => OperationOutcome.RollbackFailed
             };
             PersistenceHooks.Complete(PersistenceInterceptor, new(operation, outcome, Failure, CleanupError));
+            finished.TrySetResult();
         }
+    }
+
+    // Session teardown may wait for an in-flight commit; direct DisposeAsync keeps its
+    // existing fail-fast contract. Pending work is discarded atomically under the same gate.
+    internal async ValueTask CloseForSessionAsync()
+    {
+        Task? pending;
+        bool discarded = false;
+        lock (_gate)
+        {
+            pending = _commitFinished?.Task;
+            if (State == UnitOfWorkState.Pending)
+            {
+                _entries.Clear();
+                _state = UnitOfWorkState.RolledBack;
+                discarded = true;
+            }
+        }
+        if (discarded) PersistenceHooks.Complete(PersistenceInterceptor, new(_operation, OperationOutcome.RolledBack, null, null));
+        if (pending is not null) await pending;
     }
 
     public ValueTask DisposeAsync()

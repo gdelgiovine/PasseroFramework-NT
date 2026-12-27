@@ -50,6 +50,17 @@ await using (var uow = new SmokeUnit())
 }
 if (requests == 0 || commits != 2 || vm.LastOutcome != OperationOutcome.Committed || vm.LastObserverError is null)
     throw new Exception("F13 lifecycle outcome/observers");
+await using (var session = new PasseroSession(new(Guid.NewGuid()), new SmokeFactory()))
+{
+    var editor = session.CreateViewModel(metadata);
+    await editor.LoadAsync();
+    editor.AddNew();
+    editor.ModelItem!.Id = 4;
+    editor.ModelItem.Name = "F14";
+    await editor.SaveAsync();
+    if (editor.SessionContext != session.Context || editor.Count != 1) throw new Exception("F14 scoped editor");
+}
+Console.WriteLine("PASS F14 Core session AOT smoke");
 Console.WriteLine("PASS generated metadata ViewModel AOT smoke (including F06 batch, F07 UoW and F08 dependencies, F13 lifecycle)");
 
 [GenerateEntityMetadata]
@@ -113,4 +124,10 @@ public sealed class SmokeUnit : UnitOfWork
         public Task RollbackAsync(CancellationToken ct) => Task.CompletedTask;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
+}
+
+public sealed class SmokeFactory : IRepositoryFactory
+{
+    public IPasseroRepository<T> Create<T>() where T : class, new() =>
+        typeof(T) == typeof(SmokeModel) ? (IPasseroRepository<T>)(object)new MemoryRepository() : throw new NotSupportedException();
 }

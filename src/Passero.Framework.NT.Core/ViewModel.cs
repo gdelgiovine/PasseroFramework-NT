@@ -10,7 +10,7 @@ public enum ViewModelOperation { None, Load, Reload, Save, Delete, SaveBatch }
 public enum ViewModelCommand { First, Last, Next, Previous, AddNew, Edit, Save, Delete, Undo, Reload, CancelOperation }
 
 /// <summary>UI-thread confined edit session, independent of both ORM and UI platform.</summary>
-public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INotifyDataErrorInfo where T : class, new()
+public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INotifyDataErrorInfo, IAsyncDisposable, ISessionEditLifetime where T : class, new()
 {
     private readonly IEntityRuntime<T> _map;
     public ViewModel(IPasseroRepository<T> repository) : this(repository, EntityRuntime<T>.Resolve()) { }
@@ -29,6 +29,21 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     private bool _publishing;
     private bool _transitionActive;
     private CancellationTokenSource? _operationCancellation;
+    private CancellationToken _sessionToken;
+    private TaskCompletionSource? _operationFinished;
+    private Task? _closeTask;
+    private bool _requesting;
+    public PasseroSessionContext? SessionContext { get; private set; }
+    public bool IsDisposed => _closeTask is not null;
+    bool ISessionEditLifetime.IsInLifecycleCallback => _publishing || _requesting || _transitionActive;
+
+    internal void AttachSession(PasseroSessionContext context, CancellationToken token)
+    {
+        CheckIdle();
+        if (SessionContext is not null) throw new InvalidOperationException("ViewModel already belongs to a session.");
+        SessionContext = context;
+        _sessionToken = token;
+    }
     private Dictionary<string, string[]> _errors = new(StringComparer.Ordinal);
     private int _previousIndex = -1;
     public IPasseroRepository<T> Repository { get; }
@@ -52,7 +67,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         _editing || IsDirty ? ViewModelState.Editing : ViewModelState.Browsing;
     public IReadOnlyList<string> ChangedMembers =>
         _current is not null && _shadow is not null ? _map.ChangedMembers(_shadow, _current) : [];
-    public bool CanExecute(ViewModelCommand command) => command == ViewModelCommand.CancelOperation
+    public bool CanExecute(ViewModelCommand command) => !IsDisposed && (command == ViewModelCommand.CancelOperation
         ? _operationCancellation is { IsCancellationRequested: false }
         : !_busy && (command switch
         {
@@ -65,7 +80,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
             ViewModelCommand.Undo => HasCurrent && (_editing || IsDirty),
             ViewModelCommand.Reload => !IsDirty,
             _ => false
-        });
+        }));
 
     /// <summary>Dispatch a command without async-void or platform-specific dependencies.</summary>
     public Task ExecuteAsync(ViewModelCommand command, CancellationToken ct = default)
@@ -150,7 +165,9 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     {
         var args = new TransitionRequestEventArgs(transition, target);
         // Request handlers are intentionally fallible; the transition has not started.
-        TransitionRequested?.Invoke(this, args);
+        _requesting = true;
+        try { TransitionRequested?.Invoke(this, args); }
+        finally { _requesting = false; }
         return !args.IsVetoed;
     }
 
@@ -223,6 +240,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     }
     private void CheckIdle()
     {
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
         if (_busy || _publishing || _transitionActive) throw new InvalidOperationException("An operation is already in progress.");
     }
     private void CheckClean()
@@ -304,6 +322,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     }
     public IReadOnlyList<ValidationResult> ValidateCurrent()
     {
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
         if (!_publishing) Publish(ValidationStarted, h => h(this, EventArgs.Empty));
         IReadOnlyList<ValidationResult> errors = _current is null ? [] : _map.ValidateModel(_current);
         if (!_publishing)
@@ -326,7 +345,9 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     private async Task<bool> RunAsync(ViewModelOperation operation, CancellationToken ct, Func<CancellationToken, Task> action)
     {
         CheckIdle();
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, _sessionToken);
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _operationFinished = finished;
         _operationCancellation = cancellation;
         _busy = true;
         Operation = operation;
@@ -387,6 +408,8 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
             Publish(CommandsChanged, h => h(this, EventArgs.Empty));
             Finish(transition);
             _transitionActive = false;
+            _operationFinished = null;
+            finished.TrySetResult();
         }
     }
     public Task LoadAsync(QuerySpec? query = null, CancellationToken ct = default) =>
@@ -591,4 +614,37 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
             });
         });
     }
+
+    /// <summary>Close on the owning context, cancel pending work, await its terminal publication,
+    /// detach subscribers. The repository is borrowed and never disposed by the ViewModel.</summary>
+    public ValueTask DisposeAsync()
+    {
+        if (_closeTask is not null) return new(_closeTask);
+        if (_publishing || _requesting || _transitionActive)
+            throw new InvalidOperationException("Close outside lifecycle notifications.");
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _closeTask = completion.Task;
+        _ = CloseAsync(completion);
+        return new(completion.Task);
+    }
+
+    private async Task CloseAsync(TaskCompletionSource completion)
+    {
+        Exception? error = null;
+        var pending = _operationFinished?.Task;
+        // Cancellation is cooperative; a commit already in progress is still awaited.
+        try { _operationCancellation?.Cancel(); } catch (Exception ex) { error = ex; }
+        if (pending is not null) await pending;
+        PropertyChanged = null;
+        PropertyChanging = null;
+        ErrorsChanged = null;
+        CommandsChanged = null;
+        TransitionRequested = null;
+        TransitionFinished = null;
+        ValidationStarted = null;
+        ValidationCompleted = null;
+        if (error is null) completion.TrySetResult();
+        else completion.TrySetException(error);
+    }
+
 }
