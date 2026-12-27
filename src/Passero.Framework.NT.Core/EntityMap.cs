@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Passero.Framework.NT;
 
 /// <summary>Shared scalar POCO mapping and persistence invariants.</summary>
-public sealed class EntityMap<T> : IEntityMetadata<T> where T : class, new()
+public sealed class EntityMap<T> : IEntityRuntime<T> where T : class, new()
 {
     public static EntityMap<T> Instance { get; } = new();
     public string Table { get; }
@@ -119,6 +119,7 @@ public sealed class EntityMap<T> : IEntityMetadata<T> where T : class, new()
     public ModelField Field(PropertyInfo p) => _fields[p];
     public T Clone(T item)
     {
+        if (EntityRuntime<T>.TryGetGenerated(out var generated)) return generated!.Clone(item);
         var result = new T();
         foreach (var p in _cloneAccessors)
         {
@@ -127,7 +128,11 @@ public sealed class EntityMap<T> : IEntityMetadata<T> where T : class, new()
         }
         return result;
     }
-    public bool Equal(T a, T b) => _mappedAccessors.All(p => ValuesEqual(p.GetValue(a), p.GetValue(b)));
+    public bool Equal(T a, T b) => EntityRuntime<T>.TryGetGenerated(out var generated)
+        ? generated!.Equal(a, b) : _mappedAccessors.All(p => ValuesEqual(p.GetValue(a), p.GetValue(b)));
+    public IReadOnlyList<string> ChangedMembers(T first, T second) =>
+        EntityRuntime<T>.TryGetGenerated(out var generated) ? generated!.ChangedMembers(first, second) :
+            Properties.Where(p => !ValuesEqual(GetValue(p, first), GetValue(p, second))).Select(p => p.Name).ToArray();
     public static bool ValuesEqual(object? a, object? b) =>
         a is byte[] x && b is byte[] y ? x.AsSpan().SequenceEqual(y) : Equals(a, b);
     public IReadOnlyList<Sort> EffectiveSorts(QuerySpec query)
@@ -190,6 +195,7 @@ public sealed class EntityMap<T> : IEntityMetadata<T> where T : class, new()
     }
     public IReadOnlyList<ValidationResult> ValidateModel(T item)
     {
+        if (EntityRuntime<T>.TryGetGenerated(out var generated)) return generated!.ValidateModel(item);
         ArgumentNullException.ThrowIfNull(item);
         var errors = new List<ValidationResult>();
         if (Computed.Count == 0)

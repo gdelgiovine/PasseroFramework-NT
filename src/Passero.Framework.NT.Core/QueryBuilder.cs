@@ -62,7 +62,8 @@ public sealed class QueryBuilder<T> where T : class, new()
         ArgumentNullException.ThrowIfNull(last);
         var map = EntityMap<T>.Instance;
         var sorts = map.EffectiveSorts(query);
-        var cursor = new KeysetPage(Array.AsReadOnly(sorts.Select(s => map.Member(s.Property).GetValue(last)).ToArray()));
+        var runtime = EntityRuntime<T>.Resolve();
+        var cursor = new KeysetPage(Array.AsReadOnly(sorts.Select(s => runtime.Member(s.Property).GetValue(last)).ToArray()));
         _ = QueryCompiler<T>.ForEntity(query with { Offset = 0, Keyset = cursor });
         return cursor;
     }

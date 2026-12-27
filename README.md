@@ -5,6 +5,25 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 
 ## Version history
 
+### 0.4.2 — F04.1.3–F04.1.5 (2026-12-27)
+
+- Opt-in incremental Roslyn metadata generator: add the source generator project as an
+  analyzer and mark supported POCOs with `[GenerateEntityMetadata]`. It registers typed
+  metadata at module initialization without runtime scanning. Unsupported shapes/annotations
+  issue PASSERO001 and retain the existing reflection path.
+- Generated typed copy/equality/change tracking (including independent byte arrays and
+  NotMapped clone semantics), column/key metadata and supported validation rules.
+  Existing ViewModel constructor selects registered metadata; a new explicit-runtime
+  constructor supports isolated AOT-friendly clients. Persisted model/ORM rules remain
+  unchanged. Disable generated selection before use with the AppContext switch
+  `Passero.Framework.NT.DisableGeneratedMetadata` for fallback regression.
+- Generator currently supports public/internal top-level non-generic scalar classes with
+  public get/set accessors, no inherited model members, Required/StringLength/MaxLength,
+  standard mapping facets and EF precision/Unicode/primary key. Custom DataAnnotations,
+  IValidatableObject, init-only/read-only members and other unsupported constructs fall back
+  with a diagnostic; existing validation remains available.
+- CI, AOT and benchmarks pending.
+
 ### 0.4.1 — F04.1.1 + F04.1.2 (2026-12-27)
 
 - Per-model cached mapping attributes and a PropertyInfo-independent metadata contract

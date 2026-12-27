@@ -18,9 +18,11 @@ static async Task Throws(Func<Task> action, string message)
 if (args is ["--reflection-accessors"])
 {
     AppContext.SetSwitch("Passero.Framework.NT.DisableCompiledAccessors", true);
+    AppContext.SetSwitch("Passero.Framework.NT.DisableGeneratedMetadata", true);
     args = [];
 }
 MetadataTests.Run();
+GeneratedMetadataTests.Run();
 
 if (args.Length != 0)
 {

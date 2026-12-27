@@ -1,5 +1,6 @@
 <Solution>
   <Project Path="src/Passero.Framework.NT.Core/Passero.Framework.NT.Core.csproj" />
+  <Project Path="src/Passero.Framework.NT.SourceGenerators/Passero.Framework.NT.SourceGenerators.csproj" />
   <Project Path="src/Passero.Framework.NT.Dapper/Passero.Framework.NT.Dapper.csproj" />
   <Project Path="src/Passero.Framework.NT.EntityFramework/Passero.Framework.NT.EntityFramework.csproj" />
   <Project Path="src/Passero.Framework.NT.Wisej/Passero.Framework.NT.Wisej.csproj" />
