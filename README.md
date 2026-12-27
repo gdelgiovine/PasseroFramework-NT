@@ -5,7 +5,7 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 
 ## Version history
 
-### 0.7.0 — F07 (proposed)
+### 0.7.0 — F07 (2026-12-27)
 
 - `IUnitOfWorkFactory.CreateUnitOfWork()`, ordered typed
   `Enqueue<T>(changes)` and one `CommitAsync()` for multiple models using the
@@ -26,7 +26,18 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
   or UI changes. Generated-key master/detail propagation is F08.
 - SQLite and LIVE tests for multi-model writes, stale rollback, generated
   results, partial updates, mutable keys, cancellation and single-use behavior;
-  deterministic ambiguous-commit tests and Core AOT smoke. CI pending.
+  deterministic ambiguous-commit tests and Core AOT smoke. Verified at code head
+  [83cf538](https://github.com/gdelgiovine/PasseroFramework-NT/commit/83cf5386e1f74313d43205e9c00f74f441f57ba2):
+  [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52093746803),
+  [LIVE integration](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52093746876),
+  and [deployment/benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52093746718)
+  all passed (10/10 jobs; 10/10 DBMS/ORM combinations including SQLite).
+  Full solution, both metadata configurations, both samples, trimmed/native Core
+  and Node WASM AOT smoke including F07, and Dapper fixed-query probe passed.
+  Solution build: 13 warnings, no errors. ORM audit: 34 warnings, no errors,
+  including IL2026/IL3050 in EF UnitOfWork context creation. Core AOT smoke uses
+  a test provider; end-to-end ORM AOT, graphical UI and UoW-specific performance
+  are not certified.
   See [F07 implementation](docs/F07-UnitOfWork.md).
 
 
@@ -465,7 +476,7 @@ This is a new API, not a binary-compatible port. The design follows the source
 framework's generic ViewModel, repository abstraction, shadow state, DataNavigator,
 and QBE idea, but decouples UI and database technologies. No source project is modified.
 The current release implements typed QBE criteria at the data layer, not a graphical QBEForm.
-Roadmap: multi-entity units of work,
+Roadmap: multi-level master/detail with generated-key propagation,
 authorization hooks, QBEForm/QBEReport, visual demos and UI runtime tests.
 
 Verified on 2026-12-26 at code commit [92ce03c](https://github.com/gdelgiovine/PasseroFramework-NT/commit/92ce03c5945fc86f1dd1d9f31757c6f88e6d47e3): the [full Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52009748318) and the [LIVE matrix](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52009748391) both passed. The first run exposed MySQL binary logging restrictions on triggers and Oracle virtual-column length; both fixture corrections passed the rerun.
