@@ -5,6 +5,24 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 
 ## Version history
 
+### 0.8.0 — F08 (proposed)
+
+- Explicit multi-level Master/Detail in the F07 transaction:
+  `EnqueueDependent<TParent,TChild>(parent, parentIndex, changes, bindings)`.
+  Complete single/composite primary keys from an earlier persisted parent
+  propagate into mapped child snapshots before validation/write; supports
+  generated identity, fan-out and dependent inserts/partial updates.
+- The same-unit, earlier-row contract prevents cycles and rejects deleted
+  parents, incomplete/duplicate mappings, incompatible types and generated
+  child targets. Originals and caller objects remain unchanged, and results
+  stay hidden until the entire transaction commits. No ORM-specific changes.
+- One parent row per dependent batch; explicit child-first deletes. No inferred
+  navigation, alternate keys, automatic cascade, ViewModel sync, or UI.
+- Four-level physical-FK fixture for both ORMs/SQLite/LIVE, including identity,
+  composite key, partial update, invalid dependencies, rollback and deletes;
+  Core AOT smoke uses a test provider. CI pending.
+  See [F08 implementation](docs/F08-MasterDetail.md).
+
 ### 0.7.0 — F07 (2026-12-27)
 
 - `IUnitOfWorkFactory.CreateUnitOfWork()`, ordered typed
@@ -531,6 +549,3 @@ Use a new empty disposable database only. The suite creates tables and clears it
 own rows between engines; it is not intended for any production or shared database.
 No production credentials or external database services are required. The CI
 removes containers and volumes even after a failure.
-
-
-
