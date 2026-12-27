@@ -105,20 +105,20 @@ internal sealed class PropertyAccessor<T> where T : class, new()
     }
 }
 
-internal sealed class EntityMember<T>(ModelField field, PropertyAccessor<T> accessor) : IEntityMember<T> where T : class, new()
+internal sealed class EntityMember<T>(ModelField modelField, PropertyAccessor<T> accessor) : IEntityMember<T> where T : class, new()
 {
-    public string Name => field.Property.Name;
-    public Type ValueType => field.Property.PropertyType;
-    public string Column => field.Column;
-    public bool Required => field.Required;
-    public int? MaxLength => field.MaxLength;
-    public int? Precision => field.Precision;
-    public int? Scale => field.Scale;
-    public bool? Unicode => field.Unicode;
-    public bool IsKey => field.IsKey;
-    public bool IsComputed => field.IsComputed;
-    public bool IsIdentity => field.IsIdentity;
-    public bool IsConcurrencyToken => field.IsConcurrencyToken;
+    public string Name { get; } = modelField.Property.Name;
+    public Type ValueType { get; } = modelField.Property.PropertyType;
+    public string Column => modelField.Column;
+    public bool Required => modelField.Required;
+    public int? MaxLength => modelField.MaxLength;
+    public int? Precision => modelField.Precision;
+    public int? Scale => modelField.Scale;
+    public bool? Unicode => modelField.Unicode;
+    public bool IsKey => modelField.IsKey;
+    public bool IsComputed => modelField.IsComputed;
+    public bool IsIdentity => modelField.IsIdentity;
+    public bool IsConcurrencyToken => modelField.IsConcurrencyToken;
     public object? GetValue(T item) => accessor.GetValue(item);
     public void SetValue(T item, object? value) => accessor.SetValue(item, value);
 }
