@@ -5,7 +5,7 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 
 ## Version history
 
-### 0.5.0 — F05 (proposed)
+### 0.5.0 — F05 (2026-12-27)
 
 - Portable ViewModel state and operation enums, explicit BeginEdit/CancelEdit,
   command availability and task-based dispatch, with no UI dependency.
@@ -18,8 +18,16 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
   a rollback guarantee after a database commit; do not mutate the detached
   edit buffer during an in-flight operation. ViewModel remains single-context.
 - Regression tests cover state transitions, validation, shadow recovery,
-  reentrancy guards, failed-save retry and cancellation. F05 CI pending;
-  no new test execution claimed. Batch, multi-model UoW and UI changes are deferred.
+  reentrancy guards, failed-save retry and cancellation. Verified at code head
+  [d23f7aa](https://github.com/gdelgiovine/PasseroFramework-NT/commit/d23f7aaaa323c584665437fd586cbb0b4ce1ea8e):
+  [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52090123418),
+  [LIVE integration](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52090123419),
+  and [deployment/benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52090123459)
+  all passed (10/10 jobs; 10/10 DBMS/ORM combinations including SQLite).
+  Whole solution build, both metadata configurations, both sample executions,
+  trimmed/native Core smoke, WASM AOT under Node and Dapper fixed-query probe passed.
+  Existing ORM AOT limitations and unverified graphical UI remain; batch,
+  multi-model UoW and UI changes are deferred.
 
 
 ### 0.4.2 — F04.1.3–F04.1.9 (2026-12-27)
