@@ -5,7 +5,7 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 
 ## Version history
 
-### 0.8.0 — F08 (proposed)
+### 0.8.0 — F08 (2026-12-27)
 
 - Explicit multi-level Master/Detail in the F07 transaction:
   `EnqueueDependent<TParent,TChild>(parent, parentIndex, changes, bindings)`.
@@ -20,7 +20,17 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
   navigation, alternate keys, automatic cascade, ViewModel sync, or UI.
 - Four-level physical-FK fixture for both ORMs/SQLite/LIVE, including identity,
   composite key, partial update, invalid dependencies, rollback and deletes;
-  Core AOT smoke uses a test provider. CI pending.
+  Core AOT smoke uses a test provider. Verified at code head
+  [e7d103a](https://github.com/gdelgiovine/PasseroFramework-NT/commit/e7d103aaaf7ca5ea8984e72b8034a5782baf242f):
+  [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52095242270),
+  [LIVE integration](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52095242345),
+  and [deployment/benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52095242318)
+  all passed (10/10 jobs; 10/10 DBMS/ORM combinations including SQLite).
+  F08 PASS confirmed in both SQLite metadata configurations and all four LIVE
+  databases with both ORMs. Trimmed/native Core and Node WASM AOT smoke including
+  F08 dependencies passed. Solution build: 13 warnings, no errors; ORM analyzer:
+  34 warnings, no errors. Existing ORM AOT limitations and unverified graphical
+  UI remain; no F08-specific performance benchmark.
   See [F08 implementation](docs/F08-MasterDetail.md).
 
 ### 0.7.0 — F07 (2026-12-27)
