@@ -15,7 +15,7 @@ public sealed class DapperRepositoryFactory(DatabaseOptions options) : IReposito
     public ISqlQueryRepository<T> CreateSqlQuery<T>() where T : class, new() => new DapperSqlQueryRepository<T>(options);
 }
 
-public sealed class DapperRepository<T> : IPasseroRepository<T>, ISqlQueryRepository<T> where T : class, new()
+public sealed class DapperRepository<T> : IPartialUpdateRepository<T>, ISqlQueryRepository<T> where T : class, new()
 {
     private readonly DatabaseOptions _options;
     private readonly EntityMap<T> _map = EntityMap<T>.Instance;
@@ -120,6 +120,16 @@ public sealed class DapperRepository<T> : IPasseroRepository<T>, ISqlQueryReposi
     public async Task ApplyAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken = default)
         => _ = await ApplyAndReturnAsync(changes, cancellationToken);
 
+    public Task<IReadOnlyList<T>> ApplyChangedAndReturnAsync(IReadOnlyList<Change<T>> changes,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        if (changes.Any(c => c.Kind != ChangeKind.Update))
+            throw new ArgumentException("Only UPDATE is supported in a changed-column batch.", nameof(changes));
+        return ApplyAndReturnAsync(changes.Select(c => c with { UpdateMode = UpdateMode.ChangedColumns }).ToArray(),
+            cancellationToken);
+    }
+
     public async Task<IReadOnlyList<T>> ApplyAndReturnAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken = default)
     {
         var batch = changes.Select(_map.PrepareChange).ToArray();
@@ -158,7 +168,7 @@ public sealed class DapperRepository<T> : IPasseroRepository<T>, ISqlQueryReposi
                 var count = await connection.ExecuteAsync(cmd);
                 if (count != 1) throw new DBConcurrencyException($"Expected one affected row, got {count}.");
             }
-            if (change.Kind != ChangeKind.Delete && _map.RequiresRefresh)
+            if (change.Kind != ChangeKind.Delete && (_map.RequiresRefresh || change.UpdateMode == UpdateMode.ChangedColumns))
             {
                 var predicates = new List<string>();
                 var refreshArgs = new DynamicParameters();
@@ -171,7 +181,7 @@ public sealed class DapperRepository<T> : IPasseroRepository<T>, ISqlQueryReposi
                 var refreshed = await connection.QuerySingleAsync<T>(new CommandDefinition(
                     $"SELECT {SelectColumns} FROM {Table} WHERE {string.Join(" AND ", predicates)}",
                     refreshArgs, tx, _options.CommandTimeout, cancellationToken: cancellationToken));
-                _map.ApplyGeneratedValues(change.Item, refreshed, change);
+                _map.ApplyPersistedValues(change.Item, refreshed, change);
             }
         }
         await tx.CommitAsync(cancellationToken);
