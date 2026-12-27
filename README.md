@@ -14,7 +14,17 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
   command availability is advisory, never the enforcement boundary. Legacy
   null authorization remains unprotected for compatibility. No UI or authentication provider.
 - Regression tests cover isolation, scoped paging, forged snapshots, composite key,
-  batch/dependent rollback, policy revocation and approved SQL. CI results pending.
+  batch/dependent rollback, policy revocation and approved SQL.
+- Verified on code head [87338b8](https://github.com/gdelgiovine/PasseroFramework-NT/commit/87338b8ff1faec6fbb9b6cd252588e5d7a17afa5):
+  [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52137183359),
+  [LIVE](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52137183346),
+  [deployment and benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52137183349)
+  all succeeded (10/10 jobs). F16 PASS confirmed with both ORM engines on
+  SQLite (generated/reflection), SQL Server, Oracle, PostgreSQL and MySQL
+  (10/10 DBMS/ORM). Solution build 13 warnings / 0 errors; ORM analyzers
+  35 warnings / 0 errors (one additional EF trimming warning on protected
+  refresh). Existing Core trimmed/native and Node WASM AOT smoke, Dapper probe
+  and metadata benchmark passed; no F16-specific AOT or performance certification.
   See [F16 security](docs/F16-Security.md).
 
 ### 0.14.0 — F14 (2026-12-27)

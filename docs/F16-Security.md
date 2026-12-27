@@ -80,6 +80,14 @@ New provider tests exercise two identities, mandatory AND over OR, offset/keyset
 member reads/writes, insert/update/delete, mutable composite key, forged originals,
 identity refresh, batch and dependent UoW rollback, precommit revocation,
 direct repository and ViewModel bypass, and registered SQL projection. Tests
-run on SQLite and all LIVE DBMS with Dapper and EF. CI pending. No UI, external
+run on SQLite and all LIVE DBMS with Dapper and EF.
+
+Verified at code commit `87338b8ff1faec6fbb9b6cd252588e5d7a17afa5`:
+- [Linux solution CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52137183359): success, 13 warnings / 0 errors; F16 PASS in generated and reflection metadata modes with both ORMs.
+- [LIVE](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52137183346): success; F16 PASS confirmed in logs for SQL Server, Oracle, PostgreSQL and MySQL, both ORMs (10/10 combinations including SQLite).
+- [Deployment/benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52137183349): success; existing Core trimmed/native and Node WASM AOT smoke, Dapper fixed-query probe, and metadata benchmarks passed. ORM analysis: 35 warnings / 0 errors, +1 IL2091 for EF protected refresh, to be audited in F21. No F16-specific AOT or performance benchmark.
+- All 10 jobs across 3 workflows passed. Final documentation-only commit must pass CI before merge.
+
+No UI, external
 identity provider, general predicate DSL for policy, end-to-end ORM or F16 AOT
 certification.
