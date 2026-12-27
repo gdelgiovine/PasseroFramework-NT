@@ -17,7 +17,8 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
   before the first use of a model map. The original reflection binder is retained for incompatible
   setter values. NotMapped scalar clone semantics and independent binary copies are preserved.
 - Dedicated metadata/accessor parity tests and a second SQLite regression pass with reflection
-  accessors forced. CI results pending.
+  accessors forced. Both passes and both sample runs succeeded in [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52084639604).
+- [LIVE matrix](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52084639647) PASS on SQL Server, Oracle, MySQL and PostgreSQL for Dapper and EF Core; together with SQLite, 10/10 DBMS/ORM combinations. Verified F04.1 accessor parity and legacy regression logs at code commit [96092db](https://github.com/gdelgiovine/PasseroFramework-NT/commit/96092db2d2984bca5487c825017ef0f19beaa7ed).
 - No Source Generator, Native AOT/trimming guarantee, EF query-expression changes or benchmark
   results yet; DataAnnotations, ORM materialization and runtime binding continue to use their existing paths.
 
