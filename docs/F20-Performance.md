@@ -88,4 +88,43 @@ Run:
 dotnet run --project benchmarks/Passero.Framework.NT.Benchmarks -c Release -- --f20
 ```
 
-CI results pending.
+### Measured results (same runner, generated metadata)
+
+Code commit `dad83a93f915e848c0333b5d6d43e4a35ffba868`,
+[benchmark job](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52140022164/job/161226547235).
+The harness reported 30 iterations per window case after five warm-ups;
+elapsed time and allocations per operation are shown exactly as logged.
+
+| Loaded rows | Legacy full-then-slice (ns) | Window 10 (ns) | Legacy allocated B | Window 10 allocated B |
+|---:|---:|---:|---:|---:|
+| 100 | 173,730 | 7,033 | 13,024 | 1,304 |
+| 1,000 | 1,261,957 | 8,427 | 128,224 | 1,304 |
+| 10,000 | 2,462,013 | 2,207 | 1,280,231 | 1,304 |
+
+The measured 10-row allocation is constant; the full-then-slice path scales
+with loaded rows. At 10,000 rows the measured allocation reduction is 99.90%.
+The timing values are illustrative (shared runner/JIT/noise), not a general
+speedup guarantee. Full defensive snapshots are still O(N).
+
+At each tested size the harness recorded, per operation, one delta on a
+load, save or ten-row batch; zero on move, AddNew/Undo and canceled reload.
+Legacy property notifications remained 25, 22, 22, 16, 32 and 11 respectively;
+command notifications 3, 3, 3, 1, 2 and 2. Move allocations were 3,016 B
+at each size, and canceled reload allocations 3,488 B. The complete 27-row
+measurement CSV is in the workflow's existing benchmark artifact.
+
+### CI evidence
+
+- [Linux solution CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52140022077):
+  success, 13 warnings / 0 errors; F20 structural tests in generated and
+  reflection modes and SQLite both ORMs, existing regressions and samples.
+- [LIVE](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52140021978):
+  success; F20 PASS explicitly in SQL Server, PostgreSQL, Oracle, MySQL logs
+  for both ORMs, 10/10 combinations including SQLite.
+- [Deployment/benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52140022164):
+  success; existing Core trimmed/native and Node WASM AOT smoke, Dapper
+  fixed-query probe, historical metadata benchmarks and F20 harness PASS.
+  ORM analyzer 35 warnings / 0 errors (unchanged from F16). No end-to-end ORM,
+  active-telemetry AOT or graphical UI certification.
+- All 10 jobs across 3 workflows passed. Final documentation-only commit must
+  pass CI before merge.

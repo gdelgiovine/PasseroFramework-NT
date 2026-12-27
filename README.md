@@ -69,7 +69,18 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
   transaction operations with trace correlation, durations, outcome and count;
   isolated listeners and no sensitive payload. No automatic retries or UI changes.
 - Headless measurements at 100/1,000/10,000 rows, deterministic clone-count and
-  notification tests, provider telemetry tests across both ORMs. CI pending.
+  notification tests, provider telemetry tests across both ORMs.
+- Verified at code head [dad83a9](https://github.com/gdelgiovine/PasseroFramework-NT/commit/dad83a93f915e848c0333b5d6d43e4a35ffba868):
+  [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52140022077),
+  [LIVE](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52140021978),
+  [deployment and benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52140022164)
+  succeeded (10/10 jobs). F20 tests passed on all 10 database/ORM combinations;
+  SQLite generated/reflection, Core trimmed/native/WASM smoke and existing benchmarks passed.
+  Solution build 13 warnings / 0 errors; ORM analyzer 35 warnings / 0 errors.
+- Synthetic 10-row snapshot at 10,000 loaded rows: 1,280,231 B to 1,304 B
+  per operation compared with full snapshot then slice (99.90% lower allocation);
+  measured 2.462 ms to 2.207 µs on that runner. This is a bounded-window optimization,
+  not a claim about database or UI speed. See the measurement table in F20 docs.
   See [F20 performance and observability](docs/F20-Performance.md).
 
 ### 0.16.0 — F16 (2026-12-27)
