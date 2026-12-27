@@ -6,7 +6,7 @@ using System.Runtime.CompilerServices;
 namespace Passero.Framework.NT;
 
 public enum ViewModelState { Empty, Browsing, Editing, Adding, ReadOnly }
-public enum ViewModelOperation { None, Load, Reload, Save, Delete }
+public enum ViewModelOperation { None, Load, Reload, Save, Delete, SaveBatch }
 public enum ViewModelCommand { First, Last, Next, Previous, AddNew, Edit, Save, Delete, Undo, Reload, CancelOperation }
 
 /// <summary>UI-thread confined edit session, independent of both ORM and UI platform.</summary>
@@ -266,7 +266,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         catch (Exception ex)
         {
             LastOperationError = ex;
-            if (ex is ModelValidationException validation) SetErrors(validation.Errors);
+            if (operation != ViewModelOperation.SaveBatch && ex is ModelValidationException validation) SetErrors(validation.Errors);
             Notify(nameof(LastOperationError));
             throw;
         }
@@ -348,6 +348,70 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
             LoadPosition(_index);
         });
     }
+    /// <summary>Create independent original and editable buffers for a loaded position.</summary>
+    public BatchEdit<T> CreateBatchEdit(int position)
+    {
+        CheckClean();
+        CheckWritable();
+        ArgumentOutOfRangeException.ThrowIfNegative(position);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(position, Count);
+        return new(position, _map.Clone(_items[position]), _map.Clone(_items[position]));
+    }
+
+    /// <summary>Save changed rows in one transaction. Unchanged rows are skipped; no buffers or
+    /// shadows are published until the repository returns committed rows.</summary>
+    public async Task<int> SaveBatchAsync(IReadOnlyList<BatchEdit<T>> edits, CancellationToken ct = default)
+    {
+        CheckClean();
+        CheckWritable();
+        ArgumentNullException.ThrowIfNull(edits);
+        ct.ThrowIfCancellationRequested();
+        if (Repository is not IPartialUpdateRepository<T> repository)
+            throw new NotSupportedException("The selected repository does not support atomic changed-column updates.");
+        var positions = new HashSet<int>();
+        var pending = new List<(int Position, Change<T> Change)>();
+        foreach (var edit in edits)
+        {
+            ArgumentNullException.ThrowIfNull(edit);
+            ArgumentNullException.ThrowIfNull(edit.Item);
+            ArgumentNullException.ThrowIfNull(edit.Original);
+            if (edit.Position < 0 || edit.Position >= Count || !positions.Add(edit.Position))
+                throw new ArgumentException("Each batch position must be loaded and unique.", nameof(edits));
+            var original = _items[edit.Position];
+            if (!_map.Equal(original, edit.Original))
+                throw new InvalidOperationException("The batch edit no longer matches the committed shadow.");
+            if (_map.Equal(original, edit.Item)) continue;
+            pending.Add((edit.Position, new(ChangeKind.Update, _map.Clone(edit.Item), _map.Clone(original))
+                { UpdateMode = UpdateMode.ChangedColumns }));
+        }
+        if (pending.Count == 0) return 0;
+        var changes = pending.Select(x => x.Change).ToArray();
+        await RunAsync(ViewModelOperation.SaveBatch, ct, async token =>
+        {
+            var persisted = await repository.ApplyChangedAndReturnAsync(changes, token);
+            if (persisted.Count != pending.Count)
+                throw new InvalidOperationException("Repository returned an unexpected number of committed rows; reload before retrying.");
+            var copies = persisted.Select(_map.Clone).ToArray();
+            // The repository has committed. Do not observe a late cancellation here.
+            var currentAt = pending.FindIndex(x => x.Position == _index);
+            if (currentAt >= 0)
+            {
+                var current = _map.Clone(copies[currentAt]);
+                var shadow = _map.Clone(current);
+                NotifyChanging(nameof(ModelItem));
+                for (int i = 0; i < pending.Count; i++) _items[pending[i].Position] = copies[i];
+                _current = current;
+                _shadow = shadow;
+                _editing = false;
+                SetErrors([]);
+            }
+            else
+                for (int i = 0; i < pending.Count; i++) _items[pending[i].Position] = copies[i];
+            StateChanged();
+        });
+        return pending.Count;
+    }
+
     public Task DeleteAsync(CancellationToken ct = default)
     {
         CheckClean();
