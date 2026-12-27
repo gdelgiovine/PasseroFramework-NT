@@ -13,7 +13,7 @@ namespace Passero.Framework.NT.EntityFramework;
 public sealed class EfRepositoryFactory(DatabaseOptions options) : IUnitOfWorkFactory, ISqlQueryRepositoryFactory
 {
     public IPasseroRepository<T> Create<T>() where T : class, new() =>
-        new EfRepository<T>(() => new PasseroDbContext<T>(CreateOptions<T>(options)), new EfSqlQueryRepository<T>(options));
+        new EfRepository<T>(() => new PasseroDbContext<T>(CreateOptions<T>(options)), new EfSqlQueryRepository<T>(options)) { PersistenceInterceptor = options.PersistenceInterceptor };
     public UnitOfWork CreateUnitOfWork() => new EfUnitOfWork(options);
     public ISqlQueryRepository<T> CreateSqlQuery<T>() where T : class, new() => new EfSqlQueryRepository<T>(options);
     public static DbContextOptions<PasseroDbContext<T>> CreateOptions<T>(DatabaseOptions options) where T : class, new()
@@ -77,6 +77,7 @@ public sealed class PasseroDbContext<T>(DbContextOptions<PasseroDbContext<T>> op
 public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRepository<T>? sqlRepository) : IPartialUpdateRepository<T>, ISqlQueryRepository<T> where T : class, new()
 {
     public EfRepository(Func<DbContext> contextFactory) : this(contextFactory, null) { }
+    public IPersistenceInterceptor? PersistenceInterceptor { get; init; }
     private readonly EntityMap<T> _map = EntityMap<T>.Instance;
     public async Task<IReadOnlyList<T>> QueryAsync(QuerySpec query, CancellationToken cancellationToken = default)
     {
@@ -178,23 +179,40 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
 
     public async Task<IReadOnlyList<T>> ApplyAndReturnAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken = default)
     {
-        var batch = changes.Select(_map.PrepareChange).ToArray();
-        if (batch.Length == 0) return [];
-        await using var db = contextFactory();
-        ValidateGeneratedMapping(db);
-        bool oracleQuotedAlias = RequiresOracleAliasWrite(db);
-        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
-        var results = await ApplyPreparedAsync(db, batch, oracleQuotedAlias, cancellationToken);
-        await tx.CommitAsync(cancellationToken);
-        return results;
+        ArgumentNullException.ThrowIfNull(changes);
+        if (changes.Count == 0) return [];
+        return await StandalonePersistence.ExecuteAsync<T>(PersistenceInterceptor, changes, input => input.Select(_map.PrepareChange).ToArray(), async (batch, ct) =>
+        {
+            var db = contextFactory();
+            try
+            {
+                ValidateGeneratedMapping(db);
+                bool oracleQuotedAlias = RequiresOracleAliasWrite(db);
+                var tx = await db.Database.BeginTransactionAsync(ct);
+                return new(
+                    token => ApplyPreparedAsync(db, batch, oracleQuotedAlias, token),
+                    tx.CommitAsync, tx.RollbackAsync, async () =>
+                    {
+                        try { await tx.DisposeAsync(); }
+                        finally { await db.DisposeAsync(); }
+                    });
+            }
+            catch
+            {
+                try { await db.DisposeAsync(); } catch { }
+                throw;
+            }
+        }, cancellationToken);
     }
 
-    internal Task<IReadOnlyList<T>> ApplyInTransactionAsync(DbContext db, IReadOnlyList<Change<T>> changes,
-        CancellationToken cancellationToken)
+    internal async Task<IReadOnlyList<T>> ApplyInTransactionAsync(DbContext db, IReadOnlyList<Change<T>> changes,
+        CancellationToken cancellationToken, Func<CancellationToken, ValueTask>? validated = null)
     {
         var batch = changes.Select(_map.PrepareChange).ToArray();
         ValidateGeneratedMapping(db);
-        return ApplyPreparedAsync(db, batch, RequiresOracleAliasWrite(db), cancellationToken);
+        if (validated is not null) await validated(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return await ApplyPreparedAsync(db, batch, RequiresOracleAliasWrite(db), cancellationToken);
     }
 
     private async Task<IReadOnlyList<T>> ApplyPreparedAsync(DbContext db, Change<T>[] batch,

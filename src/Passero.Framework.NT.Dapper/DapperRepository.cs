@@ -125,19 +125,39 @@ public sealed class DapperRepository<T> : IPartialUpdateRepository<T>, ISqlQuery
 
     public async Task<IReadOnlyList<T>> ApplyAndReturnAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken = default)
     {
-        var batch = changes.Select(_map.PrepareChange).ToArray();
-        if (batch.Length == 0) return [];
-        await using var connection = CreateConnection();
-        await connection.OpenAsync(cancellationToken);
-        await using var tx = await connection.BeginTransactionAsync(cancellationToken);
-        var results = await ApplyPreparedAsync(connection, tx, batch, cancellationToken);
-        await tx.CommitAsync(cancellationToken);
-        return results;
+        ArgumentNullException.ThrowIfNull(changes);
+        if (changes.Count == 0) return [];
+        return await StandalonePersistence.ExecuteAsync<T>(_options.PersistenceInterceptor, changes, input => input.Select(_map.PrepareChange).ToArray(), async (batch, ct) =>
+        {
+            var connection = CreateConnection();
+            try
+            {
+                await connection.OpenAsync(ct);
+                var tx = await connection.BeginTransactionAsync(ct);
+                return new(
+                    token => ApplyPreparedAsync(connection, tx, batch, token),
+                    tx.CommitAsync, tx.RollbackAsync, async () =>
+                    {
+                        try { await tx.DisposeAsync(); }
+                        finally { await connection.DisposeAsync(); }
+                    });
+            }
+            catch
+            {
+                try { await connection.DisposeAsync(); } catch { }
+                throw;
+            }
+        }, cancellationToken);
     }
 
-    internal Task<IReadOnlyList<T>> ApplyInTransactionAsync(DbConnection connection, DbTransaction tx,
-        IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken) =>
-        ApplyPreparedAsync(connection, tx, changes.Select(_map.PrepareChange).ToArray(), cancellationToken);
+    internal async Task<IReadOnlyList<T>> ApplyInTransactionAsync(DbConnection connection, DbTransaction tx,
+        IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken, Func<CancellationToken, ValueTask>? validated = null)
+    {
+        var batch = changes.Select(_map.PrepareChange).ToArray();
+        if (validated is not null) await validated(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return await ApplyPreparedAsync(connection, tx, batch, cancellationToken);
+    }
 
     private async Task<IReadOnlyList<T>> ApplyPreparedAsync(DbConnection connection, DbTransaction tx,
         Change<T>[] batch, CancellationToken cancellationToken)

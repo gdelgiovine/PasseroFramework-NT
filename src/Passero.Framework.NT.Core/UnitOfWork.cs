@@ -67,16 +67,22 @@ public sealed class UnitOfWorkResult<T> where T : class, new()
 public abstract class UnitOfWork : IAsyncDisposable
 {
     private readonly object _gate = new();
+    private readonly PersistenceOperation _operation = new(Guid.NewGuid(), true);
     private readonly List<IEntry> _entries = [];
     private volatile UnitOfWorkState _state = UnitOfWorkState.Pending;
     public UnitOfWorkState State => _state;
     public Exception? Failure { get; private set; }
+    public IPersistenceInterceptor? PersistenceInterceptor { get; init; }
     /// <summary>Rollback/disposal failure, if any; never hides the primary failure or changes a known commit.</summary>
     public Exception? CleanupError { get; private set; }
 
     protected interface IUnitOfWorkTransaction : IAsyncDisposable
     {
         Task<IReadOnlyList<T>> ApplyAsync<T>(IReadOnlyList<Change<T>> changes, CancellationToken ct) where T : class, new();
+        // Legacy/custom transactions retain the original contract; only providers that
+        // override this overload promise a pre-DML validation boundary.
+        Task<IReadOnlyList<T>> ApplyAsync<T>(IReadOnlyList<Change<T>> changes, Func<CancellationToken, ValueTask>? validated, CancellationToken ct)
+            where T : class, new() => ApplyAsync(changes, ct);
         Task CommitAsync(CancellationToken ct);
         Task RollbackAsync(CancellationToken ct);
     }
@@ -85,17 +91,20 @@ public abstract class UnitOfWork : IAsyncDisposable
 
     private interface IEntry
     {
-        Task ExecuteAsync(IUnitOfWorkTransaction transaction, CancellationToken ct);
+        Task ExecuteAsync(IUnitOfWorkTransaction transaction, IPersistenceInterceptor? interceptor, PersistenceOperation operation, CancellationToken ct);
         void Discard();
     }
 
     private sealed class Entry<T>(Change<T>[] changes, UnitOfWorkResult<T> result,
         Action<Change<T>[], CancellationToken>? bind = null) : IEntry where T : class, new()
     {
-        public async Task ExecuteAsync(IUnitOfWorkTransaction transaction, CancellationToken ct)
+        public async Task ExecuteAsync(IUnitOfWorkTransaction transaction, IPersistenceInterceptor? interceptor, PersistenceOperation operation, CancellationToken ct)
         {
             bind?.Invoke(changes, ct);
-            result.Stage(await transaction.ApplyAsync(changes, ct), changes.Length);
+            await PersistenceHooks.BeforeWriteAsync(interceptor, operation, changes, ct);
+            ct.ThrowIfCancellationRequested();
+            result.Stage(await transaction.ApplyAsync(changes, interceptor is null ? null :
+                token => interceptor.AfterValidationAsync<T>(operation, changes.Length, token), ct), changes.Length);
         }
         public void Discard() => result.Discard();
     }
@@ -199,6 +208,7 @@ public abstract class UnitOfWork : IAsyncDisposable
             _entries.Clear();
             _state = UnitOfWorkState.RolledBack;
         }
+        PersistenceHooks.Complete(PersistenceInterceptor, new(_operation, OperationOutcome.RolledBack, null, null));
     }
 
     public async Task CommitAsync(CancellationToken ct = default)
@@ -209,6 +219,7 @@ public abstract class UnitOfWork : IAsyncDisposable
             _state = UnitOfWorkState.Committing;
         }
 
+        var operation = _operation;
         IUnitOfWorkTransaction? transaction = null;
         bool commitStarted = false;
         try
@@ -220,8 +231,9 @@ public abstract class UnitOfWork : IAsyncDisposable
                 foreach (var entry in _entries)
                 {
                     ct.ThrowIfCancellationRequested();
-                    await entry.ExecuteAsync(transaction, ct);
+                    await entry.ExecuteAsync(transaction, PersistenceInterceptor, operation, ct);
                 }
+                if (PersistenceInterceptor is not null) await PersistenceInterceptor.BeforeCommitAsync(operation, ct);
                 ct.ThrowIfCancellationRequested();
                 // Once commit is attempted, cancellation is no longer a safe
                 // rollback guarantee. Do not retry an uncertain commit.
@@ -255,11 +267,20 @@ public abstract class UnitOfWork : IAsyncDisposable
                     CleanupError = CleanupError is null ? cleanup : new AggregateException(CleanupError, cleanup);
                 }
             }
+            var outcome = State switch
+            {
+                UnitOfWorkState.Committed => OperationOutcome.Committed,
+                UnitOfWorkState.CommitOutcomeUnknown => OperationOutcome.CommitOutcomeUnknown,
+                UnitOfWorkState.RolledBack => OperationOutcome.RolledBack,
+                _ => OperationOutcome.RollbackFailed
+            };
+            PersistenceHooks.Complete(PersistenceInterceptor, new(operation, outcome, Failure, CleanupError));
         }
     }
 
     public ValueTask DisposeAsync()
     {
+        bool discarded = false;
         lock (_gate)
         {
             if (State == UnitOfWorkState.Committing)
@@ -268,8 +289,10 @@ public abstract class UnitOfWork : IAsyncDisposable
             {
                 _entries.Clear();
                 _state = UnitOfWorkState.RolledBack;
+                discarded = true;
             }
         }
+        if (discarded) PersistenceHooks.Complete(PersistenceInterceptor, new(_operation, OperationOutcome.RolledBack, null, null));
         return ValueTask.CompletedTask;
     }
 }

@@ -5,6 +5,11 @@ using Passero.Framework.NT;
 var metadata = EntityRuntime<SmokeModel>.GetGenerated();
 var repository = new MemoryRepository();
 var vm = new ViewModel<SmokeModel>(repository, metadata);
+var requests = 0;
+var commits = 0;
+vm.TransitionRequested += (_, _) => requests++;
+vm.TransitionFinished += (_, e) => { if (e.Outcome == OperationOutcome.Committed) commits++; };
+vm.PropertyChanging += (_, _) => throw new InvalidOperationException("Observer should not disrupt publication");
 await vm.LoadAsync();
 vm.AddNew();
 vm.ModelItem!.Id = 1;
@@ -43,7 +48,9 @@ await using (var uow = new SmokeUnit())
     if (a.Values.Single().Id != 2 || b.Values.Single().Note != "Second" || b.Values.Single().ParentId != 2 || c.Values.Single().Id != 3)
         throw new Exception("F07 typed committed results");
 }
-Console.WriteLine("PASS generated metadata ViewModel AOT smoke (including F06 batch, F07 UoW and F08 dependencies)");
+if (requests == 0 || commits != 2 || vm.LastOutcome != OperationOutcome.Committed || vm.LastObserverError is null)
+    throw new Exception("F13 lifecycle outcome/observers");
+Console.WriteLine("PASS generated metadata ViewModel AOT smoke (including F06 batch, F07 UoW and F08 dependencies, F13 lifecycle)");
 
 [GenerateEntityMetadata]
 public sealed class SmokeModel

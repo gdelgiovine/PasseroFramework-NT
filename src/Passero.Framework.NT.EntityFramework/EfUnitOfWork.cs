@@ -11,6 +11,7 @@ public sealed class EfUnitOfWork : UnitOfWork
     {
         options.Validate();
         _options = options;
+        PersistenceInterceptor = options.PersistenceInterceptor;
     }
 
     protected override async Task<IUnitOfWorkTransaction> BeginTransactionAsync(CancellationToken ct)
@@ -34,7 +35,10 @@ public sealed class EfUnitOfWork : UnitOfWork
     private sealed class Transaction(DatabaseOptions options, DbContext owner, IDbContextTransaction transaction)
         : IUnitOfWorkTransaction
     {
-        public async Task<IReadOnlyList<T>> ApplyAsync<T>(IReadOnlyList<Change<T>> changes, CancellationToken ct)
+        public Task<IReadOnlyList<T>> ApplyAsync<T>(IReadOnlyList<Change<T>> changes, CancellationToken ct)
+            where T : class, new() => ApplyAsync(changes, null, ct);
+
+        public async Task<IReadOnlyList<T>> ApplyAsync<T>(IReadOnlyList<Change<T>> changes, Func<CancellationToken, ValueTask>? validated, CancellationToken ct)
             where T : class, new()
         {
             await using var db = new PasseroDbContext<T>(EfRepositoryFactory.CreateOptions<T>(options));
@@ -42,7 +46,7 @@ public sealed class EfUnitOfWork : UnitOfWork
             await db.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
             // The context does not own the connection/transaction. The coordinator
             // alone commits or rolls back. No retrying execution strategy is enabled.
-            return await new EfRepository<T>(() => db).ApplyInTransactionAsync(db, changes, ct);
+            return await new EfRepository<T>(() => db).ApplyInTransactionAsync(db, changes, ct, validated);
         }
 
         public Task CommitAsync(CancellationToken ct) => transaction.CommitAsync(ct);

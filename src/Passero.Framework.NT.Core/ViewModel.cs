@@ -27,6 +27,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     private bool _busy;
     private bool _editing;
     private bool _publishing;
+    private bool _transitionActive;
     private CancellationTokenSource? _operationCancellation;
     private Dictionary<string, string[]> _errors = new(StringComparer.Ordinal);
     private int _previousIndex = -1;
@@ -35,6 +36,13 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     public event PropertyChangingEventHandler? PropertyChanging;
     public event EventHandler<DataErrorsChangedEventArgs>? ErrorsChanged;
     public event EventHandler? CommandsChanged;
+    public event EventHandler<TransitionRequestEventArgs>? TransitionRequested;
+    public event EventHandler<TransitionFinishedEventArgs>? TransitionFinished;
+    public event EventHandler? ValidationStarted;
+    public event EventHandler? ValidationCompleted;
+    public OperationOutcome LastOutcome { get; private set; }
+    public Exception? LastObserverError { get; private set; }
+    public bool RequiresReconciliation { get; private set; }
     public ViewModelOperation Operation { get; private set; }
     public Exception? LastOperationError { get; private set; }
     public bool WasOperationCanceled { get; private set; }
@@ -50,10 +58,10 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         {
             ViewModelCommand.First or ViewModelCommand.Previous => !IsDirty && Position > 0,
             ViewModelCommand.Last or ViewModelCommand.Next => !IsDirty && Position >= 0 && Position < Count - 1,
-            ViewModelCommand.AddNew => !IsReadOnlyQuery && !IsDirty,
-            ViewModelCommand.Edit => !IsReadOnlyQuery && HasCurrent && !_isNew && !_editing,
-            ViewModelCommand.Save => !IsReadOnlyQuery && HasCurrent && IsDirty && !HasErrors,
-            ViewModelCommand.Delete => !IsReadOnlyQuery && HasCurrent && !IsDirty,
+            ViewModelCommand.AddNew => !RequiresReconciliation && !IsReadOnlyQuery && !IsDirty,
+            ViewModelCommand.Edit => !RequiresReconciliation && !IsReadOnlyQuery && HasCurrent && !_isNew && !_editing,
+            ViewModelCommand.Save => !RequiresReconciliation && !IsReadOnlyQuery && HasCurrent && IsDirty && !HasErrors,
+            ViewModelCommand.Delete => !RequiresReconciliation && !IsReadOnlyQuery && HasCurrent && !IsDirty,
             ViewModelCommand.Undo => HasCurrent && (_editing || IsDirty),
             ViewModelCommand.Reload => !IsDirty,
             _ => false
@@ -87,9 +95,8 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         CheckIdle();
         CheckWritable();
         if (!HasCurrent) throw new InvalidOperationException("No current row.");
-        if (_isNew || _editing) return;
-        _editing = true;
-        EditStateChanged();
+        if (_isNew || _editing) { NoOp(); return; }
+        RunLocal(ViewModelTransition.Edit, () => { _editing = true; EditStateChanged(); });
     }
 
     public void CancelEdit() => Undo();
@@ -97,7 +104,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     {
         if (_operationCancellation is not { IsCancellationRequested: false } cancellation) return;
         cancellation.Cancel();
-        Publish(() => CommandsChanged?.Invoke(this, EventArgs.Empty));
+        Publish(CommandsChanged, h => h(this, EventArgs.Empty));
     }
     public IReadOnlyList<T> ModelItems => _items.Select(_map.Clone).ToArray();
     public T? ModelItem => _current;
@@ -116,25 +123,97 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     public bool IsReadOnlyQuery => CurrentSqlQuery is not null;
     private void CheckWritable()
     {
+        if (RequiresReconciliation) throw new InvalidOperationException("Reconcile persisted state before editing or saving.");
         if (IsReadOnlyQuery) throw new InvalidOperationException("Custom SQL results are read-only in the ViewModel.");
     }
-    private void Publish(Action action)
+    private void Publish<THandler>(THandler? handlers, Action<THandler> invoke) where THandler : Delegate
     {
+        if (handlers is null) return;
         var previous = _publishing;
         _publishing = true;
-        try { action(); }
+        try
+        {
+            foreach (var handler in handlers.GetInvocationList())
+            {
+                try { invoke((THandler)handler); }
+                catch (Exception ex) { LastObserverError ??= ex; }
+            }
+        }
         finally { _publishing = previous; }
     }
     protected void Notify([CallerMemberName] string? name = null) =>
-        Publish(() => PropertyChanged?.Invoke(this, new(name)));
+        Publish(PropertyChanged, h => h(this, new(name)));
     private void NotifyChanging(string name) =>
-        Publish(() => PropertyChanging?.Invoke(this, new(name)));
+        Publish(PropertyChanging, h => h(this, new(name)));
+
+    private bool Request(ViewModelTransition transition, int? target = null)
+    {
+        var args = new TransitionRequestEventArgs(transition, target);
+        // Request handlers are intentionally fallible; the transition has not started.
+        TransitionRequested?.Invoke(this, args);
+        return !args.IsVetoed;
+    }
+
+    private void ResetOutcome()
+    {
+        LastOperationError = null;
+        WasOperationCanceled = false;
+        LastObserverError = null;
+        LastOutcome = OperationOutcome.None;
+    }
+    private void NoOp()
+    {
+        ResetOutcome();
+        LastOutcome = OperationOutcome.NoOp;
+    }
+    private void Finish(ViewModelTransition transition)
+    {
+        Notify(nameof(LastOutcome));
+        Notify(nameof(LastOperationError));
+        Notify(nameof(WasOperationCanceled));
+        Notify(nameof(RequiresReconciliation));
+        Publish(TransitionFinished, h => h(this, new(transition, LastOutcome, LastOperationError)));
+        Notify(nameof(LastObserverError));
+    }
+    private void RunLocal(ViewModelTransition transition, Action action, int? target = null)
+    {
+        CheckIdle();
+        ResetOutcome();
+        _transitionActive = true;
+        try
+        {
+            if (!Request(transition, target)) { LastOutcome = OperationOutcome.Vetoed; return; }
+            action();
+            LastOutcome = OperationOutcome.Succeeded;
+        }
+        catch (Exception ex)
+        {
+            LastOutcome = OperationOutcome.Failed;
+            LastOperationError = ex;
+            throw;
+        }
+        finally
+        {
+            Finish(transition);
+            _transitionActive = false;
+        }
+    }
+
+    private void PublishCommitted(Action action)
+    {
+        try { action(); }
+        catch (Exception ex)
+        {
+            RequiresReconciliation = true;
+            throw new CommittedPublicationException(ex);
+        }
+    }
     private void EditStateChanged()
     {
         Notify(nameof(State));
         Notify(nameof(IsDirty));
         Notify(nameof(ChangedMembers));
-        Publish(() => CommandsChanged?.Invoke(this, EventArgs.Empty));
+        Publish(CommandsChanged, h => h(this, EventArgs.Empty));
     }
     private void StateChanged()
     {
@@ -144,7 +223,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     }
     private void CheckIdle()
     {
-        if (_busy || _publishing) throw new InvalidOperationException("An operation is already in progress.");
+        if (_busy || _publishing || _transitionActive) throw new InvalidOperationException("An operation is already in progress.");
     }
     private void CheckClean()
     {
@@ -167,8 +246,8 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     public void MoveAt(int index)
     {
         CheckClean();
-        if (index < 0 || index >= Count) return;
-        LoadPosition(index);
+        if (index < 0 || index >= Count) { NoOp(); return; }
+        RunLocal(ViewModelTransition.Move, () => LoadPosition(index), index);
     }
     public void MoveFirst() => MoveAt(0);
     public void MoveLast() => MoveAt(Count - 1);
@@ -178,21 +257,25 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     {
         CheckClean();
         CheckWritable();
-        var current = new T();
-        NotifyChanging(nameof(ModelItem));
-        _previousIndex = _index;
-        _index = -1;
-        _editing = false;
-        _current = current;
-        _shadow = null;
-        _isNew = true;
-        SetErrors([]);
-        StateChanged();
+        RunLocal(ViewModelTransition.AddNew, () =>
+        {
+            var current = new T();
+            NotifyChanging(nameof(ModelItem));
+            _previousIndex = _index;
+            _index = -1;
+            _editing = false;
+            _current = current;
+            _shadow = null;
+            _isNew = true;
+            SetErrors([]);
+            StateChanged();
+        });
     }
     public void Undo()
     {
         CheckIdle();
-        LoadPosition(_isNew ? _previousIndex : _index);
+        if (!HasCurrent) { NoOp(); return; }
+        RunLocal(ViewModelTransition.Undo, () => LoadPosition(_isNew ? _previousIndex : _index));
     }
     public IEnumerable GetErrors(string? propertyName) =>
         string.IsNullOrEmpty(propertyName)
@@ -215,17 +298,19 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         foreach (var name in previous.Keys.Union(_errors.Keys))
         {
             if (previous.GetValueOrDefault(name, []).SequenceEqual(_errors.GetValueOrDefault(name, []))) continue;
-            Publish(() => ErrorsChanged?.Invoke(this, new(name)));
+            Publish(ErrorsChanged, h => h(this, new(name)));
         }
         if ((previous.Count != 0) != HasErrors) Notify(nameof(HasErrors));
     }
     public IReadOnlyList<ValidationResult> ValidateCurrent()
     {
+        if (!_publishing) Publish(ValidationStarted, h => h(this, EventArgs.Empty));
         IReadOnlyList<ValidationResult> errors = _current is null ? [] : _map.ValidateModel(_current);
         if (!_publishing)
         {
             SetErrors(errors);
-            Publish(() => CommandsChanged?.Invoke(this, EventArgs.Empty));
+            Publish(ValidationCompleted, h => h(this, EventArgs.Empty));
+            Publish(CommandsChanged, h => h(this, EventArgs.Empty));
         }
         return errors;
     }
@@ -238,36 +323,57 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         EditStateChanged();
     }
 
-    private async Task RunAsync(ViewModelOperation operation, CancellationToken ct, Func<CancellationToken, Task> action)
+    private async Task<bool> RunAsync(ViewModelOperation operation, CancellationToken ct, Func<CancellationToken, Task> action)
     {
         CheckIdle();
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _operationCancellation = cancellation;
         _busy = true;
         Operation = operation;
-        LastOperationError = null;
-        WasOperationCanceled = false;
+        ResetOutcome();
+        var transition = operation switch
+        {
+            ViewModelOperation.Load => ViewModelTransition.Load,
+            ViewModelOperation.Reload => ViewModelTransition.Reload,
+            ViewModelOperation.Save => ViewModelTransition.Save,
+            ViewModelOperation.Delete => ViewModelTransition.Delete,
+            ViewModelOperation.SaveBatch => ViewModelTransition.SaveBatch,
+            _ => throw new ArgumentOutOfRangeException(nameof(operation))
+        };
         try
         {
             Notify(nameof(IsBusy));
             Notify(nameof(Operation));
             Notify(nameof(LastOperationError));
             Notify(nameof(WasOperationCanceled));
-            Publish(() => CommandsChanged?.Invoke(this, EventArgs.Empty));
+            Publish(CommandsChanged, h => h(this, EventArgs.Empty));
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (!Request(transition)) { LastOutcome = OperationOutcome.Vetoed; return false; }
             cancellation.Token.ThrowIfCancellationRequested();
             await action(cancellation.Token);
+            LastOutcome = operation is ViewModelOperation.Save or ViewModelOperation.Delete or ViewModelOperation.SaveBatch
+                ? OperationOutcome.Committed : OperationOutcome.Succeeded;
+            return true;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
             WasOperationCanceled = true;
-            Notify(nameof(WasOperationCanceled));
+            LastOutcome = OperationOutcome.Canceled;
             throw;
         }
         catch (Exception ex)
         {
             LastOperationError = ex;
+            LastOutcome = ex switch
+            {
+                CommitOutcomeUnknownException => OperationOutcome.CommitOutcomeUnknown,
+                CommittedPublicationException => OperationOutcome.CommittedNeedsReload,
+                RollbackFailedException => OperationOutcome.RollbackFailed,
+                _ => OperationOutcome.Failed
+            };
+            if (LastOutcome is OperationOutcome.CommitOutcomeUnknown or OperationOutcome.CommittedNeedsReload or OperationOutcome.RollbackFailed)
+                RequiresReconciliation = true;
             if (operation != ViewModelOperation.SaveBatch && ex is ModelValidationException validation) SetErrors(validation.Errors);
-            Notify(nameof(LastOperationError));
             throw;
         }
         finally
@@ -275,17 +381,20 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
             _operationCancellation = null;
             Operation = ViewModelOperation.None;
             _busy = false;
+            _transitionActive = true;
             Notify(nameof(IsBusy));
             Notify(nameof(Operation));
-            Publish(() => CommandsChanged?.Invoke(this, EventArgs.Empty));
+            Publish(CommandsChanged, h => h(this, EventArgs.Empty));
+            Finish(transition);
+            _transitionActive = false;
         }
     }
     public Task LoadAsync(QuerySpec? query = null, CancellationToken ct = default) =>
         LoadCoreAsync(query, ct, ViewModelOperation.Load);
 
-    private Task LoadCoreAsync(QuerySpec? query, CancellationToken ct, ViewModelOperation operation)
+    private Task LoadCoreAsync(QuerySpec? query, CancellationToken ct, ViewModelOperation operation, bool reconcile = false)
     {
-        CheckClean();
+        if (reconcile) CheckIdle(); else CheckClean();
         var requested = query ?? CurrentQuery;
         // Freeze filter collection before the asynchronous call.
         var spec = requested with { Filters = requested.Filters?.ToArray(), Sorts = requested.Sorts?.ToArray() };
@@ -294,11 +403,21 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
             var result = await Repository.QueryAsync(spec, token);
             token.ThrowIfCancellationRequested();
             var copies = result.Select(_map.Clone).ToArray();
+            var current = copies.Length == 0 ? null : _map.Clone(copies[0]);
+            var shadow = current is null ? null : _map.Clone(current);
+            NotifyChanging(nameof(ModelItem));
             _items.Clear();
             _items.AddRange(copies);
             CurrentQuery = spec;
             CurrentSqlQuery = null;
-            LoadPosition(Count == 0 ? -1 : 0);
+            _index = copies.Length == 0 ? -1 : 0;
+            _current = current;
+            _shadow = shadow;
+            _isNew = false;
+            _editing = false;
+            RequiresReconciliation = false;
+            SetErrors([]);
+            StateChanged();
             Notify(nameof(CurrentSqlQuery));
             Notify(nameof(IsReadOnlyQuery));
             Notify(nameof(CurrentQuery));
@@ -308,9 +427,9 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     public Task LoadSqlAsync(SqlQuerySpec query, CancellationToken ct = default) =>
         LoadSqlCoreAsync(query, ct, ViewModelOperation.Load);
 
-    private Task LoadSqlCoreAsync(SqlQuerySpec query, CancellationToken ct, ViewModelOperation operation)
+    private Task LoadSqlCoreAsync(SqlQuerySpec query, CancellationToken ct, ViewModelOperation operation, bool reconcile = false)
     {
-        CheckClean();
+        if (reconcile) CheckIdle(); else CheckClean();
         ArgumentNullException.ThrowIfNull(query);
         if (Repository is not ISqlQueryRepository<T> sql)
             throw new NotSupportedException("The selected repository does not support custom SQL.");
@@ -319,10 +438,20 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
             var result = await sql.QuerySqlAsync(query, token);
             token.ThrowIfCancellationRequested();
             var copies = result.Select(_map.Clone).ToArray();
+            var current = copies.Length == 0 ? null : _map.Clone(copies[0]);
+            var shadow = current is null ? null : _map.Clone(current);
+            NotifyChanging(nameof(ModelItem));
             _items.Clear();
             _items.AddRange(copies);
             CurrentSqlQuery = query;
-            LoadPosition(Count == 0 ? -1 : 0);
+            _index = copies.Length == 0 ? -1 : 0;
+            _current = current;
+            _shadow = shadow;
+            _isNew = false;
+            _editing = false;
+            RequiresReconciliation = false;
+            SetErrors([]);
+            StateChanged();
             Notify(nameof(CurrentSqlQuery));
             Notify(nameof(IsReadOnlyQuery));
         });
@@ -331,21 +460,41 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     public Task ReloadAsync(CancellationToken ct = default) =>
         CurrentSqlQuery is { } sql ? LoadSqlCoreAsync(sql, ct, ViewModelOperation.Reload) : LoadCoreAsync(null, ct, ViewModelOperation.Reload);
 
+    /// <summary>Explicitly discard the uncertain local buffer only after a successful reload.</summary>
+    public Task ReconcileAsync(CancellationToken ct = default)
+    {
+        CheckIdle();
+        if (!RequiresReconciliation) return ReloadAsync(ct);
+        return CurrentSqlQuery is { } sql ? LoadSqlCoreAsync(sql, ct, ViewModelOperation.Reload, true) :
+            LoadCoreAsync(null, ct, ViewModelOperation.Reload, true);
+    }
+
     public Task SaveAsync(CancellationToken ct = default)
     {
         CheckIdle();
         CheckWritable();
-        if (_current is null || !IsDirty) return Task.CompletedTask;
-        var item = _map.Clone(_current);
-        var original = _shadow is null ? null : _map.Clone(_shadow);
-        var inserting = _isNew;
+        if (_current is null || !IsDirty) { NoOp(); return Task.CompletedTask; }
         return RunAsync(ViewModelOperation.Save, ct, async token =>
         {
+            var item = _map.Clone(_current!);
+            var original = _shadow is null ? null : _map.Clone(_shadow);
+            var inserting = _isNew;
             var persisted = await Repository.ApplyAndReturnAsync([new(inserting ? ChangeKind.Insert : ChangeKind.Update, item, original)], token);
-            item = _map.Clone(persisted.Single());
-            if (inserting) { _items.Add(item); _index = Count - 1; }
-            else _items[_index] = item;
-            LoadPosition(_index);
+            PublishCommitted(() =>
+            {
+                item = _map.Clone(persisted.Single());
+                var current = _map.Clone(item);
+                var shadow = _map.Clone(item);
+                NotifyChanging(nameof(ModelItem));
+                if (inserting) { _items.Add(item); _index = Count - 1; }
+                else _items[_index] = item;
+                _current = current;
+                _shadow = shadow;
+                _isNew = false;
+                _editing = false;
+                SetErrors([]);
+                StateChanged();
+            });
         });
     }
     /// <summary>Create independent original and editable buffers for a loaded position.</summary>
@@ -384,46 +533,62 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
             pending.Add((edit.Position, new(ChangeKind.Update, _map.Clone(edit.Item), _map.Clone(original))
                 { UpdateMode = UpdateMode.ChangedColumns }));
         }
-        if (pending.Count == 0) return 0;
+        if (pending.Count == 0) { NoOp(); return 0; }
         var changes = pending.Select(x => x.Change).ToArray();
-        await RunAsync(ViewModelOperation.SaveBatch, ct, async token =>
+        var committed = await RunAsync(ViewModelOperation.SaveBatch, ct, async token =>
         {
             var persisted = await repository.ApplyChangedAndReturnAsync(changes, token);
-            if (persisted.Count != pending.Count)
-                throw new InvalidOperationException("Repository returned an unexpected number of committed rows; reload before retrying.");
-            var copies = persisted.Select(_map.Clone).ToArray();
-            // The repository has committed. Do not observe a late cancellation here.
-            var currentAt = pending.FindIndex(x => x.Position == _index);
-            if (currentAt >= 0)
+            PublishCommitted(() =>
             {
-                var current = _map.Clone(copies[currentAt]);
-                var shadow = _map.Clone(current);
-                NotifyChanging(nameof(ModelItem));
-                for (int i = 0; i < pending.Count; i++) _items[pending[i].Position] = copies[i];
-                _current = current;
-                _shadow = shadow;
-                _editing = false;
-                SetErrors([]);
-            }
-            else
-                for (int i = 0; i < pending.Count; i++) _items[pending[i].Position] = copies[i];
-            StateChanged();
+                if (persisted.Count != pending.Count)
+                    throw new InvalidOperationException("Repository returned an unexpected number of committed rows; reload before retrying.");
+                var copies = persisted.Select(_map.Clone).ToArray();
+                // The repository has committed. Do not observe a late cancellation here.
+                var currentAt = pending.FindIndex(x => x.Position == _index);
+                if (currentAt >= 0)
+                {
+                    var current = _map.Clone(copies[currentAt]);
+                    var shadow = _map.Clone(current);
+                    NotifyChanging(nameof(ModelItem));
+                    for (int i = 0; i < pending.Count; i++) _items[pending[i].Position] = copies[i];
+                    _current = current;
+                    _shadow = shadow;
+                    _editing = false;
+                    SetErrors([]);
+                }
+                else
+                    for (int i = 0; i < pending.Count; i++) _items[pending[i].Position] = copies[i];
+                StateChanged();
+            });
         });
-        return pending.Count;
+        return committed ? pending.Count : 0;
     }
 
     public Task DeleteAsync(CancellationToken ct = default)
     {
         CheckClean();
         CheckWritable();
-        if (_current is null) return Task.CompletedTask;
-        var item = _map.Clone(_current);
-        var original = _shadow is null ? null : _map.Clone(_shadow);
+        if (_current is null) { NoOp(); return Task.CompletedTask; }
         return RunAsync(ViewModelOperation.Delete, ct, async token =>
         {
+            var item = _map.Clone(_current!);
+            var original = _shadow is null ? null : _map.Clone(_shadow);
             await Repository.ApplyAsync([new(ChangeKind.Delete, item, original)], token);
-            _items.RemoveAt(_index);
-            LoadPosition(Math.Min(_index, Count - 1));
+            PublishCommitted(() =>
+            {
+                int next = Math.Min(_index, Count - 2);
+                var current = next < 0 ? null : _map.Clone(_items[next >= _index ? next + 1 : next]);
+                var shadow = current is null ? null : _map.Clone(current);
+                NotifyChanging(nameof(ModelItem));
+                _items.RemoveAt(_index);
+                _index = next;
+                _current = current;
+                _shadow = shadow;
+                _isNew = false;
+                _editing = false;
+                SetErrors([]);
+                StateChanged();
+            });
         });
     }
 }
