@@ -5,7 +5,7 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 
 ## Version history
 
-### 0.4.2 — F04.1.3–F04.1.5 (2026-12-27)
+### 0.4.2 — F04.1.3–F04.1.9 (2026-12-27)
 
 - Opt-in incremental Roslyn metadata generator: add the source generator project as an
   analyzer and mark supported POCOs with `[GenerateEntityMetadata]`. It registers typed
@@ -31,8 +31,14 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
   Expanded generated-model regressions PASS at [e278217](https://github.com/gdelgiovine/PasseroFramework-NT/commit/e27821745f75de17564ea8ed69b5cf990f48ac28):
   [Linux](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52087017909),
   [LIVE](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52087017884), 10/10 DBMS/ORM.
-  Exact 0.4.0 benchmark, Core trimmed/native, Dapper fixed query and ORM analyzer results
-  recorded in the evaluation; WASM bootstrap fix pending runtime confirmation.
+  Exact 0.4.0 benchmark recorded in the evaluation. On code head
+  [3a38f30](https://github.com/gdelgiovine/PasseroFramework-NT/commit/3a38f30cdb0570cd63fdaf2fa694a4ed50da6052),
+  [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52087598054)
+  and [LIVE](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52087597987)
+  both passed (10/10 DBMS/ORM). The [deployment run](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52087598010)
+  verified trimmed and native binaries, Dapper fixed SQL and WASM AOT under Node
+  (19 assemblies AOT-compiled, managed smoke executed). ORM audit confirms
+  remaining IL2xxx/IL3xxx warnings and Dapper.AOT generic interceptor incompatibility.
   No end-to-end ORM or UI AOT certification.
 
 ### 0.4.1 — F04.1.1 + F04.1.2 (2026-12-27)
