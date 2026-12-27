@@ -37,6 +37,14 @@ jobs:
         run: |
           dotnet new wasmconsole -n PasseroWasmSmoke -o .wasm-smoke
           cp tests/Passero.Framework.NT.AotSmoke/Program.cs .wasm-smoke/Program.cs
+          host_main=$(find .wasm-smoke -name main.mjs -not -path '*/obj/*' -not -path '*/bin/*' | head -1)
+          test -n "$host_main"
+          cat > "$host_main" <<'JS'
+          import { dotnet } from './_framework/dotnet.js';
+          await dotnet.create();
+          const exitCode = await dotnet.run();
+          if (typeof exitCode === 'number' && exitCode !== 0) process.exitCode = exitCode;
+          JS
           python3 - <<'PY'
           from pathlib import Path
           p=next(Path('.wasm-smoke').glob('*.csproj'))
@@ -46,9 +54,11 @@ jobs:
           </ItemGroup></Project>'''))
           PY
       - name: Run WASM AOT smoke (Node, not the browser UI)
+        shell: bash
         run: |
+          set -o pipefail
           dotnet publish .wasm-smoke -c Release -p:RunAOTCompilation=true -p:WasmBuildNative=true
-          main=$(find .wasm-smoke/bin/Release -name main.mjs -not -path '*/obj/*' | head -1)
+          main=$(find .wasm-smoke/bin/Release -path '*/AppBundle/main.mjs' | head -1)
           test -n "$main"
           (cd "$(dirname "$main")" && node main.mjs) | tee /tmp/passero-wasm.log
           grep -F 'PASS generated metadata ViewModel AOT smoke' /tmp/passero-wasm.log

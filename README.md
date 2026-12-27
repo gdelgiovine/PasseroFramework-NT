@@ -28,7 +28,12 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 - F04.1.6–8: isolated Dapper.AOT fixed typed SQL probe; EF and ORM analyzer audit,
   generated Core/ViewModel trim/native/WASM AOT smoke, and BenchmarkDotNet
   reflection-equivalent vs cached vs generated paths. See [evaluation](docs/F04.1-AOT.md).
-  New probes and expanded generated-model regressions pending CI. No end-to-end ORM or UI AOT certification.
+  Expanded generated-model regressions PASS at [e278217](https://github.com/gdelgiovine/PasseroFramework-NT/commit/e27821745f75de17564ea8ed69b5cf990f48ac28):
+  [Linux](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52087017909),
+  [LIVE](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52087017884), 10/10 DBMS/ORM.
+  Exact 0.4.0 benchmark, Core trimmed/native, Dapper fixed query and ORM analyzer results
+  recorded in the evaluation; WASM bootstrap fix pending runtime confirmation.
+  No end-to-end ORM or UI AOT certification.
 
 ### 0.4.1 — F04.1.1 + F04.1.2 (2026-12-27)
 
