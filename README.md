@@ -5,6 +5,29 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 
 ## Version history
 
+### 0.6.0 — F06 (proposed)
+
+- Atomic, changed-column updates of detached ViewModel rows: capture edits with
+  `CreateBatchEdit(position)`, modify each `Item`, then call
+  `SaveBatchAsync(edits, cancellationToken)`. Unchanged rows are skipped; duplicate
+  positions, stale local shadows, dirty current buffers and custom SQL results are rejected.
+- Both Dapper and EF Core implement `IPartialUpdateRepository<T>`. Partial updates
+  write only changed application columns (including mutable keys), plus a required
+  managed version; original keys/tokens remain the predicates. Full persisted rows
+  are refreshed inside the transaction and published only after successful commit.
+  Existing single-row SaveAsync and default full-column Change<T> writes are unchanged.
+- Batch edits cover loaded rows only, not insert/delete or cross-repository transactions.
+  Detached edit objects remain caller-owned; discard them to undo before saving.
+  No automatic retry after uncertain commit, no multi-Model UoW or UI changes.
+  Without a concurrency token, concurrent writes to the same changed column remain
+  last-writer-wins. Read-back adds one query per changed row; this is atomic batch
+  persistence, not provider-specific bulk SQL.
+- F06 regressions added to SQLite and LIVE suites (partial SET, external column
+  preservation, stale shadow/duplicate position, rollback, generated values, key changes,
+  and cancellation/publication boundary). CI pending; no new tests claimed passed.
+  See [F06 implementation](docs/F06-BatchUpdate.md).
+
+
 ### 0.5.0 — F05 (2026-12-27)
 
 - Portable ViewModel state and operation enums, explicit BeginEdit/CancelEdit,
@@ -464,4 +487,5 @@ Use a new empty disposable database only. The suite creates tables and clears it
 own rows between engines; it is not intended for any production or shared database.
 No production credentials or external database services are required. The CI
 removes containers and volumes even after a failure.
+
 
