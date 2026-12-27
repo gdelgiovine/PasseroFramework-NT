@@ -5,6 +5,20 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 
 ## Version history
 
+### 0.13.0 — F13 (2026-12-27; proposed)
+
+- Non-visual ViewModel lifecycle with monotonic veto, typed transition outcomes,
+  validation notifications, observer failure isolation and explicit reconciliation
+  after uncertain commit or committed-but-unpublished result.
+- Optional per-factory persistence interceptor: before write (detached snapshots),
+  after validation, before commit and terminal completion. Identical Dapper/EF
+  standalone and UoW semantics; F08 dependent keys bound before hooks/validation.
+  Known commit is not reverted by observer/cleanup errors, no implicit retry.
+- Existing APIs and UI untouched. F14 DI, F16 security, F20 performance and F21
+  deployment audit remain separate. See [F13 implementation](docs/F13-Lifecycle.md).
+- Tests added to existing Linux/SQLite, LIVE and Core AOT smoke suites. CI pending,
+  no new results claimed; historical F08 evidence below is for the prior commit.
+
 ### 0.8.0 — F08 (2026-12-27)
 
 - Explicit multi-level Master/Detail in the F07 transaction:

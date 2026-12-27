@@ -24,6 +24,8 @@ if (args is ["--reflection-accessors"])
 MetadataTests.Run();
 GeneratedMetadataTests.Run();
 await ViewModelStateTests.RunAsync();
+await LifecycleTests.RunStateAsync();
+await LifecycleTests.RunBoundaryAsync();
 await BatchUpdateTests.RunPublicationAsync();
 await UnitOfWorkTests.RunStateTestsAsync();
 
@@ -103,6 +105,7 @@ foreach (var engine in Enum.GetValues<OrmEngine>())
         await Throws(() => repo.ApplyAsync([new(ChangeKind.Delete, new() { Id = 77 })]), "Missing delete must fail");
         IRepositoryFactory other = engine == OrmEngine.Dapper ? new EfRepositoryFactory(options) : new DapperRepositoryFactory(options);
         await BatchUpdateTests.RunAsync(repo, other.Create<Customer>());
+        await LifecycleTests.RunProviderAsync(options, engine);
         Console.WriteLine($"PASS SQLite CRUD/MVVM/batch: {engine}");
     }
     finally { File.Delete(path); }

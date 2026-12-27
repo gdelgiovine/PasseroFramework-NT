@@ -54,6 +54,7 @@ public interface IRepositoryFactory
 }
 public sealed record DatabaseOptions(DatabaseProvider Provider, string ConnectionString, int CommandTimeout = 30)
 {
+    public IPersistenceInterceptor? PersistenceInterceptor { get; init; }
     public override string ToString() => $"DatabaseOptions {{ Provider = {Provider}, CommandTimeout = {CommandTimeout}, ConnectionString = [redacted] }}";
     public void Validate()
     {

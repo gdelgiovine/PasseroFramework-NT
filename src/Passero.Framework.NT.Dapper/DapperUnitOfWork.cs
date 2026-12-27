@@ -10,6 +10,7 @@ public sealed class DapperUnitOfWork : UnitOfWork
     {
         options.Validate();
         _options = options;
+        PersistenceInterceptor = options.PersistenceInterceptor;
     }
 
     protected override async Task<IUnitOfWorkTransaction> BeginTransactionAsync(CancellationToken ct)
@@ -33,6 +34,9 @@ public sealed class DapperUnitOfWork : UnitOfWork
     {
         public Task<IReadOnlyList<T>> ApplyAsync<T>(IReadOnlyList<Change<T>> changes, CancellationToken ct) where T : class, new() =>
             new DapperRepository<T>(options).ApplyInTransactionAsync(connection, transaction, changes, ct);
+
+        public Task<IReadOnlyList<T>> ApplyAsync<T>(IReadOnlyList<Change<T>> changes, Func<CancellationToken, ValueTask>? validated, CancellationToken ct) where T : class, new() =>
+            new DapperRepository<T>(options).ApplyInTransactionAsync(connection, transaction, changes, ct, validated);
 
         public Task CommitAsync(CancellationToken ct) => transaction.CommitAsync(ct);
         public Task RollbackAsync(CancellationToken ct) => transaction.RollbackAsync(ct);
