@@ -10,10 +10,11 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Passero.Framework.NT.EntityFramework;
 
-public sealed class EfRepositoryFactory(DatabaseOptions options) : IRepositoryFactory, ISqlQueryRepositoryFactory
+public sealed class EfRepositoryFactory(DatabaseOptions options) : IUnitOfWorkFactory, ISqlQueryRepositoryFactory
 {
     public IPasseroRepository<T> Create<T>() where T : class, new() =>
         new EfRepository<T>(() => new PasseroDbContext<T>(CreateOptions<T>(options)), new EfSqlQueryRepository<T>(options));
+    public UnitOfWork CreateUnitOfWork() => new EfUnitOfWork(options);
     public ISqlQueryRepository<T> CreateSqlQuery<T>() where T : class, new() => new EfSqlQueryRepository<T>(options);
     public static DbContextOptions<PasseroDbContext<T>> CreateOptions<T>(DatabaseOptions options) where T : class, new()
     {
@@ -183,6 +184,22 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
         ValidateGeneratedMapping(db);
         bool oracleQuotedAlias = RequiresOracleAliasWrite(db);
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
+        var results = await ApplyPreparedAsync(db, batch, oracleQuotedAlias, cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+        return results;
+    }
+
+    internal Task<IReadOnlyList<T>> ApplyInTransactionAsync(DbContext db, IReadOnlyList<Change<T>> changes,
+        CancellationToken cancellationToken)
+    {
+        var batch = changes.Select(_map.PrepareChange).ToArray();
+        ValidateGeneratedMapping(db);
+        return ApplyPreparedAsync(db, batch, RequiresOracleAliasWrite(db), cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<T>> ApplyPreparedAsync(DbContext db, Change<T>[] batch,
+        bool oracleQuotedAlias, CancellationToken cancellationToken)
+    {
         try
         {
             foreach (var change in batch)
@@ -222,7 +239,6 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
                 }
                 db.ChangeTracker.Clear();
             }
-            await tx.CommitAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException ex)
         {

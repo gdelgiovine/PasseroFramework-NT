@@ -88,6 +88,8 @@ internal static class LiveTests
             await GeneratedAsync(factory, other, provider);
             Console.WriteLine("  Mutable primary keys / original shadows");
             await MutableKeyTests.RunAsync(factory, other);
+            Console.WriteLine("  F07 shared multi-model transaction");
+            await UnitOfWorkTests.RunAsync((IUnitOfWorkFactory)factory, other);
             Console.WriteLine($"PASS LIVE {provider}/{engine}: CRUD, MVVM, QBE, paging, identity, composite keys, validation, decimal, concurrency, generated values, rollback");
             // Only tables created by this invocation are cleared; never drop or modify an existing schema.
             var dialect = new SqlDialect(provider);

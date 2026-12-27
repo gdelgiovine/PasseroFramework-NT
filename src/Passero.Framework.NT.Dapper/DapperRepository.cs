@@ -9,9 +9,10 @@ using Oracle.ManagedDataAccess.Client;
 
 namespace Passero.Framework.NT.Dapper;
 
-public sealed class DapperRepositoryFactory(DatabaseOptions options) : IRepositoryFactory, ISqlQueryRepositoryFactory
+public sealed class DapperRepositoryFactory(DatabaseOptions options) : IUnitOfWorkFactory, ISqlQueryRepositoryFactory
 {
     public IPasseroRepository<T> Create<T>() where T : class, new() => new DapperRepository<T>(options);
+    public UnitOfWork CreateUnitOfWork() => new DapperUnitOfWork(options);
     public ISqlQueryRepository<T> CreateSqlQuery<T>() where T : class, new() => new DapperSqlQueryRepository<T>(options);
 }
 
@@ -27,15 +28,7 @@ public sealed class DapperRepository<T> : IPartialUpdateRepository<T>, ISqlQuery
         _dialect = new(options.Provider);
     }
     private DbConnection CreateConnection() => CreateConnection(_options);
-    internal static DbConnection CreateConnection(DatabaseOptions options) => options.Provider switch
-    {
-        DatabaseProvider.SqlServer => new SqlConnection(options.ConnectionString),
-        DatabaseProvider.Oracle => new OracleConnection(options.ConnectionString) { BindByName = true },
-        DatabaseProvider.MySql => new MySqlConnection(options.ConnectionString),
-        DatabaseProvider.PostgreSql => new NpgsqlConnection(options.ConnectionString),
-        DatabaseProvider.Sqlite => new SqliteConnection(options.ConnectionString),
-        _ => throw new ArgumentOutOfRangeException()
-    };
+    internal static DbConnection CreateConnection(DatabaseOptions options) => DapperConnectionFactory.Create(options);
     public (string Sql, DynamicParameters Parameters) BuildQuery(QuerySpec query)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -137,6 +130,18 @@ public sealed class DapperRepository<T> : IPartialUpdateRepository<T>, ISqlQuery
         await using var connection = CreateConnection();
         await connection.OpenAsync(cancellationToken);
         await using var tx = await connection.BeginTransactionAsync(cancellationToken);
+        var results = await ApplyPreparedAsync(connection, tx, batch, cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+        return results;
+    }
+
+    internal Task<IReadOnlyList<T>> ApplyInTransactionAsync(DbConnection connection, DbTransaction tx,
+        IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken) =>
+        ApplyPreparedAsync(connection, tx, changes.Select(_map.PrepareChange).ToArray(), cancellationToken);
+
+    private async Task<IReadOnlyList<T>> ApplyPreparedAsync(DbConnection connection, DbTransaction tx,
+        Change<T>[] batch, CancellationToken cancellationToken)
+    {
         foreach (var change in batch)
         {
             var (sql, args) = BuildChange(change);
@@ -184,7 +189,6 @@ public sealed class DapperRepository<T> : IPartialUpdateRepository<T>, ISqlQuery
                 _map.ApplyPersistedValues(change.Item, refreshed, change);
             }
         }
-        await tx.CommitAsync(cancellationToken);
         return batch.Select(c => c.Item).ToArray();
     }
     private (string, DynamicParameters) BuildChange(Change<T> change)
@@ -246,4 +250,17 @@ public sealed class DapperRepository<T> : IPartialUpdateRepository<T>, ISqlQuery
         var pairs = columns.Zip(values, (column, value) => $"{column} = {value}");
         return ($"UPDATE {Table} SET {string.Join(", ", pairs)} WHERE {where}", args);
     }
+}
+
+internal static class DapperConnectionFactory
+{
+    internal static DbConnection Create(DatabaseOptions options) => options.Provider switch
+    {
+        DatabaseProvider.SqlServer => new SqlConnection(options.ConnectionString),
+        DatabaseProvider.Oracle => new OracleConnection(options.ConnectionString) { BindByName = true },
+        DatabaseProvider.MySql => new MySqlConnection(options.ConnectionString),
+        DatabaseProvider.PostgreSql => new NpgsqlConnection(options.ConnectionString),
+        DatabaseProvider.Sqlite => new SqliteConnection(options.ConnectionString),
+        _ => throw new ArgumentOutOfRangeException()
+    };
 }

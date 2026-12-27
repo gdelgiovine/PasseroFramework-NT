@@ -5,6 +5,42 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 
 ## Version history
 
+### 0.7.0 — F07 (2026-12-27)
+
+- `IUnitOfWorkFactory.CreateUnitOfWork()`, ordered typed
+  `Enqueue<T>(changes)` and one `CommitAsync()` for multiple models using the
+  same ORM, database options, physical connection and transaction. Dapper shares
+  its connection/transaction; EF creates typed contexts enlisted in one
+  relational transaction without owning its connection. Existing CRUD APIs and
+  F06 changed-column behavior are retained.
+- Inputs are snapshotted when queued. Typed `UnitOfWorkResult<T>.Values` and
+  generated keys/tokens are inaccessible before successful commit and return
+  detached copies. A failure rolls back the entire unit without publishing.
+- Single-use state machine, explicit pre-execution Rollback/disposal, cooperative
+  cancellation before commit, no retry after an attempted commit. A failed
+  commit response reports `CommitOutcomeUnknown`; reconcile database state
+  before any retry. Cleanup errors do not hide the primary failure.
+- Scope: writes to one database, one ORM, ordered homogeneous batches of multiple
+  model types; no distributed/cross-ORM transactions, transactional query API,
+  dependency on provisional generated keys, automatic ViewModel integration,
+  or UI changes. Generated-key master/detail propagation is F08.
+- SQLite and LIVE tests for multi-model writes, stale rollback, generated
+  results, partial updates, mutable keys, cancellation and single-use behavior;
+  deterministic ambiguous-commit tests and Core AOT smoke. Verified at code head
+  [83cf538](https://github.com/gdelgiovine/PasseroFramework-NT/commit/83cf5386e1f74313d43205e9c00f74f441f57ba2):
+  [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52093746803),
+  [LIVE integration](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52093746876),
+  and [deployment/benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52093746718)
+  all passed (10/10 jobs; 10/10 DBMS/ORM combinations including SQLite).
+  Full solution, both metadata configurations, both samples, trimmed/native Core
+  and Node WASM AOT smoke including F07, and Dapper fixed-query probe passed.
+  Solution build: 13 warnings, no errors. ORM audit: 34 warnings, no errors,
+  including IL2026/IL3050 in EF UnitOfWork context creation. Core AOT smoke uses
+  a test provider; end-to-end ORM AOT, graphical UI and UoW-specific performance
+  are not certified.
+  See [F07 implementation](docs/F07-UnitOfWork.md).
+
+
 ### 0.6.0 — F06 (2026-12-27)
 
 - Atomic, changed-column updates of detached ViewModel rows: capture edits with
@@ -440,7 +476,7 @@ This is a new API, not a binary-compatible port. The design follows the source
 framework's generic ViewModel, repository abstraction, shadow state, DataNavigator,
 and QBE idea, but decouples UI and database technologies. No source project is modified.
 The current release implements typed QBE criteria at the data layer, not a graphical QBEForm.
-Roadmap: multi-entity units of work,
+Roadmap: multi-level master/detail with generated-key propagation,
 authorization hooks, QBEForm/QBEReport, visual demos and UI runtime tests.
 
 Verified on 2026-12-26 at code commit [92ce03c](https://github.com/gdelgiovine/PasseroFramework-NT/commit/92ce03c5945fc86f1dd1d9f31757c6f88e6d47e3): the [full Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52009748318) and the [LIVE matrix](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52009748391) both passed. The first run exposed MySQL binary logging restrictions on triggers and Oracle virtual-column length; both fixture corrections passed the rerun.
@@ -495,5 +531,6 @@ Use a new empty disposable database only. The suite creates tables and clears it
 own rows between engines; it is not intended for any production or shared database.
 No production credentials or external database services are required. The CI
 removes containers and volumes even after a failure.
+
 
 

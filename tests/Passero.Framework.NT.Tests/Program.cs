@@ -25,6 +25,7 @@ MetadataTests.Run();
 GeneratedMetadataTests.Run();
 await ViewModelStateTests.RunAsync();
 await BatchUpdateTests.RunPublicationAsync();
+await UnitOfWorkTests.RunStateTestsAsync();
 
 if (args.Length != 0)
 {
@@ -108,6 +109,7 @@ foreach (var engine in Enum.GetValues<OrmEngine>())
 }
 
 await AdvancedTests.RunAsync();
+await UnitOfWorkTests.RunSqliteAsync();
 await AnnotationTests.RunAsync();
 await GeneratedColumnTests.RunAsync();
 await MutableKeyTests.RunSqliteAsync();
