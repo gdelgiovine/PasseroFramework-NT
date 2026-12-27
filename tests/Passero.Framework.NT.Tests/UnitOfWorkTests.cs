@@ -45,6 +45,7 @@ internal static class UnitOfWorkTests
                 IRepositoryFactory other = engine == OrmEngine.Dapper ? new EfRepositoryFactory(options) : new DapperRepositoryFactory(options);
                 await RunAsync(factory, other);
                 await MasterDetailTests.RunAsync(factory, other);
+                await SecurityTests.RunProviderAsync(options, engine);
             }
             finally { File.Delete(path); }
         }

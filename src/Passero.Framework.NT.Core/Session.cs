@@ -35,6 +35,8 @@ public sealed class PasseroSession : IAsyncDisposable
     {
         Context = context ?? throw new ArgumentNullException(nameof(context));
         _factory = factory ?? throw new ArgumentNullException(nameof(factory));
+        if (factory is IAuthorizationBoundFactory { AuthorizationIdentity: { } identity } && identity != context)
+            throw new PasseroAuthorizationException();
         _token = _lifetime.Token;
     }
     public PasseroSessionContext Context { get; }

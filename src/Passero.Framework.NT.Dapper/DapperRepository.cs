@@ -9,14 +9,15 @@ using Oracle.ManagedDataAccess.Client;
 
 namespace Passero.Framework.NT.Dapper;
 
-public sealed class DapperRepositoryFactory(DatabaseOptions options) : IUnitOfWorkFactory, ISqlQueryRepositoryFactory
+public sealed class DapperRepositoryFactory(DatabaseOptions options) : IUnitOfWorkFactory, ISqlQueryRepositoryFactory, IAuthorizationBoundFactory
 {
+    public PasseroSessionContext? AuthorizationIdentity => options.Authorization?.Identity;
     public IPasseroRepository<T> Create<T>() where T : class, new() => new DapperRepository<T>(options);
     public UnitOfWork CreateUnitOfWork() => new DapperUnitOfWork(options);
     public ISqlQueryRepository<T> CreateSqlQuery<T>() where T : class, new() => new DapperSqlQueryRepository<T>(options);
 }
 
-public sealed class DapperRepository<T> : IPartialUpdateRepository<T>, ISqlQueryRepository<T> where T : class, new()
+public sealed class DapperRepository<T> : IPartialUpdateRepository<T>, ISqlQueryRepository<T>, IRepositoryAuthorization where T : class, new()
 {
     private readonly DatabaseOptions _options;
     private readonly EntityMap<T> _map = EntityMap<T>.Instance;
@@ -27,11 +28,13 @@ public sealed class DapperRepository<T> : IPartialUpdateRepository<T>, ISqlQuery
         _options = options;
         _dialect = new(options.Provider);
     }
+    public bool CanAccess(DataOperation operation) => _options.Authorization?.CanAccess<T>(operation) ?? true;
     private DbConnection CreateConnection() => CreateConnection(_options);
     internal static DbConnection CreateConnection(DatabaseOptions options) => DapperConnectionFactory.Create(options);
     public (string Sql, DynamicParameters Parameters) BuildQuery(QuerySpec query)
     {
         ArgumentNullException.ThrowIfNull(query);
+        if (_options.Authorization is { } security) query = security.Restrict<T>(query);
         if (query.UsesAdvancedCriteria) return BuildAdvancedQuery(query);
         _map.ValidateQuery(query);
         var parameters = new DynamicParameters();
@@ -134,13 +137,14 @@ public sealed class DapperRepository<T> : IPartialUpdateRepository<T>, ISqlQuery
             {
                 await connection.OpenAsync(ct);
                 var tx = await connection.BeginTransactionAsync(ct);
+                var checks = new AuthorizationChecks();
                 return new(
-                    token => ApplyPreparedAsync(connection, tx, batch, token),
+                    token => ApplyPreparedAsync(connection, tx, batch, token, checks),
                     tx.CommitAsync, tx.RollbackAsync, async () =>
                     {
                         try { await tx.DisposeAsync(); }
                         finally { await connection.DisposeAsync(); }
-                    });
+                    }, checks.Recheck);
             }
             catch
             {
@@ -151,20 +155,22 @@ public sealed class DapperRepository<T> : IPartialUpdateRepository<T>, ISqlQuery
     }
 
     internal async Task<IReadOnlyList<T>> ApplyInTransactionAsync(DbConnection connection, DbTransaction tx,
-        IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken, Func<CancellationToken, ValueTask>? validated = null)
+        IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken, Func<CancellationToken, ValueTask>? validated = null, AuthorizationChecks? checks = null)
     {
         var batch = changes.Select(_map.PrepareChange).ToArray();
         if (validated is not null) await validated(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        return await ApplyPreparedAsync(connection, tx, batch, cancellationToken);
+        return await ApplyPreparedAsync(connection, tx, batch, cancellationToken, checks);
     }
 
     private async Task<IReadOnlyList<T>> ApplyPreparedAsync(DbConnection connection, DbTransaction tx,
-        Change<T>[] batch, CancellationToken cancellationToken)
+        Change<T>[] batch, CancellationToken cancellationToken, AuthorizationChecks? checks)
     {
         foreach (var change in batch)
         {
-            var (sql, args) = BuildChange(change);
+            var authorization = _options.Authorization?.AuthorizeWrite(change);
+            if (authorization is not null) (checks ?? throw new InvalidOperationException("Missing authorization boundary.")).Add(authorization.Recheck);
+            var (sql, args) = BuildChange(change, authorization);
             var cmd = new CommandDefinition(sql, args, tx, _options.CommandTimeout, cancellationToken: cancellationToken);
             if (change.Kind == ChangeKind.Insert && _map.Identity is { } identity)
             {
@@ -193,7 +199,7 @@ public sealed class DapperRepository<T> : IPartialUpdateRepository<T>, ISqlQuery
                 var count = await connection.ExecuteAsync(cmd);
                 if (count != 1) throw new DBConcurrencyException($"Expected one affected row, got {count}.");
             }
-            if (change.Kind != ChangeKind.Delete && (_map.RequiresRefresh || change.UpdateMode == UpdateMode.ChangedColumns))
+            if (change.Kind != ChangeKind.Delete && (_map.RequiresRefresh || change.UpdateMode == UpdateMode.ChangedColumns || authorization is not null))
             {
                 var predicates = new List<string>();
                 var refreshArgs = new DynamicParameters();
@@ -203,15 +209,28 @@ public sealed class DapperRepository<T> : IPartialUpdateRepository<T>, ISqlQuery
                     predicates.Add($"{_dialect.Quote(_map.Column(key))} = {_dialect.Parameter(name)}");
                     refreshArgs.Add(name, _map.GetValue(key, change.Item));
                 }
-                var refreshed = await connection.QuerySingleAsync<T>(new CommandDefinition(
+                AppendScope(authorization, predicates, refreshArgs);
+                var refreshed = await connection.QuerySingleOrDefaultAsync<T>(new CommandDefinition(
                     $"SELECT {SelectColumns} FROM {Table} WHERE {string.Join(" AND ", predicates)}",
                     refreshArgs, tx, _options.CommandTimeout, cancellationToken: cancellationToken));
+                if (refreshed is null) throw new DBConcurrencyException("The persisted row could not be reloaded.");
+                authorization?.CheckRow(refreshed);
                 _map.ApplyPersistedValues(change.Item, refreshed, change);
             }
         }
         return batch.Select(c => c.Item).ToArray();
     }
-    private (string, DynamicParameters) BuildChange(Change<T> change)
+    private void AppendScope(WriteAuthorization<T>? authorization, List<string> predicates, DynamicParameters args)
+    {
+        if (authorization is null) return;
+        foreach (var filter in authorization.Scope)
+        {
+            var name = $"auth{predicates.Count}";
+            predicates.Add($"{_dialect.Quote(_map.Column(_map.Property(filter.Property)))} = {_dialect.Parameter(name)}");
+            args.Add(name, filter.Value);
+        }
+    }
+    private (string, DynamicParameters) BuildChange(Change<T> change, WriteAuthorization<T>? authorization)
     {
         var args = new DynamicParameters();
         var predicates = new List<string>();
@@ -230,6 +249,7 @@ public sealed class DapperRepository<T> : IPartialUpdateRepository<T>, ISqlQuery
                     dbType: version == _map.Timestamp ? DbType.Binary : null);
             }
         }
+        if (change.Kind != ChangeKind.Insert) AppendScope(authorization, predicates, args);
         var where = string.Join(" AND ", predicates);
         if (change.Kind == ChangeKind.Delete) return ($"DELETE FROM {Table} WHERE {where}", args);
         var properties = change.Kind == ChangeKind.Insert ? _map.Insertable.ToArray() : _map.UpdateProperties(change).ToArray();

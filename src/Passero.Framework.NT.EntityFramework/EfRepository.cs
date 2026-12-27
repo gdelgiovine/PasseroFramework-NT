@@ -10,10 +10,11 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Passero.Framework.NT.EntityFramework;
 
-public sealed class EfRepositoryFactory(DatabaseOptions options) : IUnitOfWorkFactory, ISqlQueryRepositoryFactory
+public sealed class EfRepositoryFactory(DatabaseOptions options) : IUnitOfWorkFactory, ISqlQueryRepositoryFactory, IAuthorizationBoundFactory
 {
+    public PasseroSessionContext? AuthorizationIdentity => options.Authorization?.Identity;
     public IPasseroRepository<T> Create<T>() where T : class, new() =>
-        new EfRepository<T>(() => new PasseroDbContext<T>(CreateOptions<T>(options)), new EfSqlQueryRepository<T>(options)) { PersistenceInterceptor = options.PersistenceInterceptor };
+        new EfRepository<T>(() => new PasseroDbContext<T>(CreateOptions<T>(options)), new EfSqlQueryRepository<T>(options)) { PersistenceInterceptor = options.PersistenceInterceptor, Authorization = options.Authorization };
     public UnitOfWork CreateUnitOfWork() => new EfUnitOfWork(options);
     public ISqlQueryRepository<T> CreateSqlQuery<T>() where T : class, new() => new EfSqlQueryRepository<T>(options);
     public static DbContextOptions<PasseroDbContext<T>> CreateOptions<T>(DatabaseOptions options) where T : class, new()
@@ -74,14 +75,17 @@ public sealed class PasseroDbContext<T>(DbContextOptions<PasseroDbContext<T>> op
 }
 
 /// <summary>Fresh context per operation, with detached results and atomic batches.</summary>
-public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRepository<T>? sqlRepository) : IPartialUpdateRepository<T>, ISqlQueryRepository<T> where T : class, new()
+public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRepository<T>? sqlRepository) : IPartialUpdateRepository<T>, ISqlQueryRepository<T>, IRepositoryAuthorization where T : class, new()
 {
     public EfRepository(Func<DbContext> contextFactory) : this(contextFactory, null) { }
     public IPersistenceInterceptor? PersistenceInterceptor { get; init; }
+    public DataAuthorization? Authorization { get; init; }
+    public bool CanAccess(DataOperation operation) => Authorization?.CanAccess<T>(operation) ?? true;
     private readonly EntityMap<T> _map = EntityMap<T>.Instance;
     public async Task<IReadOnlyList<T>> QueryAsync(QuerySpec query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
+        if (Authorization is { } security) query = security.Restrict<T>(query);
         var advanced = query.UsesAdvancedCriteria ? QueryCompiler<T>.ForEntity(query) : null;
         if (advanced is null) _map.ValidateQuery(query);
         await using var db = contextFactory();
@@ -160,9 +164,13 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
         Expression<Func<TValue>> closure = () => value;
         return closure.Body;
     }
-    public Task<IReadOnlyList<T>> QuerySqlAsync(SqlQuerySpec query, CancellationToken cancellationToken = default) =>
-        (sqlRepository ?? throw new NotSupportedException("Supply an explicit SQL projection repository when using a custom context factory."))
+    public Task<IReadOnlyList<T>> QuerySqlAsync(SqlQuerySpec query, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        Authorization?.AuthorizeSql<T>(query);
+        return (sqlRepository ?? throw new NotSupportedException("Supply an explicit SQL projection repository when using a custom context factory."))
             .QuerySqlAsync(query, cancellationToken);
+    }
 
     public async Task ApplyAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken = default)
         => _ = await ApplyAndReturnAsync(changes, cancellationToken);
@@ -189,13 +197,14 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
                 ValidateGeneratedMapping(db);
                 bool oracleQuotedAlias = RequiresOracleAliasWrite(db);
                 var tx = await db.Database.BeginTransactionAsync(ct);
+                var checks = new AuthorizationChecks();
                 return new(
-                    token => ApplyPreparedAsync(db, batch, oracleQuotedAlias, token),
+                    token => ApplyPreparedAsync(db, batch, oracleQuotedAlias, token, checks),
                     tx.CommitAsync, tx.RollbackAsync, async () =>
                     {
                         try { await tx.DisposeAsync(); }
                         finally { await db.DisposeAsync(); }
-                    });
+                    }, checks.Recheck);
             }
             catch
             {
@@ -206,25 +215,27 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
     }
 
     internal async Task<IReadOnlyList<T>> ApplyInTransactionAsync(DbContext db, IReadOnlyList<Change<T>> changes,
-        CancellationToken cancellationToken, Func<CancellationToken, ValueTask>? validated = null)
+        CancellationToken cancellationToken, Func<CancellationToken, ValueTask>? validated = null, AuthorizationChecks? checks = null)
     {
         var batch = changes.Select(_map.PrepareChange).ToArray();
         ValidateGeneratedMapping(db);
         if (validated is not null) await validated(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        return await ApplyPreparedAsync(db, batch, RequiresOracleAliasWrite(db), cancellationToken);
+        return await ApplyPreparedAsync(db, batch, RequiresOracleAliasWrite(db), cancellationToken, checks);
     }
 
     private async Task<IReadOnlyList<T>> ApplyPreparedAsync(DbContext db, Change<T>[] batch,
-        bool oracleQuotedAlias, CancellationToken cancellationToken)
+        bool oracleQuotedAlias, CancellationToken cancellationToken, AuthorizationChecks? checks)
     {
         try
         {
             foreach (var change in batch)
             {
-                if (_map.HasKeyChange(change) || oracleQuotedAlias)
+                var authorization = Authorization?.AuthorizeWrite(change);
+                if (authorization is not null) (checks ?? throw new InvalidOperationException("Missing authorization boundary.")).Add(authorization.Recheck);
+                if (_map.HasKeyChange(change) || oracleQuotedAlias || authorization is not null && change.Kind != ChangeKind.Insert)
                 {
-                    await ApplyRelationalAsync(db, change, cancellationToken);
+                    await ApplyRelationalAsync(db, change, cancellationToken, authorization);
                     continue;
                 }
                 switch (change.Kind)
@@ -245,7 +256,9 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
                 }
                 if (await db.SaveChangesAsync(cancellationToken) != 1)
                     throw new DBConcurrencyException("Expected one changed entity.");
-                if (change.Kind != ChangeKind.Delete && (_map.RequiresRefresh || change.UpdateMode == UpdateMode.ChangedColumns))
+                if (authorization is not null && change.Kind != ChangeKind.Delete)
+                    await RefreshAuthorizedAsync(db, change, authorization, cancellationToken);
+                else if (change.Kind != ChangeKind.Delete && (_map.RequiresRefresh || change.UpdateMode == UpdateMode.ChangedColumns))
                 {
                     var refreshed = db.Entry(change.Item);
                     // Do not trust generated values returned by the DML statement: AFTER triggers
@@ -287,7 +300,7 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
     // semantics; for Oracle quoted aliases the same relational path also avoids
     // invalid provider-generated PL/SQL. Use EF metadata, typed parameters and
     // the existing EF transaction. Never interpolate caller values in SQL.
-    private async Task ApplyRelationalAsync(DbContext db, Change<T> change, CancellationToken ct)
+    private async Task ApplyRelationalAsync(DbContext db, Change<T> change, CancellationToken ct, WriteAuthorization<T>? authorization)
     {
         var entity = db.Model.FindEntityType(typeof(T)) ??
             throw new InvalidOperationException("The supplied DbContext does not map this entity.");
@@ -335,6 +348,8 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
             var predicates = _map.Keys.Select(p => Assignment(p, _map.GetValue(p, change.Original ?? change.Item))).ToList();
             if (_map.ConcurrencyToken is { } token)
                 predicates.Add(Assignment(token, _map.GetValue(token, change.Original!)));
+            if (authorization is not null)
+                predicates.AddRange(authorization.Scope.Select(s => Assignment(_map.Property(s.Property), s.Value)));
             var where = string.Join(" AND ", predicates);
             statement = change.Kind == ChangeKind.Delete ? $"DELETE FROM {target} WHERE {where}"
                 : $"UPDATE {target} SET {string.Join(", ", sets)} WHERE {where}";
@@ -351,7 +366,9 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
             long key = returned is OracleDecimal number ? Convert.ToInt64(number.Value) : Convert.ToInt64(returned);
             _map.SetValue(generatedIdentity, change.Item, generatedIdentity.PropertyType == typeof(int) ? (object)checked((int)key) : key);
         }
-        if (change.Kind != ChangeKind.Delete && (_map.RequiresRefresh || change.UpdateMode == UpdateMode.ChangedColumns))
+        if (authorization is not null && change.Kind != ChangeKind.Delete)
+            await RefreshAuthorizedAsync(db, change, authorization, ct);
+        else if (change.Kind != ChangeKind.Delete && (_map.RequiresRefresh || change.UpdateMode == UpdateMode.ChangedColumns))
         {
             var keys = _map.Keys.Select(p => _map.GetValue(p, change.Item)).ToArray();
             var persisted = await db.Set<T>().FindAsync(keys, ct) ??
@@ -359,6 +376,28 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
             _map.ApplyPersistedValues(change.Item, persisted, change);
             db.ChangeTracker.Clear();
         }
+    }
+
+    private async Task RefreshAuthorizedAsync(DbContext db, Change<T> change, WriteAuthorization<T> authorization, CancellationToken ct)
+    {
+        var entity = Expression.Parameter(typeof(T), "e");
+        Expression? predicate = null;
+        void Add(PropertyInfo p, object? value)
+        {
+            var property = Expression.Property(entity, p);
+            Expression rhs = value is null ? Expression.Constant(null, p.PropertyType) :
+                Expression.Convert(CapturedValue(value), p.PropertyType);
+            var clause = Expression.Equal(property, rhs);
+            predicate = predicate is null ? clause : Expression.AndAlso(predicate, clause);
+        }
+        foreach (var key in _map.Keys) Add(key, _map.GetValue(key, change.Item));
+        foreach (var scope in authorization.Scope) Add(_map.Property(scope.Property), scope.Value);
+        var persisted = await db.Set<T>().AsNoTracking()
+            .SingleOrDefaultAsync(Expression.Lambda<Func<T, bool>>(predicate!, entity), ct)
+            ?? throw new DBConcurrencyException("The persisted row could not be reloaded.");
+        authorization.CheckRow(persisted);
+        _map.ApplyPersistedValues(change.Item, persisted, change);
+        db.ChangeTracker.Clear();
     }
 
     private void ValidateGeneratedMapping(DbContext db)

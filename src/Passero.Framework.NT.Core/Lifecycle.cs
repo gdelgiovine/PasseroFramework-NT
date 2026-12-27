@@ -68,7 +68,7 @@ internal sealed record StandaloneTransaction<T>(
     Func<CancellationToken, Task<IReadOnlyList<T>>> Write,
     Func<CancellationToken, Task> Commit,
     Func<CancellationToken, Task> Rollback,
-    Func<ValueTask> Dispose) where T : class, new();
+    Func<ValueTask> Dispose, Action? RecheckAuthorization = null) where T : class, new();
 
 internal static class StandalonePersistence
 {
@@ -100,6 +100,7 @@ internal static class StandalonePersistence
             tx = await begin(prepared, ct);
             var results = await tx.Write(ct);
             if (interceptor is not null) await interceptor.BeforeCommitAsync(operation, ct);
+            tx.RecheckAuthorization?.Invoke();
             ct.ThrowIfCancellationRequested();
             attempted = true;
             await tx.Commit(CancellationToken.None);
