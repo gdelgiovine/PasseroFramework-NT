@@ -30,6 +30,10 @@ internal static class GeneratedMetadataTests
             Check(map.ChangedMembers(original, clone).SequenceEqual(runtime.ChangedMembers(original, clone)), "Change parity");
         }
         finally { AppContext.SetSwitch("Passero.Framework.NT.DisableGeneratedMetadata", previous); }
+        Check(EntityRuntime<MutableKeyRecord>.GetGenerated().KeyMembers.Select(x => x.Name).SequenceEqual(new[] { "Tenant", "Code" }), "Generated composite mapping");
+        Check(EntityRuntime<GeneratedLine>.GetGenerated().Member("Token").IsConcurrencyToken, "Generated timestamp mapping");
+        Check(EntityRuntime<VersionedRecord>.GetGenerated().Member("Id").IsIdentity, "Generated identity mapping");
+        Check(!EntityRuntime<AnnotatedModel>.TryGetGenerated(out _), "Unsupported validation uses fallback");
         Check(EntityRuntime<Customer>.GetGenerated().Member("Name").Column == "DISPLAY_NAME", "Customer registration");
         Check(previous || ReferenceEquals(runtime, EntityRuntime<GeneratedTestModel>.Resolve()), "Registry selection");
         Console.WriteLine("PASS F04.1 generated metadata, clone, changes and validation parity");

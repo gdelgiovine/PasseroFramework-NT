@@ -1,0 +1,77 @@
+name: F04.1 deployment and benchmarks
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet publish tests/Passero.Framework.NT.AotSmoke -c Release -r linux-x64 -p:PublishTrimmed=true -p:TrimmerSingleWarn=false --self-contained -o /tmp/passero-trimmed
+      - run: /tmp/passero-trimmed/Passero.Framework.NT.AotSmoke
+      - run: dotnet publish tests/Passero.Framework.NT.AotSmoke -c Release -r linux-x64 -p:PublishAot=true -p:TrimmerSingleWarn=false -o /tmp/passero-native
+      - run: /tmp/passero-native/Passero.Framework.NT.AotSmoke
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: dotnet workload install wasm-tools
+      - name: Generate the SDK WebAssembly console host
+        run: |
+          dotnet new wasmconsole --no-restore -o .wasm-smoke
+          cp tests/Passero.Framework.NT.AotSmoke/Program.cs .wasm-smoke/Program.cs
+          python3 - <<'PY'
+          from pathlib import Path
+          p=next(Path('.wasm-smoke').glob('*.csproj'))
+          p.write_text(p.read_text().replace('</Project>', '''<ItemGroup>
+            <ProjectReference Include="../src/Passero.Framework.NT.Core/Passero.Framework.NT.Core.csproj" />
+            <ProjectReference Include="../src/Passero.Framework.NT.SourceGenerators/Passero.Framework.NT.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+          </ItemGroup></Project>'''))
+          PY
+      - name: Run WASM AOT smoke (Node, not the browser UI)
+        run: dotnet run --project .wasm-smoke -c Release -p:RunAOTCompilation=true -p:WasmBuildNative=true
+  dapper-probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet run --project tests/Passero.Framework.NT.DapperAotProbe -c Release
+      - name: Verify Dapper generated an interceptor
+        run: grep -R -l 'InterceptsLocation' tests/Passero.Framework.NT.DapperAotProbe/obj/Release --include='*.cs'
+      - name: Native AOT publish for the fixed-query probe
+        run: dotnet publish tests/Passero.Framework.NT.DapperAotProbe -c Release -r linux-x64 -p:PublishAot=true -p:TrimmerSingleWarn=false -o /tmp/dapper-aot
+      - run: /tmp/dapper-aot/Passero.Framework.NT.DapperAotProbe
+  orm-analysis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Collect AOT and trimming analyzer warnings for actual ORM repositories
+        run: dotnet build samples/Passero.Framework.NT.Sample -c Release -p:EnableAotAnalyzer=true -p:EnableTrimAnalyzer=true -p:TrimmerSingleWarn=false
+  benchmarks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet run --project benchmarks/Passero.Framework.NT.Benchmarks -c Release -- --filter '*' --job short
+      - uses: actions/upload-artifact@v4
+        with:
+          name: passero-metadata-benchmarks
+          path: BenchmarkDotNet.Artifacts/results/

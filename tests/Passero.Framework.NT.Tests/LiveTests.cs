@@ -267,6 +267,7 @@ internal static class LiveTests
     }
 }
 
+[GenerateEntityMetadata]
 [Table("LIVE_GENERATED_LINE")]
 public sealed class LiveGeneratedLine
 {

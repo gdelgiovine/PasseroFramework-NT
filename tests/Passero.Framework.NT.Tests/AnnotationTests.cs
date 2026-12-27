@@ -60,6 +60,7 @@ internal static class AnnotationTests
     }
 }
 
+[GenerateEntityMetadata]
 [Table("ANNOTATED_MODEL"), Index(nameof(Code), IsUnique = true)]
 public sealed class AnnotatedModel
 {

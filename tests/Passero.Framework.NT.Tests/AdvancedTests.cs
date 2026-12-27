@@ -106,6 +106,7 @@ internal static class AdvancedTests
     }
 }
 
+[GenerateEntityMetadata]
 [Table("VERSIONED_RECORD")]
 public sealed class VersionedRecord
 {
@@ -117,6 +118,7 @@ public sealed class VersionedRecord
     public string Name { get; set; } = "";
 }
 
+[GenerateEntityMetadata]
 [Table("COMPOSITE_RECORD"), PrimaryKey(nameof(Tenant), nameof(Code))]
 public sealed class CompositeRecord
 {

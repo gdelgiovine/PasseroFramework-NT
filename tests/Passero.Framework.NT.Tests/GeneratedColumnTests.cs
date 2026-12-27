@@ -102,6 +102,7 @@ internal static class GeneratedColumnTests
     }
 }
 
+[GenerateEntityMetadata]
 [Table("GENERATED_LINE")]
 public sealed class GeneratedLine
 {

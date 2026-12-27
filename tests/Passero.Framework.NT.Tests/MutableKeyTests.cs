@@ -123,6 +123,7 @@ internal static class MutableKeyTests
     }
 }
 
+[GenerateEntityMetadata]
 [Table("MUTABLE_KEY_RECORD"), PrimaryKey(nameof(Tenant), nameof(Code))]
 public sealed class MutableKeyRecord
 {

@@ -18,11 +18,17 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
   unchanged. Disable generated selection before use with the AppContext switch
   `Passero.Framework.NT.DisableGeneratedMetadata` for fallback regression.
 - Generator currently supports public/internal top-level non-generic scalar classes with
-  public get/set accessors, no inherited model members, Required/StringLength/MaxLength,
+  public get/set accessors, no inherited model members, Required/StringLength/MaxLength and Int32 Range,
   standard mapping facets and EF precision/Unicode/primary key. Custom DataAnnotations,
   IValidatableObject, init-only/read-only members and other unsupported constructs fall back
   with a diagnostic; existing validation remains available.
-- CI, AOT and benchmarks pending.
+- Initial generator build & full regression PASS at [2342cb5](https://github.com/gdelgiovine/PasseroFramework-NT/commit/2342cb5cecea51988972815fab0930686d4aadf4):
+  [Linux](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52086051320),
+  [LIVE](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52086051260).
+- F04.1.6–8: isolated Dapper.AOT fixed typed SQL probe; EF and ORM analyzer audit,
+  generated Core/ViewModel trim/native/WASM AOT smoke, and BenchmarkDotNet
+  reflection-equivalent vs cached vs generated paths. See [evaluation](docs/F04.1-AOT.md).
+  New probes and expanded generated-model regressions pending CI. No end-to-end ORM or UI AOT certification.
 
 ### 0.4.1 — F04.1.1 + F04.1.2 (2026-12-27)
 

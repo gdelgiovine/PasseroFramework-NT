@@ -138,10 +138,16 @@ public sealed class EntityMetadataGenerator : IIncrementalGenerator
                         break;
                     case Da + "StringLengthAttribute":
                         if (p.Type.SpecialType != SpecialType.System_String || a.NamedArguments.Any(x => x.Key != "MinimumLength") ||
-                            Arg(a) is not int len || len < 0 || (int?)Named(a, "MinimumLength") > len)
+                            Arg(a) is not int len || len < 0 || (int?)Named(a, "MinimumLength") > len || (int?)Named(a, "MinimumLength") < 0)
                         { Reject(p.Name + " string length"); return; }
                         max = max.HasValue ? Math.Min(max.Value, len) : len;
                         validators.Add("new global::" + name + "(" + Num(len) + ") { MinimumLength = " + Num((int?)Named(a, "MinimumLength") ?? 0) + " }");
+                        break;
+                    case Da + "RangeAttribute":
+                        if (a.NamedArguments.Length != 0 || p.Type.SpecialType != SpecialType.System_Int32 ||
+                            Arg(a) is not int minRange || Arg(a, 1) is not int maxRange || minRange > maxRange)
+                        { Reject(p.Name + " range"); return; }
+                        validators.Add("new global::" + name + "(" + Num(minRange) + ", " + Num(maxRange) + ")");
                         break;
                     case Da + "MaxLengthAttribute":
                         if ((p.Type.SpecialType != SpecialType.System_String && !Binary(p.Type)) || a.NamedArguments.Length != 0)
