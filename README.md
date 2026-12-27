@@ -5,6 +5,34 @@ interchangeable Dapper and EF Core repositories, and separate Wisej.NET / WinFor
 
 ## Version history
 
+### 0.8.0 — F08 (2026-12-27)
+
+- Explicit multi-level Master/Detail in the F07 transaction:
+  `EnqueueDependent<TParent,TChild>(parent, parentIndex, changes, bindings)`.
+  Complete single/composite primary keys from an earlier persisted parent
+  propagate into mapped child snapshots before validation/write; supports
+  generated identity, fan-out and dependent inserts/partial updates.
+- The same-unit, earlier-row contract prevents cycles and rejects deleted
+  parents, incomplete/duplicate mappings, incompatible types and generated
+  child targets. Originals and caller objects remain unchanged, and results
+  stay hidden until the entire transaction commits. No ORM-specific changes.
+- One parent row per dependent batch; explicit child-first deletes. No inferred
+  navigation, alternate keys, automatic cascade, ViewModel sync, or UI.
+- Four-level physical-FK fixture for both ORMs/SQLite/LIVE, including identity,
+  composite key, partial update, invalid dependencies, rollback and deletes;
+  Core AOT smoke uses a test provider. Verified at code head
+  [e7d103a](https://github.com/gdelgiovine/PasseroFramework-NT/commit/e7d103aaaf7ca5ea8984e72b8034a5782baf242f):
+  [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52095242270),
+  [LIVE integration](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52095242345),
+  and [deployment/benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52095242318)
+  all passed (10/10 jobs; 10/10 DBMS/ORM combinations including SQLite).
+  F08 PASS confirmed in both SQLite metadata configurations and all four LIVE
+  databases with both ORMs. Trimmed/native Core and Node WASM AOT smoke including
+  F08 dependencies passed. Solution build: 13 warnings, no errors; ORM analyzer:
+  34 warnings, no errors. Existing ORM AOT limitations and unverified graphical
+  UI remain; no F08-specific performance benchmark.
+  See [F08 implementation](docs/F08-MasterDetail.md).
+
 ### 0.7.0 — F07 (2026-12-27)
 
 - `IUnitOfWorkFactory.CreateUnitOfWork()`, ordered typed
@@ -531,6 +559,3 @@ Use a new empty disposable database only. The suite creates tables and clears it
 own rows between engines; it is not intended for any production or shared database.
 No production credentials or external database services are required. The CI
 removes containers and volumes even after a failure.
-
-
-

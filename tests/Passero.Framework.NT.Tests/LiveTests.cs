@@ -64,6 +64,9 @@ internal static class LiveTests
         foreach (var statement in ddl.Split("-- batch", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             await ExecuteAsync(fixture, statement);
 
+        foreach (var statement in MasterDetailTests.Schema(provider))
+            await ExecuteAsync(fixture, statement);
+
         foreach (var engine in Enum.GetValues<OrmEngine>())
         {
             IRepositoryFactory dapper = new DapperRepositoryFactory(options);
@@ -90,10 +93,11 @@ internal static class LiveTests
             await MutableKeyTests.RunAsync(factory, other);
             Console.WriteLine("  F07 shared multi-model transaction");
             await UnitOfWorkTests.RunAsync((IUnitOfWorkFactory)factory, other);
+            await MasterDetailTests.RunAsync((IUnitOfWorkFactory)factory, other);
             Console.WriteLine($"PASS LIVE {provider}/{engine}: CRUD, MVVM, QBE, paging, identity, composite keys, validation, decimal, concurrency, generated values, rollback");
             // Only tables created by this invocation are cleared; never drop or modify an existing schema.
             var dialect = new SqlDialect(provider);
-            foreach (var table in new[] { "PASSERO_CUSTOMERS", "VERSIONED_RECORD", "COMPOSITE_RECORD", "ANNOTATED_MODEL", "LIVE_GENERATED_LINE", "MUTABLE_KEY_RECORD" })
+            foreach (var table in MasterDetailTests.Tables.Concat(new[] { "PASSERO_CUSTOMERS", "VERSIONED_RECORD", "COMPOSITE_RECORD", "ANNOTATED_MODEL", "LIVE_GENERATED_LINE", "MUTABLE_KEY_RECORD" }))
                 await ExecuteAsync(fixture, $"DELETE FROM {dialect.Quote(table)}");
         }
     }

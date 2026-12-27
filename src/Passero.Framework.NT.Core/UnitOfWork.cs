@@ -10,17 +10,22 @@ public interface IUnitOfWorkFactory : IRepositoryFactory
     UnitOfWork CreateUnitOfWork();
 }
 
+/// <summary>Map one parent primary-key member to a writable child scalar member (CLR names).</summary>
+public sealed record ForeignKeyBinding(string ParentKey, string ChildMember);
+
 /// <summary>Access to detached results only after the entire unit commits.</summary>
 public sealed class UnitOfWorkResult<T> where T : class, new()
 {
     private readonly UnitOfWork _owner;
     private readonly IEntityRuntime<T> _metadata;
     private T[]? _staged;
+    private readonly ChangeKind[] _kinds;
 
-    internal UnitOfWorkResult(UnitOfWork owner, IEntityRuntime<T> metadata)
+    internal UnitOfWorkResult(UnitOfWork owner, IEntityRuntime<T> metadata, ChangeKind[] kinds)
     {
         _owner = owner;
         _metadata = metadata;
+        _kinds = kinds;
     }
 
     public bool IsCommitted => _owner.State == UnitOfWorkState.Committed;
@@ -34,6 +39,23 @@ public sealed class UnitOfWorkResult<T> where T : class, new()
             throw new InvalidOperationException("The repository returned an unexpected number of rows.");
         _staged = values.Select(_metadata.Clone).ToArray();
     }
+
+    internal IEntityRuntime<T> Metadata => _metadata;
+
+    internal void ValidateParent(UnitOfWork owner, int index)
+    {
+        if (!ReferenceEquals(owner, _owner))
+            throw new ArgumentException("The parent must be queued in the same unit of work.");
+        if ((uint)index >= (uint)_kinds.Length)
+            throw new ArgumentOutOfRangeException(nameof(index));
+        if (_kinds[index] is not (ChangeKind.Insert or ChangeKind.Update))
+            throw new ArgumentException("A deleted row cannot be a dependency.");
+    }
+
+    internal T ReadDependency(int index) =>
+        _owner.State == UnitOfWorkState.Committing && _staged is not null
+            ? _metadata.Clone(_staged[index])
+            : throw new InvalidOperationException("The parent operation has not completed.");
 
     internal void Discard() => _staged = null;
 }
@@ -67,10 +89,14 @@ public abstract class UnitOfWork : IAsyncDisposable
         void Discard();
     }
 
-    private sealed class Entry<T>(Change<T>[] changes, UnitOfWorkResult<T> result) : IEntry where T : class, new()
+    private sealed class Entry<T>(Change<T>[] changes, UnitOfWorkResult<T> result,
+        Action<Change<T>[], CancellationToken>? bind = null) : IEntry where T : class, new()
     {
-        public async Task ExecuteAsync(IUnitOfWorkTransaction transaction, CancellationToken ct) =>
+        public async Task ExecuteAsync(IUnitOfWorkTransaction transaction, CancellationToken ct)
+        {
+            bind?.Invoke(changes, ct);
             result.Stage(await transaction.ApplyAsync(changes, ct), changes.Length);
+        }
         public void Discard() => result.Discard();
     }
 
@@ -81,18 +107,82 @@ public abstract class UnitOfWork : IAsyncDisposable
         lock (_gate)
         {
             RequirePending();
-            if (changes.Count == 0) throw new ArgumentException("Queue at least one change.", nameof(changes));
-            var metadata = EntityRuntime<T>.Resolve();
-            var snapshots = changes.Select(c =>
-            {
-                ArgumentNullException.ThrowIfNull(c);
-                ArgumentNullException.ThrowIfNull(c.Item);
-                return c with { Item = metadata.Clone(c.Item), Original = c.Original is null ? null : metadata.Clone(c.Original) };
-            }).ToArray();
-            var handle = new UnitOfWorkResult<T>(this, metadata);
-            _entries.Add(new Entry<T>(snapshots, handle));
-            return handle;
+            return Queue(changes, EntityRuntime<T>.Resolve());
         }
+    }
+
+    /// <summary>
+    /// Queue child inserts/updates linked to a previously queued parent row.
+    /// Copies the complete persisted parent key into each child before validation/write,
+    /// without exposing provisional results or modifying caller objects or original shadows.
+    /// </summary>
+    public UnitOfWorkResult<TChild> EnqueueDependent<TParent, TChild>(
+        UnitOfWorkResult<TParent> parent, int parentIndex, IReadOnlyList<Change<TChild>> changes,
+        params ForeignKeyBinding[] bindings)
+        where TParent : class, new() where TChild : class, new()
+    {
+        ArgumentNullException.ThrowIfNull(parent);
+        ArgumentNullException.ThrowIfNull(changes);
+        ArgumentNullException.ThrowIfNull(bindings);
+        lock (_gate)
+        {
+            RequirePending();
+            parent.ValidateParent(this, parentIndex);
+            var childMetadata = EntityRuntime<TChild>.Resolve();
+            var parentKeys = parent.Metadata.KeyMembers;
+            if (parentKeys.Count == 0 || bindings.Length != parentKeys.Count)
+                throw new ArgumentException("Map every parent primary-key member exactly once.", nameof(bindings));
+
+            var sources = new HashSet<string>(StringComparer.Ordinal);
+            var targets = new HashSet<string>(StringComparer.Ordinal);
+            var pairs = bindings.Select(binding =>
+            {
+                ArgumentNullException.ThrowIfNull(binding);
+                var source = parentKeys.SingleOrDefault(m => m.Name == binding.ParentKey);
+                var target = childMetadata.Members.SingleOrDefault(m => m.Name == binding.ChildMember);
+                if (source is null || target is null || !sources.Add(source.Name) || !targets.Add(target.Name))
+                    throw new ArgumentException("Bindings must use unique mapped CLR members and parent primary keys.", nameof(bindings));
+                if (target.IsIdentity || target.IsComputed || target.IsConcurrencyToken)
+                    throw new ArgumentException("The child member must be writable and not a concurrency token.", nameof(bindings));
+                if ((Nullable.GetUnderlyingType(source.ValueType) ?? source.ValueType) !=
+                    (Nullable.GetUnderlyingType(target.ValueType) ?? target.ValueType))
+                    throw new ArgumentException("Parent and child key types must match.", nameof(bindings));
+                return (Source: source, Target: target);
+            }).ToArray();
+
+            return Queue(changes, childMetadata, (snapshots, ct) =>
+            {
+                var persisted = parent.ReadDependency(parentIndex);
+                foreach (var change in snapshots)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    foreach (var (source, target) in pairs)
+                    {
+                        var value = source.GetValue(persisted)
+                            ?? throw new InvalidOperationException("A parent key cannot be null.");
+                        target.SetValue(change.Item, value is byte[] bytes ? bytes.ToArray() : value);
+                    }
+                }
+            }, dependent: true);
+        }
+    }
+
+    private UnitOfWorkResult<T> Queue<T>(IReadOnlyList<Change<T>> changes, IEntityRuntime<T> metadata,
+        Action<Change<T>[], CancellationToken>? bind = null, bool dependent = false) where T : class, new()
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        if (changes.Count == 0) throw new ArgumentException("Queue at least one change.", nameof(changes));
+        var snapshots = changes.Select(c =>
+        {
+            ArgumentNullException.ThrowIfNull(c);
+            ArgumentNullException.ThrowIfNull(c.Item);
+            if (dependent && c.Kind is not (ChangeKind.Insert or ChangeKind.Update))
+                throw new ArgumentException("Dependent changes must be inserts or updates; queue deletes explicitly.", nameof(changes));
+            return c with { Item = metadata.Clone(c.Item), Original = c.Original is null ? null : metadata.Clone(c.Original) };
+        }).ToArray();
+        var handle = new UnitOfWorkResult<T>(this, metadata, snapshots.Select(c => c.Kind).ToArray());
+        _entries.Add(new Entry<T>(snapshots, handle, bind));
+        return handle;
     }
 
     private void RequirePending()

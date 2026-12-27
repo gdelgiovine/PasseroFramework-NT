@@ -34,13 +34,16 @@ if (await vm.SaveBatchAsync([edit]) != 1 || vm.ModelItemShadow!.Bytes[0] != 7 ||
 await using (var uow = new SmokeUnit())
 {
     var a = uow.Enqueue<SmokeModel>([new(ChangeKind.Insert, new() { Id = 2, Name = "First" })]);
-    var b = uow.Enqueue<SmokeOther>([new(ChangeKind.Insert, new() { Id = 3, Note = "Second" })]);
+    var b = uow.EnqueueDependent<SmokeModel, SmokeOther>(a, 0,
+        [new(ChangeKind.Insert, new() { Id = 3, Note = "Second" })], new ForeignKeyBinding(nameof(SmokeModel.Id), nameof(SmokeOther.ParentId)));
+    var c = uow.EnqueueDependent<SmokeOther, SmokeModel>(b, 0,
+        [new(ChangeKind.Insert, new() { Name = "Third" })], new ForeignKeyBinding(nameof(SmokeOther.Id), nameof(SmokeModel.Id)));
     if (a.IsCommitted || b.IsCommitted) throw new Exception("F07 results leaked");
     await uow.CommitAsync();
-    if (a.Values.Single().Id != 2 || b.Values.Single().Note != "Second")
+    if (a.Values.Single().Id != 2 || b.Values.Single().Note != "Second" || b.Values.Single().ParentId != 2 || c.Values.Single().Id != 3)
         throw new Exception("F07 typed committed results");
 }
-Console.WriteLine("PASS generated metadata ViewModel AOT smoke (including F06 batch and F07 UoW)");
+Console.WriteLine("PASS generated metadata ViewModel AOT smoke (including F06 batch, F07 UoW and F08 dependencies)");
 
 [GenerateEntityMetadata]
 public sealed class SmokeModel
@@ -87,6 +90,7 @@ public sealed class SmokeOther
 {
     [Key] public int Id { get; set; }
     public string Note { get; set; } = "";
+    public int ParentId { get; set; }
 }
 
 public sealed class SmokeUnit : UnitOfWork

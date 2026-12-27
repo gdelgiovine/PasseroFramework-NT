@@ -30,7 +30,7 @@ internal static class UnitOfWorkTests
             var path = Path.Combine(Path.GetTempPath(), $"passero-uow-{Guid.NewGuid():N}.db");
             try
             {
-                var options = new DatabaseOptions(DatabaseProvider.Sqlite, $"Data Source={path};Pooling=False");
+                var options = new DatabaseOptions(DatabaseProvider.Sqlite, $"Data Source={path};Pooling=False;Foreign Keys=True");
                 await using (var ctx = new PasseroDbContext<Customer>(EfRepositoryFactory.CreateOptions<Customer>(options)))
                 {
                     await ctx.Database.EnsureCreatedAsync();
@@ -38,10 +38,13 @@ internal static class UnitOfWorkTests
                         "CREATE TABLE VERSIONED_RECORD (ID INTEGER PRIMARY KEY AUTOINCREMENT, VERSION INTEGER NOT NULL, NAME TEXT NOT NULL)");
                     await ctx.Database.ExecuteSqlRawAsync(
                         "CREATE TABLE COMPOSITE_RECORD (TENANT INTEGER NOT NULL, CODE INTEGER NOT NULL, LABEL TEXT NULL, PRIMARY KEY (TENANT,CODE))");
+                    foreach (var ddl in MasterDetailTests.Schema(DatabaseProvider.Sqlite))
+                        await ctx.Database.ExecuteSqlRawAsync(ddl);
                 }
                 IUnitOfWorkFactory factory = engine == OrmEngine.Dapper ? new DapperRepositoryFactory(options) : new EfRepositoryFactory(options);
                 IRepositoryFactory other = engine == OrmEngine.Dapper ? new EfRepositoryFactory(options) : new DapperRepositoryFactory(options);
                 await RunAsync(factory, other);
+                await MasterDetailTests.RunAsync(factory, other);
             }
             finally { File.Delete(path); }
         }
