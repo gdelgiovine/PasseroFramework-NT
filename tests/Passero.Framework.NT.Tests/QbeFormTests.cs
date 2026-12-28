@@ -40,6 +40,53 @@ internal static class QbeFormTests
             [new(nameof(Customer.Id), true)]);
         Check((await session.PreviewAsync(nested)).Select(x => x.Id).SequenceEqual(new[] { 915, 914, 912 }),
             "nested native/compatibility builder conversion");
+        // A shared legacy-compatible JSON preset must retain the full tree, not
+        // just the subset supported by the native WinForms control.
+        var preset = new QbeGroupInput(FilterMatch.All,
+            [new(nameof(Customer.Id), FilterOperator.Between, "911", "915")],
+            [new(FilterMatch.Any,
+                [new(nameof(Customer.Id), FilterOperator.In, Values: ["912", "914"]),
+                 new(nameof(Customer.Name), FilterOperator.EndsWith, "%_![")], [])]);
+        var json = QbeRuleSetJson.Serialize(preset);
+        var restored = QbeRuleSetJson.Deserialize(json);
+        Check(json == QbeRuleSetJson.Serialize(restored), "shared JSON lossless round trip");
+        var expectedPresetRows = await session.PreviewAsync(definition.BuildTree(preset, [new(nameof(Customer.Id))]));
+        var restoredRows = await session.PreviewAsync(definition.BuildTree(restored, [new(nameof(Customer.Id))]));
+        Check(expectedPresetRows.Select(x => x.Id).SequenceEqual(restoredRows.Select(x => x.Id)), "preset preserves execution");
+        var legacy = QbeRuleSetJson.Deserialize("""
+            {"condition":"and","rules":[{"field":"Id","type":"number","operator":"in","value":"912,915"}]}
+            """);
+        Check(legacy.Rules.Single().Values!.SequenceEqual(new[] { "912", "915" }), "Dev IN preset import");
+        var escaped = new QbeGroupInput(FilterMatch.All,
+            [new(nameof(Customer.Name), FilterOperator.In, Values: ["a,b", "x\ny", "", "é"])], []);
+        Check(QbeRuleSetJson.Deserialize(QbeRuleSetJson.Serialize(escaped)).Rules[0].Values!
+            .SequenceEqual(escaped.Rules[0].Values!), "IN values retain commas, newline and empty strings");
+        await Expect<FormatException>(() => Task.FromResult(QbeRuleSetJson.Deserialize(
+            """{"condition":"and","rules":[{"field":"Id","operator":"notbetween","value":1,"value2":2}]}""")));
+        await Expect<QbeValidationException>(() => Task.FromResult(definition.BuildTree(QbeRuleSetJson.Deserialize(
+            """{"condition":"and","rules":[{"field":"Unknown","operator":"equal","value":"1"}]}"""))));
+        var lookup = QbeField<Customer>.Create(nameof(Customer.Id), x => x.Id,
+            lookupItems: [new("911", "Customer 911"), new("912", "Customer 912")]);
+        Check(lookup.LookupItems[0].Caption == "Customer 911" && lookup.LookupItems[0].Value == "911",
+            "lookup label is separate from invariant value");
+        await Expect<FormatException>(() => Task.FromResult(QbeField<Customer>.Create(nameof(Customer.Id), x => x.Id,
+            lookupItems: [new("invalid", "Invalid")])));
+        var oversized = new QbeGroupInput(FilterMatch.All,
+            Enumerable.Repeat(new QbeInput(nameof(Customer.Id), FilterOperator.Equal, "911"), 100).ToArray(), []);
+        await Expect<FormatException>(() => Task.FromResult(QbeRuleSetJson.Serialize(oversized)));
+        foreach (var op in Enum.GetValues<FilterOperator>())
+        {
+            var rule = op switch
+            {
+                FilterOperator.IsNull or FilterOperator.IsNotNull => new QbeInput(nameof(Customer.City), op),
+                FilterOperator.In => new QbeInput(nameof(Customer.Id), op, Values: ["911", "912"]),
+                FilterOperator.Between => new QbeInput(nameof(Customer.Id), op, "911", "915"),
+                _ => new QbeInput(nameof(Customer.Name), op, "literal")
+            };
+            var portable = new QbeGroupInput(FilterMatch.All, [rule], []);
+            Check(QbeRuleSetJson.Deserialize(QbeRuleSetJson.Serialize(portable)).Rules[0].Operator == op,
+                "operator JSON parity: " + op);
+        }
         var empty = definition.BuildTree(new(FilterMatch.Any, [], [new(FilterMatch.All, [], [])]));
         Check((await session.PreviewAsync(empty)).Count == 5, "empty tree retains fixed predicate");
         var lie = definition.Build([new(nameof(Customer.Name), FilterOperator.Equal, "x' OR 1=1 --")]);

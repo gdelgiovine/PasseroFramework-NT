@@ -64,15 +64,17 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
 
 - Shared QBEForm with separate QueryGrid and nested QueryBuilder tabs, read-only
   result preview and explicit application to a target ViewModel.
-- WinForms-NT uses its native QueryBuilder; Wisej.NET 4.1 keeps the current
-  dependency and uses a compatibility editor made from standard Wisej controls.
-  Both translate their rule tree to the same parameterized QBE engine.
+- Both platforms use the same full QueryBuilder, ported from the Dev group/rule
+  editors, with all Core operators, nested groups, typed fields, lookup values,
+  and portable JSON presets. WinForms-NT also offers its native subset editor;
+  switching rejects nonrepresentable rules instead of dropping criteria.
+  Wisej.NET 4.1 remains the target (4.2 is excluded).
 - Explicit field allowlist, culture-aware grid input, fixed criteria, limit/sort
   and composed trusted SELECT support. Existing repository security and VM
   lifecycle remain authoritative; no raw SQL from UI criteria.
 - F11 entity and projection scenarios included in the live integration matrix.
-  CI pending; graphical runtime/designer/UI AOT, saved presets and full native
-  control parity remain unverified. See [F11 QBEForm](docs/F11-QBEForm.md).
+  CI pending on the parity revision; graphical runtime/designer/UI AOT and
+  drag-and-drop interaction remain unverified. See [F11 QBEForm](docs/F11-QBEForm.md).
 
 ### 0.23.1 — F10.1 Multi-ViewModel DataNavigator (2026-12-28)
 
@@ -747,8 +749,8 @@ public byte[] RowVersion { get; set; } = [];
 This is a new API, not a binary-compatible port. The design follows the source
 framework's generic ViewModel, repository abstraction, shadow state, DataNavigator,
 and QBE idea, but decouples UI and database technologies. No source project is modified.
-The current release implements typed QBE criteria at the data layer, not a graphical QBEForm.
-The original roadmap included multi-level master/detail and authorization, now implemented in F08 and F16 respectively. Graphical QBEForm/QBEReport, visual demos and UI runtime tests remain planned.
+F11 introduces a graphical QBEForm over the typed QBE criteria engine.
+The original roadmap included multi-level master/detail and authorization, now implemented in F08 and F16 respectively. QBEReport, visual demos and full graphical runtime tests remain planned.
 
 Verified on 2026-12-26 at code commit [92ce03c](https://github.com/gdelgiovine/PasseroFramework-NT/commit/92ce03c5945fc86f1dd1d9f31757c6f88e6d47e3): the [full Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52009748318) and the [LIVE matrix](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52009748391) both passed. The first run exposed MySQL binary logging restrictions on triggers and Oracle virtual-column length; both fixture corrections passed the rerun.
 
@@ -802,3 +804,4 @@ Use a new empty disposable database only. The suite creates tables and clears it
 own rows between engines; it is not intended for any production or shared database.
 No production credentials or external database services are required. The CI
 removes containers and volumes even after a failure.
+

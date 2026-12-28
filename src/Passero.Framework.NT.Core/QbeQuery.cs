@@ -2,6 +2,12 @@ using System.Globalization;
 
 namespace Passero.Framework.NT;
 
+/// <summary>Invariant literal and user-facing lookup caption, independent of persistence or UI.</summary>
+public sealed record QbeLookupItem(string Value, string Caption)
+{
+    public override string ToString() => Caption;
+}
+
 /// <summary>Explicit field allowlist and typed display accessor; no UI property discovery.</summary>
 public sealed class QbeField<T> where T : class, new()
 {
@@ -10,8 +16,9 @@ public sealed class QbeField<T> where T : class, new()
     public Type ValueType { get; }
     public Func<T, object?> GetValue { get; }
     public IReadOnlyList<FilterOperator> Operators { get; }
+    public IReadOnlyList<QbeLookupItem> LookupItems { get; }
 
-    public QbeField(string property, string caption, Type valueType, Func<T, object?> getValue)
+    public QbeField(string property, string caption, Type valueType, Func<T, object?> getValue, IEnumerable<QbeLookupItem>? lookupItems = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(property);
         ArgumentNullException.ThrowIfNull(valueType);
@@ -31,12 +38,18 @@ public sealed class QbeField<T> where T : class, new()
         if (!valueType.IsValueType || Nullable.GetUnderlyingType(valueType) is not null)
             ops.AddRange([FilterOperator.IsNull, FilterOperator.IsNotNull]);
         Operators = ops.AsReadOnly();
+        var choices = (lookupItems ?? []).Take(1001).ToArray();
+        if (choices.Length > 1000 || choices.Any(c => c is null || c.Value is null || c.Caption is null) ||
+            choices.Select(c => c.Value).Distinct(StringComparer.Ordinal).Count() != choices.Length)
+            throw new ArgumentException("Invalid QBE lookup catalog.", nameof(lookupItems));
+        foreach (var choice in choices) _ = Parse(choice.Value, CultureInfo.InvariantCulture);
+        LookupItems = Array.AsReadOnly(choices);
     }
 
-    public static QbeField<T> Create<TValue>(string property, Func<T, TValue> getValue, string? caption = null)
+    public static QbeField<T> Create<TValue>(string property, Func<T, TValue> getValue, string? caption = null, IEnumerable<QbeLookupItem>? lookupItems = null)
     {
         ArgumentNullException.ThrowIfNull(getValue);
-        return new(property, caption ?? property, typeof(TValue), item => getValue(item));
+        return new(property, caption ?? property, typeof(TValue), item => getValue(item), lookupItems);
     }
 
     internal static bool IsOrdered(Type t) => t == typeof(byte) || t == typeof(short) || t == typeof(int) ||
