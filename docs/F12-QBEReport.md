@@ -33,22 +33,30 @@ form.ShowDialog();
 `renderer` implements `IQbeReportRenderer`: it advertises available formats
 and receives the template identifier, requested format and named typed row
 snapshots. `presenter` implements `IQbeReportPresenter`: it handles PDF
-preview/printing and export delivery for the host (browser or desktop). On Wisej.NET use the included WisejReportPresenter for PDF preview and browser download. For WinForms-NT, WinFormsNtReportPresenter adapts the WFNT WebContentHost PDF/HTML fallback and desktop SaveFileDialog; the form PreviewFormat can select HTML for FastReport. This is not the interactive FastReport Kestrel viewer.
-For .NET hosts reference the optional `Passero.Framework.NT.Reports` project:
-`FastReportRenderer` uses FastReport.OpenSource 2027.1.0 and
-`SsrsReportRenderer` uses ReportViewerCore.NETCore 15.1.33. On WinForms-NT
-reference `Passero.Framework.NT.Reports.WinFormsNT` and use its
-`SsrsReportRenderer` and `SsrsReportPresenter` (ReportViewerCore.WinForms-NT
-15.1.34, WinForms-NT preview.23). **The native adapter is opt-in and not in the default solution:** the first Linux CI restore returned NU1101 for ReportViewerCore.WinForms-NT. Use the source repository [ReportViewerCore-NT](https://github.com/gdelgiovine/ReportViewerCore-NT) pinned to commit 7cee5b59ac28c7fecd0bcca320a3e4d81eb29a0b (source ProjectReference; see the native project README). The dedicated Linux CI workflow checks out the external source outside the solution MSBuild hierarchy and builds against .NET 10 without packing or redistributing it. The latter shows a native RDL viewer from
-the same loaded dataset snapshot and supports desktop export dialogs.
-This follows the WinForms-NT port in
-[gdelgiovine/PasseroFramework.WFNT](https://github.com/gdelgiovine/PasseroFramework.WFNT)
-(master), specifically FRQBEReport, SSRSQBEReport, FRReports and SSRSReports.
-FastReport schema injection sets both Table and Reference to preserve injected
-rows and disables template connections. Use only trusted report files (FRX/RDL
-may contain executable expressions and scripts). When a WinForms-NT host
-consumes FastReport, isolate FastReport.Compat using the frcompat alias as in
-the WFNT reference project to avoid duplicate System.Windows.Forms types.
+preview/printing and export delivery for the host (browser or desktop). On Wisej.NET use the included WisejReportPresenter for PDF or HTML preview and browser download. For SSRS WinForms-NT use the native ReportViewer presenter below. For non-SSRS FRX, the existing generic browser presenter supports HTML, and desktop file export.
+## NT-only report engines and native presentation
+
+Both RDL adapters use a single pinned checkout of [ReportViewerCore-NT](https://github.com/gdelgiovine/ReportViewerCore-NT)
+(commit 8e36be6feefca1180b6496e72f7abb814a0474cd, upstream PR #3,
+including PR #1 cross-platform identity correction). No ReportViewerCore.NETCore
+non-NT package, Aspose, separate PDFium viewer or FastReport PdfSimple package.
+
+- Wisej: reference `Passero.Framework.NT.Reports.Wisej`, construct
+  `Passero.Framework.NT.Reports.SsrsReportRenderer` and `WisejReportPresenter`.
+  PDF uses Wisej PdfViewer; HTML uses Wisej HtmlPanel as in FRReports.
+  Linux defaults to web HTML5 preview; PDF is explicitly selectable and uses
+  native SSRS generation only. Windows defaults to PDF.
+- WinForms-NT: reference `Passero.Framework.NT.Reports.WinFormsNT`, construct
+  its `SsrsReportRenderer` and `SsrsReportPresenter`. Native ReportViewer
+  consumes the loaded dataset directly and owns report navigation/printing.
+  No PDF intermediary or separate PDF viewer.
+- Optional FRX adapter `Passero.Framework.NT.Reports` has HTML/MHTML and
+  data exports, not PDF. The interactive FastReport Kestrel viewer remains open.
+  Trusted templates only. The HTML preview does not run a PDF converter.
+- Clone upstream next to the framework or specify
+  `-p:ReportViewerCoreRoot=/path/to/ReportViewerCore-NT -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false`.
+  External report source projects are excluded from the normal solution/package
+  build. No copied upstream code or redistributed binaries.
 
 Supply optional secondary datasets via `QbeReportDataSet.Create` using their
 own F11 sessions and trusted queries; each can use a different row type/ORM.
@@ -85,46 +93,19 @@ Report templates and per-platform viewers require separate runtime validation.
 The transport tests exercise datasets and lifecycle with test bytes, not
 PDF/Office fidelity. Designer and graphical interaction remain unverified.
 
-## Verification
+## Verification and remaining native PDF work
 
-F12 entity and projection scenarios are called by the existing QueryBuilder
-test matrix, including SQLite and the four LIVE DBMS with Dapper and EF Core.
-Initial orchestration commit b63e655 passed Linux solution/regression and the four LIVE DBMS jobs. Engine integration commit e415135 initially failed restore (NU1101) for ReportViewerCore.WinForms-NT. Native adapter now references the external source repository with a dedicated Linux build workflow. FastReport data-format exports use the injected report schema (XLSX/CSV/XML/JSON); CSV neutralizes spreadsheet formulas in text. Source viewer build passed on aa58e4b. A dedicated smoke test renders the upstream RDLC sample to CSV and checks injected data. First CSV execution failed with PlatformNotSupportedException in upstream ProcessingContextForDataSets.WindowsIdentity.GetCurrent. The proposed fix is in [ReportViewerCore-NT PR #1](https://github.com/gdelgiovine/ReportViewerCore-NT/pull/1), now pinned in the workflow. CSV rendering passed at b0acb2b (run 52319506008). CSV and XLSX passed at 2f263fb (run 52319965676), but PDF failed on Linux due to usp10.dll in RichText.ScriptItemize. Track [ReportViewerCore-NT issue #2](https://github.com/gdelgiovine/ReportViewerCore-NT/issues/2). CSV/XLSX are mandatory; HTML/PDF layout diagnostics are separate and their failures are shown in the workflow summary, not treated as certification. Native viewer preview directly receives the prepared data and parameters, avoiding mandatory PDF rendering; graphical runtime still unverified. At d4e0a9f the solution, NuGet, four LIVE DBMS and native CSV/XLSX/HTML5 passed; native PDF remains failing on Linux.
+F12 entity and projection scenarios run through existing SQLite and four LIVE DBMS
+(Dapper and EF Core). The previous F12 code head passed all required jobs, but
+the native PDF diagnostic failed on Linux with usp10.dll. The new source-build
+workflow runs both RDL implementations on Linux, with mandatory CSV/XLSX/HTML5
+and separate PDF diagnostic. Actual graphical UI/Designer and report image,
+pagination, print and layout equivalence remain unverified.
 
-## Optional PDF paths (not native RDL print equivalence)
-
-- `Passero.Framework.NT.Reports.PdfViewer.WinFormsNT`: `PdfViewerReportPresenter`
-  uses [IceTeaGroup WinForms-NT.PdfViewer](https://github.com/IceTeaGroup/WinForms-NT.PdfViewer)
-  (PDFium), opens the generated PDF bytes in memory, disables editing and delegates
-  non-PDF output and export to the original presenter. No PDF engine dependencies
-  are introduced into the base WinForms-NT project. The preview.1 NuGet binary
-  references a different System.Windows.Forms assembly identity from WinForms-NT
-  preview.23 (CS0012). Build from the pinned MIT source
-  e38bb1db5bcc0236986d7766f6d31c0f95304004 and recursive core submodule
-  5be71980eda084c02dd730219aa366b4bd134e85 using
-  `-p:PdfViewerRoot=/path/to/WinForms-NT.PdfViewer -p:WinFormsNTVersion=1.0.0-preview.23`.
-  No baseline dependency upgrade is attempted.
-- `Passero.Framework.NT.Reports.AsposePdf`: `HtmlPdfReportRenderer` decorates
-  either SSRS engine. Select it explicitly when HTML layout is acceptable;
-  it renders HTML5 through the same dataset snapshot and converts the bytes to
-  PDF with [Aspose.PDF.FOSS](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-.NET)
-  26.12.0 (MIT). Other formats are delegated unchanged. Only trusted application
-  templates are supported; external resources are disabled and images/other resources
-  that are not embedded can be omitted. This is not a silent fallback and does
-  not claim exact RDL pagination, headers, fonts, or graphic fidelity.
-  Use the original SSRS renderer when native print fidelity is mandatory.
-- The separate PDF workflow checks real RDLC data in generated searchable PDF and
-  PDFium headless open. It does not certify multi-page layout or real graphical UI. The real RDLC HTML5-to-PDF probe passed on 1ac29bd (run 52322321161).
-- `NicFT/RdlCore` describes a cross-platform port using SkiaSharp/HarfBuzz,
-  with font fallback, image metadata and glyph advances normalized to PDF
-  1000-units-per-em. Its README expressly identifies the fork as an internal
-  tool, not a public open-source project; no code from it is imported.
-  ReportViewerCore-NT Common already references IceTeaGroup.SystemDrawing-NT 4.2.1-beta.10. The native port should retain System.Drawing-NT
-  and isolate shaping/measurement from Win32 Uniscribe. Port font resolution,
-  complex-script shaping, cluster mappings, glyph advances, PDF font embedding,
-  and hard-page layout together; do not substitute approximate MeasureString
-  for glyph shaping. Test Latin, accents, RTL/Bidi, ligatures, CJK, embedded
-  fonts/images, repeated page headers, page breaks and compare Windows/Linux
-  geometry and extracted text before enabling native PDF by default.
-
-**Verified code head 874f6fe4e4941062a0798a446e1e204c7aa3b235:** 14/14 required Linux jobs passed; solution 52322857453, LIVE 52322857381 (SQL Server, Oracle, MySQL, PostgreSQL, Dapper and EF Core), packages 52322857352, deployment/benchmarks 52322857261, native viewer 52322857259, optional PDF 52322857361. Native CSV/XLSX/HTML5 and both optional PDF smoke jobs passed. Native PDF layout diagnostic still failed with usp10.dll; not certified. Headless PDFium smoke checks opening one PDF page, not visual fidelity. The Aspose test checks data preservation via searchable text on a real RDLC fixture, not exact pagination.
+Native PDF work belongs to ReportViewerCore-NT: replacing System.Drawing.Common
+with SystemDrawing-NT is necessary but does not replace RichText Uniscribe/GDI
+ScriptItemize/ScriptShape/ScriptPlace, font metrics and PDF embedding. Use
+[upstream issue #2](https://github.com/gdelgiovine/ReportViewerCore-NT/issues/2).
+RdlCore is an architectural reference only, no code imported. No external
+PDF generation fallback. The PDF diagnostic remains a known failure until the
+native port is implemented.

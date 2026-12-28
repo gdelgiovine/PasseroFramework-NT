@@ -1,7 +1,7 @@
 # WinForms-NT SSRS renderer and presenter
 
 Use the source project from https://github.com/gdelgiovine/ReportViewerCore-NT
-at commit 7cee5b59ac28c7fecd0bcca320a3e4d81eb29a0b
+at commit 8e36be6feefca1180b6496e72f7abb814a0474cd
 (version 15.1.34, WinForms-NT preview.23). Clone it next to PasseroFramework-NT
 or provide its absolute path as the MSBuild property ReportViewerCoreRoot.
 The standard solution intentionally does not include this optional project
@@ -16,7 +16,7 @@ dotnet build src/Passero.Framework.NT.Reports.WinFormsNT -c Release \
 Source reference only (no copied ReportViewer sources or redistributed package).
 Consult that repository's licensing notes and platform limitations before deployment.
 
-This pinned revision is the proposed fix in [ReportViewerCore-NT PR #1](https://github.com/gdelgiovine/ReportViewerCore-NT/pull/1).
+This pin is [ReportViewerCore-NT PR #3](https://github.com/gdelgiovine/ReportViewerCore-NT/pull/3), including PR #1.
 The original source revision built but failed local CSV rendering on Linux with
 PlatformNotSupportedException from WindowsIdentity.GetCurrent().
 The fix preserves Windows identity and uses Environment.UserName on other platforms.

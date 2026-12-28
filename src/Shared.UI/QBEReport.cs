@@ -36,7 +36,20 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
     private readonly CheckBox _desc = new() { Text = "Descending", AutoSize = true };
     private readonly FlowLayoutPanel _reportActions = new() { Dock = DockStyle.Top, Height = 110, WrapContents = true, AutoScroll = true };
     private CancellationTokenSource? _render;
-    public QbeReportFormat PreviewFormat { get; set; } = QbeReportFormat.Pdf;
+    private readonly ComboBox _previewFormats = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 120 };
+    private IReadOnlyList<QbeReportFormat> _previewChoices = [];
+    private QbeReportFormat _previewFormat = QbeReportFormat.Pdf;
+    public QbeReportFormat PreviewFormat
+    {
+        get => _previewFormat;
+        set
+        {
+            if (!_report.Formats.Contains(value)) throw new ArgumentException("Unsupported preview format.", nameof(value));
+            _previewFormat = value;
+            var index = _previewChoices.ToList().IndexOf(value);
+            if (index >= 0 && index < _previewFormats.Items.Count && _previewFormats.SelectedIndex != index) _previewFormats.SelectedIndex = index;
+        }
+    }
     public QbeReportOutput? LastOutput { get; private set; }
     public QbeReportRequest? LastNativePreview { get; private set; }
     public Exception? LastRenderError { get; private set; }
@@ -85,7 +98,23 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
         _reportActions.Controls.Add(_format);
         var preview = new Button { Text = "Preview / Print", AutoSize = true };
         preview.Click += async (_, _) => await RunFromUi(false);
-        PreviewFormat = pdf >= 0 ? report.Formats[pdf] : report.Formats[0];
+        _previewChoices = report.Formats.Where(f => f.MediaType is "application/pdf" or "text/html").ToArray();
+        var html = _previewChoices.FirstOrDefault(f => f.Name == "HTML5")
+            ?? _previewChoices.FirstOrDefault(f => f.MediaType == "text/html");
+        // On Linux use the web layout explicitly; native PDF remains selectable.
+        PreviewFormat = !OperatingSystem.IsWindows() && html is not null ? html
+            : pdf >= 0 ? report.Formats[pdf] : html ?? report.Formats[0];
+        if (_presenter is not IQbeNativeReportPresenter && _previewChoices.Count > 1)
+        {
+            foreach (var choice in _previewChoices) _previewFormats.Items.Add(choice.Name);
+            _previewFormats.SelectedIndex = _previewChoices.ToList().IndexOf(PreviewFormat);
+            _previewFormats.SelectedIndexChanged += (_, _) =>
+            {
+                if (_previewFormats.SelectedIndex >= 0) PreviewFormat = _previewChoices[_previewFormats.SelectedIndex];
+            };
+            _reportActions.Controls.Add(new Label { Text = "Preview format", AutoSize = true });
+            _reportActions.Controls.Add(_previewFormats);
+        }
         preview.Enabled = true;
         var export = new Button { Text = "Export", AutoSize = true };
         export.Click += async (_, _) => await RunFromUi(true);

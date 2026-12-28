@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Optional Wisej.NET RDL engine adapter using ReportViewerCore-NT NETCore source.</Description>
+    <IsPackable>false</IsPackable>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <ReportViewerCoreRoot Condition="'$(ReportViewerCoreRoot)' == ''">$(MSBuildProjectDirectory)/../../../ReportViewerCore-NT</ReportViewerCoreRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Passero.Framework.NT.Core/Passero.Framework.NT.Core.csproj" />
+    <ProjectReference Include="$(ReportViewerCoreRoot)/Microsoft.ReportViewer.NETCore/Microsoft.ReportViewer.NETCore.csproj" />
+    <Compile Include="../Passero.Framework.NT.Reports/SsrsReportRenderer.cs" Link="SsrsReportRenderer.cs" />
+  </ItemGroup>
+</Project>

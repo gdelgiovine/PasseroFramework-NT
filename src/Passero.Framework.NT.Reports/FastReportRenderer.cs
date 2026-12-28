@@ -3,7 +3,6 @@ using System.Data;
 using System.Reflection;
 using FastReport.Data;
 using FastReport.Export.Html;
-using FastReport.Export.PdfSimple;
 
 namespace Passero.Framework.NT.Reports;
 
@@ -13,7 +12,6 @@ public sealed class FastReportRenderer : IQbeReportRenderer
 {
     private static readonly IReadOnlyList<QbeReportFormat> Supported = Array.AsReadOnly(new[]
     {
-        QbeReportFormat.Pdf,
         new QbeReportFormat("HTML40", "html", "text/html"),
         new QbeReportFormat("HTML32", "html", "text/html"),
         new QbeReportFormat("MHTML", "mhtml", "message/rfc822"),
@@ -70,20 +68,12 @@ public sealed class FastReportRenderer : IQbeReportRenderer
             if (!report.Prepare()) throw new InvalidOperationException("FastReport preparation failed.");
             cancellationToken.ThrowIfCancellationRequested();
             using var stream = new MemoryStream();
-            if (request.Format == QbeReportFormat.Pdf)
+            using var html = new HTMLExport
             {
-                using var pdf = new PDFSimpleExport { ImageDpi = 100, ShowProgress = false };
-                pdf.Export(report, stream);
-            }
-            else
-            {
-                using var html = new HTMLExport
-                {
-                    Format = request.Format.Name == "MHTML" ? HTMLExportFormat.MessageHTML : HTMLExportFormat.HTML,
-                    Layers = true, EmbedPictures = true
-                };
-                html.Export(report, stream);
-            }
+                Format = request.Format.Name == "MHTML" ? HTMLExportFormat.MessageHTML : HTMLExportFormat.HTML,
+                Layers = true, EmbedPictures = true
+            };
+            html.Export(report, stream);
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(stream.ToArray());
         }

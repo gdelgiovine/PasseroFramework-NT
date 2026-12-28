@@ -37,7 +37,8 @@ public sealed class SsrsReportRenderer : IQbeReportRenderer
         using var report = new LocalReport();
         Prepare(report, request, cancellationToken);
         var format = request.Format.Name;
-        string? deviceInfo = null;
+        string? deviceInfo = format is "HTML5" or "HTML40"
+            ? "<DeviceInfo><HTMLFragment>True</HTMLFragment><Section>0</Section></DeviceInfo>" : null;
         if (format is "TIFF" or "EMF")
         {
             deviceInfo = format == "TIFF"

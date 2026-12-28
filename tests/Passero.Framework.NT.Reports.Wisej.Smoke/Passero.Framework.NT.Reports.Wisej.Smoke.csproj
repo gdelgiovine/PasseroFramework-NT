@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><IsPackable>false</IsPackable><DefineConstants>$(DefineConstants);WISEJ_REPORT_SMOKE</DefineConstants></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Passero.Framework.NT.Reports.Wisej/Passero.Framework.NT.Reports.Wisej.csproj" />
+    <Compile Include="../Passero.Framework.NT.Reports.WinFormsNT.Smoke/Program.cs" Link="Program.cs" />
+  </ItemGroup>
+</Project>

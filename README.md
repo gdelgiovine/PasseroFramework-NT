@@ -62,30 +62,21 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
 
 ### 0.25.0 — F12 QBEReport (2026-12-28)
 
-- Shared QBEReport extends F11 QueryGrid and QueryBuilder on Wisej.NET 4.1
-  and WinForms-NT; report catalog/default selection, configurable fields, multiple
-  ordered sort columns, independent typed named datasets, report parameters and render lifecycle.
-- Primary entity or trusted SELECT queries use the existing F11 session and
-  ORM authorization; additional datasets have their own sessions. Grid rules
-  can be saved/loaded; cancellation propagates to the renderer and presenter.
-- Optional renderer projects integrate FastReport.OpenSource and SSRS local
-  reports, including ReportViewerCore.WinForms-NT 15.1.34 and its native
-  RDL viewer/presenter from the pinned ReportViewerCore-NT source repository
-  (opt-in native module with a dedicated Linux source-build CI job; source build passed on aa58e4b; runtime identity fix proposed in ReportViewerCore-NT PR #1). Wisej has
-  a PDF viewer/download presenter; WinForms-NT has a PDF/HTML WebBrowser
-  fallback and desktop file export (in addition to the native SSRS viewer). Host-provided
-  presenters remain supported. FastReport data exports include XLSX/CSV/XML/JSON; web viewer,
-  legacy free-text filters and old JSON import, and graphical runtime validation
-  remain pending. See [F12 QBEReport](docs/F12-QBEReport.md).
-- F12 entity and projection tests added to the existing SQLite/LIVE
-  Dapper and EF Core matrix. Initial orchestration commit b63e655 passed
-  solution and LIVE SQL Server, PostgreSQL, Oracle, MySQL jobs; optional
-  engine integration first failed with NU1101 for ReportViewerCore.WinForms-NT; the native adapter now references the pinned ReportViewerCore-NT checkout
-  in a dedicated Linux source-build workflow. The first actual RDLC CSV smoke exposed an upstream WindowsIdentity.GetCurrent() call on Linux; the workflow now pins the proposed fix in ReportViewerCore-NT PR #1. The corrected viewer source rendered real CSV and XLSX on Linux (b0acb2b, 2f263fb). PDF failed on Linux with usp10.dll (upstream [issue #2](https://github.com/gdelgiovine/ReportViewerCore-NT/issues/2)); PDF/HTML layout probes remain separate diagnostics, not required data-export tests or a claim of layout parity. The native preview consumes the loaded dataset directly and no longer requires a redundant PDF export. Latest verified orchestration head d4e0a9f passed solution CI, NuGet, all four LIVE DBMS and native CSV/XLSX/HTML5. The native PDF diagnostic still failed on Linux. Two new optional PDF modules and their separate smoke workflow are described below.
-
-- Optional explicit RDLC HTML5-to-PDF conversion uses Aspose.PDF.FOSS 26.12.0, with external resources disabled. This is HTML layout, not native RDL pagination equivalence. Optional WinForms-NT PDFium presenter uses IceTeaGroup.WinForms-NT.PdfViewer and in-memory PDF bytes. Both modules have isolated Linux smoke tests in [report-pdf.yml](.github/workflows/report-pdf.yml); HTML5-to-PDF searchable-data smoke passed on 1ac29bd; PDF viewer binary was incompatible with preview.23, so the optional module uses the pinned MIT source with the existing WinForms-NT version; viewer smoke passed with the source build. Native RDL PDF portability remains a separate upstream effort.
-
-- Verified code head [874f6fe](https://github.com/gdelgiovine/PasseroFramework-NT/commit/874f6fe4e4941062a0798a446e1e204c7aa3b235): **14/14 required Linux jobs passed**, including [solution CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52322857453), [LIVE DBMS](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52322857381), [packages](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52322857352), [deployment/benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52322857261), [native viewer](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52322857259), [optional PDF modules](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52322857361). Native CSV/XLSX/HTML5, Aspose searchable PDF, and PDFium in-memory headless open passed. Native SSRS PDF diagnostic failed on Linux (usp10.dll); it is non-blocking and does not indicate PDF layout certification.
+- Shared QBEReport extends F11 with report catalog, configurable filters,
+  independent named datasets, multi-sort, parameters, veto/cancellation and
+  lifecycle events. F11 security and parameterized queries remain authoritative.
+- SSRS uses a single source repository, [ReportViewerCore-NT](https://github.com/gdelgiovine/ReportViewerCore-NT),
+  for both Wisej (NETCore) and WinForms-NT (native ReportViewer). Both adapters
+  use the same local report preparation and source pin. No Aspose, PDFium viewer
+  or FastReport PdfSimple dependency. The optional FastReport adapter retains
+  FRX HTML/MHTML and XLSX/CSV/XML/JSON data exports; PDF is SSRS only.
+- Wisej provides PdfViewer and HtmlPanel (HTML5/HTML40), selectable in QBEReport.
+  Linux defaults to HTML when available; Windows defaults to PDF. WinForms-NT
+  opens the native RDL ReportViewer directly rather than an intermediate PDF.
+- Native RDL PDF on Linux still requires replacing Uniscribe/GDI in the
+  ReportViewerCore-NT upstream engine ([issue #2](https://github.com/gdelgiovine/ReportViewerCore-NT/issues/2)).
+  No conversion or hidden PDF fallback. New NT-only build and runtime matrix
+  pending; see [F12 QBEReport](docs/F12-QBEReport.md).
 
 ### 0.24.0 — F11 QBEForm (2026-12-28)
 
