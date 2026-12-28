@@ -29,6 +29,20 @@ jobs:
           dotnet build src/Passero.Framework.NT.Reports.${{ matrix.adapter }} -c Release
           -p:ReportViewerCoreRoot="$RUNNER_TEMP/ReportViewerCore-NT"
           -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
+      - name: Verify RDL adapter is free of external PDF renderers
+        env:
+          ADAPTER: ${{ matrix.adapter }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+          path = Path("src/Passero.Framework.NT.Reports." + os.environ["ADAPTER"]) / "obj/project.assets.json"
+          assets = json.loads(path.read_text())
+          banned = ("aspose.pdf", "pdfium", "pdfsimple", "itext", "pdfsharp", "reportviewercore.netcore/")
+          bad = [name for name in assets["libraries"] if any(x in name.lower() for x in banned)]
+          assert not bad, "Prohibited dependencies: " + ", ".join(bad)
+          print("PASS NT-only report dependency check")
+          PYTHON
       - name: Render pinned RDLC sample as CSV and XLSX
         env:
           WINFORMS_NT_PLATFORM: headless
@@ -56,11 +70,23 @@ jobs:
           -p:ReportViewerCoreRoot="$RUNNER_TEMP/ReportViewerCore-NT"
           -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
           -- "$RUNNER_TEMP/ReportViewerCore-NT/ReportViewerCore.Sample.WinForms/Report.rdlc" pdf
+      - name: Native WinForms-NT viewer headless diagnostic
+        if: matrix.adapter == 'WinFormsNT'
+        id: viewer
+        continue-on-error: true
+        env:
+          WINFORMS_NT_PLATFORM: headless
+        run: >-
+          dotnet run --project tests/Passero.Framework.NT.Reports.WinFormsNT.Smoke -c Release --no-build
+          -p:ReportViewerCoreRoot="$RUNNER_TEMP/ReportViewerCore-NT"
+          -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
+          -- "$RUNNER_TEMP/ReportViewerCore-NT/ReportViewerCore.Sample.WinForms/Report.rdlc" viewer
       - name: Record layout probe results (not certification)
         if: always()
         run: |
           echo "HTML5 diagnostic: ${{ steps.html.outcome }}" >> "$GITHUB_STEP_SUMMARY"
           echo "PDF diagnostic: ${{ steps.pdf.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Native viewer diagnostic: ${{ steps.viewer.outcome }}" >> "$GITHUB_STEP_SUMMARY"
           if [ "${{ steps.pdf.outcome }}" = failure ]; then
             echo "::warning::Native Linux PDF rendering remains unverified; see ReportViewerCore-NT issue #2."
           fi

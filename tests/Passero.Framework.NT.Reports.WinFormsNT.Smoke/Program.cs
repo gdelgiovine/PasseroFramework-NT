@@ -3,6 +3,9 @@ using Passero.Framework.NT;
 using Passero.Framework.NT.Reports;
 #else
 using Passero.Framework.NT.Reports.WinFormsNT;
+using System.Drawing;
+using System.Windows.Forms;
+using System.Windows.Forms.Platform.Headless;
 #endif
 using System.Text;
 
@@ -16,6 +19,32 @@ var renderer = new SsrsReportRenderer();
 var format = renderer.Formats.Single(f => f.Name == "CSV");
 var request = new QbeReportRequest("F12", args[0], format, data,
     new Dictionary<string, IReadOnlyList<string>> { ["Title"] = new[] { "F12 smoke" } });
+#if !WISEJ_REPORT_SMOKE
+if (args.Length == 2 && args[1] == "viewer")
+{
+    Application.SetPlatform(new HeadlessPlatform(new Size(900, 600)));
+    using var form = new Form { Width = 800, Height = 500 };
+    using var viewer = SsrsReportPresenter.CreateViewer(request);
+    Exception? renderError = null;
+    bool complete = false;
+    viewer.RenderingComplete += (_, e) => { renderError = e.Exception; complete = true; };
+    viewer.ReportError += (_, e) => { renderError = e.Exception; e.Handled = true; complete = true; };
+    form.Controls.Add(viewer);
+    form.Show();
+    viewer.RefreshReport();
+    var timeout = System.Diagnostics.Stopwatch.StartNew();
+    while (!complete && timeout.Elapsed < TimeSpan.FromSeconds(30))
+    {
+        Application.DoEvents();
+        Thread.Sleep(10);
+    }
+    if (!complete) throw new TimeoutException("Native ReportViewer rendering did not complete.");
+    if (renderError is not null) throw new InvalidOperationException("Native ReportViewer rendering failed.", renderError);
+    if (viewer.GetTotalPages() < 1) throw new InvalidOperationException("Native viewer has no pages.");
+    Console.WriteLine("PASS F12 native ReportViewer headless report rendering");
+    return;
+}
+#endif
 if (args.Length == 2 && args[1] == "pdf")
 {
     var pdf = await renderer.RenderAsync(request with { Format = QbeReportFormat.Pdf }, CancellationToken.None);

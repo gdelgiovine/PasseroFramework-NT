@@ -3,8 +3,8 @@ using System.Windows.Forms;
 
 namespace Passero.Framework.NT.WinFormsNT;
 
-/// <summary>WinForms-NT browser fallback for rendered PDF/HTML and desktop export.
-/// In-process native SSRS viewer is provided separately by the source-integrated report module.</summary>
+/// <summary>HTML preview for non-RDL reports and desktop file export.
+/// SSRS RDL preview belongs to the native ReportViewerCore-NT presenter.</summary>
 public sealed class WinFormsNtReportPresenter : IQbeReportPresenter
 {
     public Task PresentAsync(QbeReportOutput output, bool export, CancellationToken cancellationToken)
@@ -23,34 +23,17 @@ public sealed class WinFormsNtReportPresenter : IQbeReportPresenter
             return Task.CompletedTask;
         }
 
+        if (output.Request.Format.MediaType != "text/html")
+            throw new NotSupportedException("Use the native ReportViewerCore-NT presenter for RDL preview.");
         var form = new Form { Text = output.Request.Name, Width = 1000, Height = 750 };
-        var browser = new WebBrowser { Dock = DockStyle.Fill };
-        string? temporary = null;
-        void Cleanup()
-        {
-            if (temporary is null) return;
-            try { File.Delete(temporary); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
         try
         {
-            form.Controls.Add(browser);
-            if (output.Request.Format.MediaType == "application/pdf")
-            {
-                temporary = Path.Combine(Path.GetTempPath(), "passero-report-" + Guid.NewGuid().ToString("N") + ".pdf");
-                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                    stream.Write(output.Bytes);
-                browser.Navigate(new Uri(temporary).AbsoluteUri);
-            }
-            else if (output.Request.Format.MediaType == "text/html")
-                browser.DocumentText = Encoding.UTF8.GetString(output.Bytes);
-            else throw new NotSupportedException("The browser preview supports PDF and HTML.");
+            form.Controls.Add(new WebBrowser { Dock = DockStyle.Fill, DocumentText = Encoding.UTF8.GetString(output.Bytes) });
             cancellationToken.ThrowIfCancellationRequested();
-            form.FormClosed += (_, _) => { form.Dispose(); Cleanup(); };
+            form.FormClosed += (_, _) => form.Dispose();
             form.Show();
         }
-        catch { form.Dispose(); Cleanup(); throw; }
+        catch { form.Dispose(); throw; }
         return Task.CompletedTask;
     }
 }
