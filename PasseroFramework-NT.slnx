@@ -15,5 +15,6 @@
   <Project Path="tests/Passero.Framework.NT.WinFormsNT.BindingTests/Passero.Framework.NT.WinFormsNT.BindingTests.csproj" />
   <Project Path="src/Passero.Framework.NT.Reports/Passero.Framework.NT.Reports.csproj" />
   <Project Path="tests/Passero.Framework.NT.Wisej.RuntimeSmoke/Passero.Framework.NT.Wisej.RuntimeSmoke.csproj" />
+  <Project Path="tests/Passero.Framework.NT.WinFormsNT.RuntimeSmoke/Passero.Framework.NT.WinFormsNT.RuntimeSmoke.csproj" />
 </Solution>
 

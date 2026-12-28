@@ -1,0 +1,38 @@
+name: F18 WinForms-NT runtime integration
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        orm: [Dapper, EF]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/checkout@v4
+        with:
+          repository: gdelgiovine/ReportViewerCore-NT
+          ref: 391bf9a74f7ccfa4f1d5c9fd1add16461cf49de4
+          path: .external-reportviewer
+          persist-credentials: false
+      - name: Isolate upstream MSBuild configuration
+        shell: pwsh
+        run: Move-Item .external-reportviewer "$env:RUNNER_TEMP/ReportViewerCore-NT"
+      - name: Run actual controls and native report in headless mode
+        shell: pwsh
+        env:
+          WINFORMS_NT_PLATFORM: headless
+          PASSERO_SMOKE_ORM: ${{ matrix.orm }}
+        run: |
+          $env:PASSERO_SMOKE_RDLC = "$env:RUNNER_TEMP/ReportViewerCore-NT/ReportViewerCore.Sample.WinForms/Report.rdlc"
+          dotnet run --project tests/Passero.Framework.NT.WinFormsNT.RuntimeSmoke -c Release -p:EnableRdl=true "-p:ReportViewerCoreRoot=$env:RUNNER_TEMP/ReportViewerCore-NT" -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

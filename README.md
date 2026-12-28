@@ -60,6 +60,13 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
 
 ## Version history
 
+### 0.28.0 — F18 WinForms-NT desktop integration (2026-12-28)
+
+- Shared explicit edit-window lifecycle with F17: `WinFormsNtEditSession.OpenAuthenticated` binds a trusted principal, policy and repository factory, serializes actions and cancels/awaits tracked work before disposal. The Core is unchanged.
+- WinForms-NT updated to 1.0.0-preview.27 and both optional RDL adapters aligned to ReportViewerCore-NT commit `391bf9a74f7ccfa4f1d5c9fd1add16461cf49de4`.
+- Actual WinForms-NT headless controls, DataNavigator, committed grid binding, direct editor validation, scoped QBE, native RDL preview and HTML/PDF rendering are exercised by a new Dapper/EF Core runtime matrix on Linux, Windows and macOS.
+- CI results: pending for this F18 branch; update before merge. Desktop display, keyboard/focus, designer, printing and graphical AOT/WASM are outside this headless smoke. See [F18 WinForms-NT integration](docs/F18-WinFormsNT.md).
+
 ### 0.27.0 — F17 Wisej.NET server integration (2026-12-28)
 
 - Wisej-specific `WisejEditSession` opens an explicit authorized server scope from a trusted authenticated principal, requires a factory bound to the exact context, serializes tracked work and cancels/awaits it before detaching owned UI resources and closing Core. No global session or browser-side database credentials.

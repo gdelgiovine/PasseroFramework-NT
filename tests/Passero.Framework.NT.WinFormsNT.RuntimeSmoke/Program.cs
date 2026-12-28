@@ -1,0 +1,234 @@
+using System.Collections.Concurrent;
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+using System.Diagnostics;
+using System.Drawing;
+using System.Security.Claims;
+using System.Windows.Forms;
+using System.Windows.Forms.Platform.Headless;
+using Microsoft.EntityFrameworkCore;
+using Passero.Framework.NT.Dapper;
+using Passero.Framework.NT.EntityFramework;
+#if F18_RDL
+using Passero.Framework.NT.Reports.WinFormsNT;
+using System.Text;
+#endif
+
+namespace Passero.Framework.NT.WinFormsNT.RuntimeSmoke;
+
+// A test-only desktop host using actual WinForms-NT controls and its message pump.
+internal static class Program
+{
+    [STAThread]
+    public static void Main(string[] args)
+    {
+        var engine = Environment.GetEnvironmentVariable("PASSERO_SMOKE_ORM") == "EF"
+            ? OrmEngine.EntityFrameworkCore : OrmEngine.Dapper;
+#if F18_RDL
+        if (!OperatingSystem.IsWindows())
+            AppContext.SetSwitch("ReportViewerCore.NT.ManagedTextLayout", true);
+#endif
+        Application.SetPlatform(new HeadlessPlatform(new Size(1200, 800)));
+        using var form = new Form { Text = "F18 WinForms-NT runtime", Width = 1100, Height = 700 };
+        form.Show();
+        var previous = SynchronizationContext.Current;
+        // The fixture pumps continuations on the same thread that owns the controls.
+        // Do not depend on the headless runtime installing a UI synchronization context.
+        var context = new PumpContext();
+        SynchronizationContext.SetSynchronizationContext(context);
+        try
+        {
+            var task = ExerciseAsync(form, engine);
+            var timer = Stopwatch.StartNew();
+            while (!task.IsCompleted && timer.Elapsed < TimeSpan.FromMinutes(3))
+            {
+                Application.DoEvents();
+                context.Drain();
+                Thread.Sleep(10);
+            }
+            if (!task.IsCompleted) throw new TimeoutException("F18 runtime smoke timed out.");
+            task.GetAwaiter().GetResult();
+            Console.WriteLine("PASS F18 " + engine);
+        }
+        finally { SynchronizationContext.SetSynchronizationContext(previous); form.Close(); }
+    }
+
+    private sealed class PumpContext : SynchronizationContext
+    {
+        private readonly ConcurrentQueue<(SendOrPostCallback Callback, object? State)> _queue = new();
+        public override void Post(SendOrPostCallback callback, object? state) => _queue.Enqueue((callback, state));
+        public void Drain()
+        {
+            while (_queue.TryDequeue(out var work)) work.Callback(work.State);
+        }
+    }
+
+    private static async Task ExerciseAsync(Form form, OrmEngine engine)
+    {
+        var db = Path.Combine(Path.GetTempPath(), $"passero-f18-{Guid.NewGuid():N}.db");
+        var options = new DatabaseOptions(DatabaseProvider.Sqlite, $"Data Source={db};Pooling=False");
+        try
+        {
+            await using (var context = new PasseroDbContext<Item>(EfRepositoryFactory.CreateOptions<Item>(options)))
+            {
+                await context.Database.EnsureCreatedAsync();
+                context.Set<Item>().AddRange(
+                    new Item { Id = 1, TenantId = 7, Description = "F18 initial", Price = 2m, Qty = 4 },
+                    new Item { Id = 2, TenantId = 9, Description = "F18 hidden", Price = 3m, Qty = 1 },
+                    new Item { Id = 3, TenantId = 7, Description = "Other item", Price = 4m, Qty = 2 });
+                await context.SaveChangesAsync();
+            }
+            // Synthetic test-only principal. Every invocation gets a fresh scope and DB.
+            var principal = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString("N")), new Claim("tenant", "7")], "fixture"));
+            Reject(() => WinFormsNtEditSession.OpenAuthenticated(new ClaimsPrincipal(new ClaimsIdentity()), new ScopePolicy(),
+                authorization => Factory(engine, options with { Authorization = authorization })));
+            Reject(() => WinFormsNtEditSession.OpenAuthenticated(principal, new ScopePolicy(), _ => Factory(engine, options)));
+            await using var window = WinFormsNtEditSession.OpenAuthenticated(principal, new ScopePolicy(),
+                authorization => Factory(engine, options with { Authorization = authorization }), tenantClaimType: "tenant");
+            var vm = window.Session.CreateViewModel<Item>();
+            var idBox = new TextBox { Width = 120 };
+            var description = new TextBox { Width = 260 };
+            var error = new Label { AutoSize = true };
+            var editor = window.Own(new FlowLayoutPanel { Dock = DockStyle.Top, Height = 64 });
+            editor.Controls.Add(idBox); editor.Controls.Add(description); editor.Controls.Add(error);
+            form.Controls.Add(editor);
+            var rowSource = window.Own(new BindingSource());
+            var rows = window.Own(new CommittedRowsBinding<Item>(vm, rowSource));
+            var grid = window.Own(new DataGridView { Dock = DockStyle.Fill, ReadOnly = true, AutoGenerateColumns = true });
+            grid.DataSource = rowSource;
+            form.Controls.Add(grid);
+            var validation = window.Own(new ValidationAdapter<Item>(vm));
+            validation.BindSummary(message => error.Text = message);
+            var fields = window.Own(new DirectBindingAdapter<Item>(vm));
+            fields.BindValidated(validation, nameof(Item.Id), i => i.Id, v => idBox.Text = v.ToString(),
+                () => int.Parse(idBox.Text), (i, v) => i.Id = v, errorMessage: "Enter an integer.");
+            fields.Bind(i => i.Description, v => description.Text = v,
+                () => description.Text, (i, v) => i.Description = v, "");
+            var toolbar = window.Own(new DataNavigatorBar<Item>(vm, fields.ReadControls, fields.WriteControls) { Dock = DockStyle.Top });
+            toolbar.Navigator.AttachValidation(validation);
+            form.Controls.Add(toolbar);
+            var nav = toolbar.Navigator;
+            await window.RunAsync(async ct =>
+            {
+                await vm.LoadAsync(ct: ct);
+                Require(vm.Count == 2 && vm.ModelItem!.Id == 1 && rowSource.Count == 2 && description.Text == "F18 initial", "row scope and committed binding");
+                Require(!nav.CanExecute(NavigationAction.Delete) && !nav.CanExecute(NavigationAction.New), "deny delete and add");
+                await nav.ExecuteWithResultAsync(NavigationAction.Next, ct);
+                Require(vm.ModelItem!.Id == 3 && description.Text == "Other item", "navigate next");
+                await nav.ExecuteWithResultAsync(NavigationAction.First, ct);
+                Require(vm.ModelItem!.Id == 1 && description.Text == "F18 initial", "navigate first");
+                idBox.Text = "bad"; description.Text = "F18 saved"; nav.MarkEditorPending();
+                var invalid = await nav.ExecuteWithResultAsync(NavigationAction.Save, ct);
+                Require(invalid.Error is FormatException && validation.HasConversionErrors && error.Text.Length > 0 &&
+                    vm.ModelItem!.Description == "F18 initial", "native editor conversion");
+                idBox.Text = "1";
+                var saved = await nav.ExecuteWithResultAsync(NavigationAction.Save, ct);
+                Require(saved.Outcome == OperationOutcome.Committed && !validation.HasErrors && rowSource.Count == 2 &&
+                    vm.ModelItem!.Description == "F18 saved", "corrected save");
+                var query = QbeQuery<Item>.ForEntity(fields:
+                    [QbeField<Item>.Create(nameof(Item.Description), i => i.Description)]);
+                var qbe = new QbeSession<Item>(query, vm.Repository, vm, nav.FlushEditors, () => !nav.HasPendingEditor);
+                using (var dialog = new QBEForm<Item>(qbe))
+                {
+                    dialog.SetFilter(nameof(Item.Description), FilterOperator.StartsWith, "F18");
+                    await dialog.SearchAsync(ct);
+                    Require(dialog.Results.Count == 1 && dialog.Results[0].Id == 1, "QBE scoped preview");
+                    var outcome = await dialog.ApplyAsync(ct);
+                    Require(outcome == OperationOutcome.Succeeded && vm.Count == 1, "QBE scoped apply");
+                }
+#if F18_RDL
+                var template = Environment.GetEnvironmentVariable("PASSERO_SMOKE_RDLC")
+                    ?? throw new InvalidOperationException("Set PASSERO_SMOKE_RDLC.");
+                var renderer = new SsrsReportRenderer();
+                var reportSession = new QbeSession<Item>(query, vm.Repository);
+                var report = new QbeReport<Item>("F18", "Runtime smoke", template, "Items", reportSession, renderer,
+                    parameters: new Dictionary<string, IReadOnlyList<string>> { ["Title"] = new[] { "F18 smoke" } });
+                var presenter = new PreviewProbe();
+                using var reportForm = new QBEReport<Item>(report, presenter);
+                reportForm.SetFilter(nameof(Item.Description), FilterOperator.StartsWith, "F18");
+                await reportForm.PreviewAsync(ct);
+                Require(reportForm.LastNativePreview is not null && reportForm.LastOutput is null &&
+                    presenter.Count == 1, "QBE native viewer route, no intermediate export");
+                var html = await reportForm.RenderAsync(renderer.Formats.Single(f => f.Name == "HTML5"), ct: ct);
+                var content = Encoding.UTF8.GetString(html.Bytes);
+                Require(content.Contains("F18 saved") && !content.Contains("F18 hidden") && !content.Contains("Other item"), "scoped report HTML");
+                var pdf = await reportForm.RenderAsync(QbeReportFormat.Pdf, ct: ct);
+                Require(pdf.Bytes.AsSpan().StartsWith("%PDF-"u8) && presenter.Exports == 2, "scoped report PDF");
+#endif
+            });
+            await window.DisposeAsync();
+            Require(vm.IsDisposed && window.IsClosing, "window teardown");
+            await using var second = WinFormsNtEditSession.OpenAuthenticated(principal, new ScopePolicy(),
+                authorization => Factory(engine, options with { Authorization = authorization }), tenantClaimType: "tenant");
+            Require(second.Session.Context.SessionId != window.Session.Context.SessionId, "fresh edit scope");
+            var pending = second.RunAsync(ct => Task.Delay(Timeout.Infinite, ct));
+            await second.DisposeAsync();
+            try { await pending; throw new InvalidOperationException("F18 missing close cancellation"); }
+            catch (OperationCanceledException) { }
+        }
+        finally { File.Delete(db); }
+    }
+
+    private static IRepositoryFactory Factory(OrmEngine engine, DatabaseOptions options)
+        => engine == OrmEngine.Dapper ? new DapperRepositoryFactory(options) : new EfRepositoryFactory(options);
+    private static void Reject(Action action)
+    {
+        try { action(); } catch (PasseroAuthorizationException) { return; }
+        throw new InvalidOperationException("F18 untrusted identity or factory accepted.");
+    }
+    private static void Require(bool value, string what)
+    { if (!value) throw new InvalidOperationException("F18 " + what); }
+
+#if F18_RDL
+    private sealed class PreviewProbe : IQbeNativeReportPresenter
+    {
+        public int Count { get; private set; }
+        public int Exports { get; private set; }
+        public Task PresentAsync(QbeReportOutput output, bool export, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            Exports++;
+            return Task.CompletedTask;
+        }
+
+        public async Task PresentNativeAsync(QbeReportRequest request, CancellationToken ct)
+        {
+            Require(request.DataSets["Items"].Count == 1, "native viewer scoped dataset");
+            using var preview = new Form { Text = request.Name, Width = 900, Height = 600 };
+            using var viewer = SsrsReportPresenter.CreateViewer(request, ct);
+            Exception? error = null;
+            var rendered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            viewer.RenderingComplete += (_, e) => { error = e.Exception; rendered.TrySetResult(); };
+            viewer.ReportError += (_, e) => { error = e.Exception; e.Handled = true; rendered.TrySetResult(); };
+            preview.Controls.Add(viewer);
+            preview.Show();
+            viewer.RefreshReport();
+            await rendered.Task.WaitAsync(TimeSpan.FromSeconds(60), ct);
+            ct.ThrowIfCancellationRequested();
+            if (error is not null) throw new InvalidOperationException("Native report rendering failed.", error);
+            Require(viewer.GetTotalPages() > 0, "native report pages");
+            preview.Close();
+            Count++;
+        }
+    }
+#endif
+}
+
+[Table("F18_ITEMS")]
+public sealed class Item
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None)] public int Id { get; set; }
+    public int TenantId { get; set; }
+    [Required] public string Description { get; set; } = "";
+    public decimal Price { get; set; }
+    public int Qty { get; set; }
+    [NotMapped] public decimal Total => Price * Qty;
+}
+
+internal sealed class ScopePolicy : IDataAuthorizationPolicy
+{
+    public DataGrant? GetGrant(PasseroSessionContext identity, Type model, DataOperation operation)
+        => identity.TenantId == "7" && model == typeof(Item) && operation is DataOperation.Read or DataOperation.Update
+            ? new(false, [new RowScope(nameof(Item.TenantId), 7)]) : null;
+}
