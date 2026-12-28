@@ -102,7 +102,7 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
         var html = _previewChoices.FirstOrDefault(f => f.Name == "HTML5")
             ?? _previewChoices.FirstOrDefault(f => f.MediaType == "text/html");
         // On Linux use the web layout explicitly; native PDF remains selectable.
-        PreviewFormat = !OperatingSystem.IsWindows() && html is not null ? html
+        PreviewFormat = _presenter is not IQbeNativeReportPresenter && !OperatingSystem.IsWindows() && html is not null ? html
             : pdf >= 0 ? report.Formats[pdf] : html ?? report.Formats[0];
         if (_presenter is not IQbeNativeReportPresenter && _previewChoices.Count > 1)
         {

@@ -90,3 +90,32 @@ jobs:
           if [ "${{ steps.pdf.outcome }}" = failure ]; then
             echo "::warning::Native Linux PDF rendering remains unverified; see ReportViewerCore-NT issue #2."
           fi
+  windows-native-pdf:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/checkout@v4
+        with:
+          repository: gdelgiovine/ReportViewerCore-NT
+          ref: 8e36be6feefca1180b6496e72f7abb814a0474cd
+          path: .external-reportviewer
+          persist-credentials: false
+      - name: Isolate upstream MSBuild configuration
+        shell: pwsh
+        run: Move-Item .external-reportviewer "$env:RUNNER_TEMP/ReportViewerCore-NT"
+      - name: Native PDF generation on Windows
+        id: pdf
+        continue-on-error: true
+        shell: pwsh
+        run: >-
+          dotnet run --project tests/Passero.Framework.NT.Reports.Wisej.Smoke -c Release
+          "-p:ReportViewerCoreRoot=$env:RUNNER_TEMP/ReportViewerCore-NT"
+          -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
+          -- "$env:RUNNER_TEMP/ReportViewerCore-NT/ReportViewerCore.Sample.WinForms/Report.rdlc" pdf
+      - name: Record Windows probe
+        if: always()
+        shell: pwsh
+        run: '"Windows native PDF diagnostic: ${{ steps.pdf.outcome }}" >> $env:GITHUB_STEP_SUMMARY'
