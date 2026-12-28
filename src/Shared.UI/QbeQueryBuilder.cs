@@ -327,7 +327,7 @@ public sealed class QbeQueryBuilder<T> : UserControl where T : class, new()
             AutoSize = true;
             Padding = new Padding(6);
 #if WISEJ
-            BorderStyle = Wisej.Web.BorderStyle.Solid;
+            BorderStyle = global::Wisej.Web.BorderStyle.Solid;
 #else
             BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
 #endif
