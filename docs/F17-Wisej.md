@@ -47,6 +47,17 @@ Source-built optional RDL engine on Wisej uses ReportViewerCore-NT commit
 The earlier F12 WinForms-NT platform pin and existing Windows diagnostic stay
 unchanged until F18. Both still use the same upstream repository, no new PDF
 engine. The existing Linux default HTML preview and selectable PDF are retained.
+For PDF on non-Windows platforms, the host must opt into the upstream managed
+text/PDF backend before creating any reports:
+
+```csharp
+if (!OperatingSystem.IsWindows())
+    AppContext.SetSwitch("ReportViewerCore.NT.ManagedTextLayout", true);
+```
+
+This avoids the Windows-only Uniscribe (`usp10.dll`) path. The runtime smoke
+host sets the switch at startup when RDL is enabled; Windows retains its
+legacy default. The supported managed rendering subset is as documented in F12.
 CreatePreview returns an owned form containing either Wisej HtmlPanel or
 PdfViewer; direct disposal releases its stream even if FormClosed never runs.
 

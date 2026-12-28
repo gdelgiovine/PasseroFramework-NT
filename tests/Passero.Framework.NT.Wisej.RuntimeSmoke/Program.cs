@@ -19,6 +19,12 @@ public static class Host
 {
     public static void Main(string[] args)
     {
+#if F17_RDL
+        // ReportViewerCore-NT uses Windows Uniscribe by default; opt into its
+        // managed text/PDF backend before creating any reports on other OSes.
+        if (!OperatingSystem.IsWindows())
+            AppContext.SetSwitch("ReportViewerCore.NT.ManagedTextLayout", true);
+#endif
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, WebRootPath = "./" });
         var app = builder.Build();
         app.Urls.Clear();
