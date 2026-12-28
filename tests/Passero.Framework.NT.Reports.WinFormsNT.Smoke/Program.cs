@@ -17,6 +17,15 @@ var text = Encoding.UTF8.GetString(csv);
 if (!text.Contains("F12-Net10") || !text.Contains("F12-Report"))
     throw new InvalidOperationException("Native SSRS output missing injected rows.");
 Console.WriteLine("PASS F12 source-built WinForms-NT ReportViewer CSV render with injected rows and parameters");
+var xlsx = await renderer.RenderAsync(request with { Format = QbeReportFormat.Excel }, CancellationToken.None);
+if (xlsx.Length < 100 || xlsx[0] != (byte)'P' || xlsx[1] != (byte)'K')
+    throw new InvalidOperationException("Native SSRS XLSX export did not return an OOXML archive.");
+Console.WriteLine("PASS F12 source-built WinForms-NT ReportViewer XLSX render");
+var pdf = await renderer.RenderAsync(request with { Format = QbeReportFormat.Pdf }, CancellationToken.None);
+if (pdf.Length < 100 || !pdf.AsSpan().StartsWith("%PDF-"u8))
+    throw new InvalidOperationException("Native SSRS PDF render did not return a PDF document.");
+Console.WriteLine("PASS F12 source-built WinForms-NT ReportViewer PDF render");
+
 public sealed record ReportItem(string Description, decimal Price, int Qty)
 {
     public decimal Total => Price * Qty;

@@ -25,7 +25,7 @@ jobs:
           dotnet build src/Passero.Framework.NT.Reports.WinFormsNT -c Release
           -p:ReportViewerCoreRoot="$RUNNER_TEMP/ReportViewerCore-NT"
           -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
-      - name: Render pinned RDLC sample as CSV
+      - name: Render pinned RDLC sample as CSV, XLSX and PDF
         env:
           WINFORMS_NT_PLATFORM: headless
         run: >-
