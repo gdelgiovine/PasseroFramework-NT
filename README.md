@@ -60,6 +60,20 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
 
 ## Version history
 
+### 0.24.0 — F11 QBEForm (2026-12-28)
+
+- Shared QBEForm with separate QueryGrid and nested QueryBuilder tabs, read-only
+  result preview and explicit application to a target ViewModel.
+- WinForms-NT uses its native QueryBuilder; Wisej.NET 4.1 keeps the current
+  dependency and uses a compatibility editor made from standard Wisej controls.
+  Both translate their rule tree to the same parameterized QBE engine.
+- Explicit field allowlist, culture-aware grid input, fixed criteria, limit/sort
+  and composed trusted SELECT support. Existing repository security and VM
+  lifecycle remain authoritative; no raw SQL from UI criteria.
+- F11 entity and projection scenarios included in the live integration matrix.
+  CI pending; graphical runtime/designer/UI AOT, saved presets and full native
+  control parity remain unverified. See [F11 QBEForm](docs/F11-QBEForm.md).
+
 ### 0.23.1 — F10.1 Multi-ViewModel DataNavigator (2026-12-28)
 
 - Non-generic `DataNavigator` and `DataNavigatorBar` support heterogeneous ViewModels
