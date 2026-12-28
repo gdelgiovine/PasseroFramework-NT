@@ -107,6 +107,7 @@ Console.WriteLine("PASS F09 BindingSource and direct binding, edit isolation, de
 // F10 tests use real platform BindingSource; button capability callbacks need no graphical host.
 await RunNavigatorTests();
 await RunDirectNavigatorTests();
+await RunValidationTests();
 await RunMultiNavigatorTests();
 
 static async Task RunNavigatorTests()
@@ -218,6 +219,78 @@ static async Task RunDirectNavigatorTests()
     Console.WriteLine("PASS F10 direct editor flush, failure and discard");
 }
 
+static async Task RunValidationTests()
+{
+    var store = new MemoryRepository();
+    await using var model = new ViewModel<Row>(store);
+    using var validation = new ValidationAdapter<Row>(model);
+    using var fields = new DirectBindingAdapter<Row>(model);
+    using var nav = new DataNavigator<Row>(model, fields.ReadControls, fields.WriteControls);
+    nav.AttachValidation(validation);
+    string name = "", idText = "", memberError = "", conversionError = "", summary = "", objectError = "";
+    validation.BindMember(nameof(Row.Name), error => memberError = error);
+    validation.BindMember(nameof(Row.Id), error => conversionError = error);
+    validation.BindModel(error => objectError = error);
+    validation.BindSummary(error => summary = error);
+    fields.Bind(r => r.Name, v => name = v, () => name, (r, v) => r.Name = v, "");
+    fields.BindValidated(validation, nameof(Row.Id), r => r.Id, v => idText = v.ToString(),
+        () => int.Parse(idText), (r, v) => r.Id = v, errorMessage: "Enter an integer.");
+    await model.LoadAsync();
+    name = ""; idText = "bad";
+    nav.MarkEditorPending();
+    var failed = await nav.ExecuteWithResultAsync(NavigationAction.Save);
+    Check(failed.Error is FormatException && conversionError == "Enter an integer." &&
+        summary.Contains(conversionError) && nav.HasErrors && nav.HasPendingEditor &&
+        model.ModelItem!.Name == "First" && store.WriteCalls == 0, "F15 conversion before any assignment");
+    Check(!nav.CanExecute(NavigationAction.Next) && nav.CanExecute(NavigationAction.Undo), "F15 pending guards");
+    idText = "1";
+    var invalid = await nav.ExecuteWithResultAsync(NavigationAction.Save);
+    Check(invalid.Disposition == NavigatorDisposition.Unavailable && !validation.HasConversionErrors &&
+        conversionError == "" && memberError != "" && objectError == "" &&
+        model.HasErrors && store.WriteCalls == 0, "F15 corrected conversion and member validation");
+    name = "ObjectError";
+    nav.MarkEditorPending();
+    nav.FlushEditors();
+    Check(memberError == "" && objectError == "Object rule." && summary.Contains(objectError) &&
+        validation.HasErrors, "F15 separate object and member errors");
+    name = "Updated";
+    nav.MarkEditorPending();
+    Check((await nav.ExecuteWithResultAsync(NavigationAction.Save)).Outcome == OperationOutcome.Committed &&
+        summary == "" && !nav.HasErrors && store.WriteCalls == 1, "F15 valid retry and commit");
+    idText = "bad";
+    nav.MarkEditorPending();
+    await nav.ExecuteWithResultAsync(NavigationAction.Save);
+    Check((await nav.ExecuteWithResultAsync(NavigationAction.Undo)).Disposition == NavigatorDisposition.EditorDiscarded &&
+        idText == "1" && !validation.HasErrors && summary == "", "F15 clean buffer undo clears conversion");
+    validation.BindSummary(_ => throw new InvalidOperationException("display failure"));
+    name = ""; nav.MarkEditorPending();
+    nav.FlushEditors();
+    Check(memberError != "" && validation.LastObserverError is InvalidOperationException, "F15 display isolation");
+    await nav.ExecuteWithResultAsync(NavigationAction.Undo);
+    Check(memberError == "" && objectError == "", "F15 dirty undo clears member validation");
+
+    // Standard BindingSource pathway: native/custom validation reports conversion explicitly.
+    await using var other = new ViewModel<Row>(new MemoryRepository());
+    using var source = new BindingSource();
+    using var multiValidation = new ValidationAdapter<Row>(other);
+    using var multi = new DataNavigator();
+    var entry = multi.AddValidatedViewModel(other, source, multiValidation, name: "validated");
+    await other.LoadAsync();
+    Check(multi.SetActiveViewModel(other) && multi.ActiveDataNavigatorViewModel == entry, "F15 validated registration");
+    multiValidation.SetConversionError(nameof(Row.Id), "Enter an integer.");
+    Check(multi.HasErrors && multi.HasPendingEditor && !multi.ClearActiveViewModel(), "F15 active conversion guard");
+    Check((await multi.ExecuteWithResultAsync(NavigationAction.Save)).Error is FormatException,
+        "F15 binding source conversion blocks save");
+    await multi.ExecuteWithResultAsync(NavigationAction.Undo);
+    Check(!multi.HasErrors && !multi.HasPendingEditor && multi.ClearActiveViewModel(), "F15 source undo and switch");
+    multi.Dispose();
+    Check(!other.IsDisposed && source.DataSource is null, "F15 borrowed resources preserved");
+    nav.Dispose();
+    validation.Dispose();
+    Check(memberError == "" && summary == "", "F15 disposal clears display");
+    Console.WriteLine("PASS F15 member/model/conversion validation and navigator guards");
+}
+
 static async Task RunMultiNavigatorTests()
 {
     var store = new MemoryRepository();
@@ -297,12 +370,16 @@ sealed class OtherRepository : IPasseroRepository<OtherRow>
 }
 
 [Table("Rows")]
-public sealed class Row
+public sealed class Row : IValidatableObject
 {
     [Key, DatabaseGenerated(DatabaseGeneratedOption.None)]
     public int Id { get; set; }
     [Required]
     public string Name { get; set; } = "";
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (Name == "ObjectError") yield return new ValidationResult("Object rule.");
+    }
 }
 
 sealed class MemoryRepository : IPartialUpdateRepository<Row>, ISqlQueryRepository<Row>, IRepositoryAuthorization

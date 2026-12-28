@@ -60,6 +60,13 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
 
 ## Version history
 
+### 0.26.0 — F15 UI validation (2026-12-28)
+
+- Shared Wisej and WinForms-NT validation adapter presents CLR member errors, object-only errors and aggregate summaries from the existing Core metadata/validation pipeline.
+- Editor conversion errors are independent of model errors; typed direct reads retain staged assignment. DataNavigator guards persistence and context changes until errors are corrected or explicitly discarded, including multi-ViewModel registrations.
+- Host registers error presentation and reports native binding conversion failures explicitly; no reflection or implicit platform control discovery. See [F15 UI validation](docs/F15-Validation.md).
+- Shared headless tests added to both platform smoke programs; CI and LIVE results pending. Actual graphical ErrorProvider/designer interaction and UI AOT remain unverified.
+
 ### 0.25.0 — F12 QBEReport (2026-12-28)
 
 - Shared QBEReport extends F11 with report catalog, configurable filters,

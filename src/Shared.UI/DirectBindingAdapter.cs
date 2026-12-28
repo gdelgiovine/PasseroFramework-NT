@@ -37,6 +37,21 @@ public sealed class DirectBindingAdapter<T> : IDisposable where T : class, new()
         finally { _writing = false; }
     }
 
+    /// <summary>Bind a writable typed slot with F15 conversion presentation.
+    /// The same staged read semantics apply: no assignments occur if any read fails.</summary>
+    public void BindValidated<TValue>(ValidationAdapter<T> validation, string member,
+        Func<T, TValue> getModel, Action<TValue> setControl, Func<TValue> getControl,
+        Action<T, TValue> setModel, TValue emptyValue = default!, string errorMessage = "Invalid value.")
+    {
+        ArgumentNullException.ThrowIfNull(validation);
+        validation.CheckOwner(_vm);
+        ArgumentException.ThrowIfNullOrWhiteSpace(member);
+        ArgumentException.ThrowIfNullOrWhiteSpace(errorMessage);
+        ArgumentNullException.ThrowIfNull(getControl);
+        ArgumentNullException.ThrowIfNull(setModel);
+        Bind(getModel, setControl, () => validation.ReadConverted(member, getControl, errorMessage), setModel, emptyValue);
+    }
+
     /// <summary>Copy the current buffer to controls, clearing them to their configured empty values.</summary>
     public void WriteControls()
     {

@@ -19,19 +19,21 @@ public sealed class DataNavigator<T> : System.ComponentModel.Component, INavigat
     private readonly List<(Button Button, EventHandler Handler, IDisposable State)> _buttons = [];
     private readonly List<StateRegistration> _states = [];
     private T? _bound;
+    private ValidationAdapter<T>? _validation;
+    private bool _editorPending;
     private bool _running, _flushing, _canceling, _refreshing, _disposed, _notifying;
     public event EventHandler<NavigatorErrorEventArgs>? Error;
     public event EventHandler? StateChanged;
     public event EventHandler<NavigatorResult>? ActionFinished;
     public NavigatorResult? LastResult { get; private set; }
     public Exception? LastObserverError { get; private set; }
-    public bool HasPendingEditor { get; private set; }
+    public bool HasPendingEditor { get => _editorPending || _validation?.HasConversionErrors == true; private set => _editorPending = value; }
     public bool IsBusy => _running || _flushing || _vm.IsBusy;
     public int Position => _vm.Position;
     public int Count => _vm.Count;
     public ViewModelState State => _vm.State;
     public bool IsDirty => _vm.IsDirty;
-    public bool HasErrors => _vm.HasErrors;
+    public bool HasErrors => _vm.HasErrors || _validation?.HasConversionErrors == true;
     public bool RequiresReconciliation => _vm.RequiresReconciliation;
 
     public DataNavigator(ViewModel<T> vm, BindingSource source)
@@ -51,6 +53,25 @@ public sealed class DataNavigator<T> : System.ComponentModel.Component, INavigat
         _discardEditors = discardEditors ?? throw new ArgumentNullException(nameof(discardEditors));
         ObjectDisposedException.ThrowIf(vm.IsDisposed, vm);
         Subscribe();
+    }
+
+    /// <summary>Attach one caller-owned F15 adapter for this ViewModel.</summary>
+    public void AttachValidation(ValidationAdapter<T> validation)
+    {
+        EnsureActive();
+        ArgumentNullException.ThrowIfNull(validation);
+        if (_running || _flushing || _notifying || _refreshing || _validation is not null)
+            throw new InvalidOperationException("Validation cannot be attached in the current navigator state.");
+        validation.CheckOwner(_vm);
+        _validation = validation;
+        validation.Changed += ValidationChanged;
+        ValidationChanged(validation, EventArgs.Empty);
+    }
+
+    private void ValidationChanged(object? sender, EventArgs e)
+    {
+        if (_validation?.HasConversionErrors == true) HasPendingEditor = true;
+        RefreshState();
     }
 
     private void Subscribe()
@@ -148,7 +169,7 @@ public sealed class DataNavigator<T> : System.ComponentModel.Component, INavigat
         }
         HasPendingEditor = true;
         _flushing = true;
-        try { _flushEditors(); HasPendingEditor = false; }
+        try { _flushEditors(); _validation?.EnsureNoConversionErrors(); HasPendingEditor = false; }
         finally { _flushing = false; }
     }
 
@@ -272,6 +293,7 @@ public sealed class DataNavigator<T> : System.ComponentModel.Component, INavigat
                 {
                     // Clean VM with unflushed editor text: no fake persistence/lifecycle event.
                     _discardEditors();
+                    _validation?.ClearConversionErrors();
                     HasPendingEditor = false;
                     result = new(action, NavigatorDisposition.EditorDiscarded, OperationOutcome.NoOp);
                 }
@@ -342,6 +364,8 @@ public sealed class DataNavigator<T> : System.ComponentModel.Component, INavigat
             _buttons.Clear();
             foreach (var registration in _states.ToArray()) registration.Dispose();
             _states.Clear();
+            if (_validation is not null) _validation.Changed -= ValidationChanged;
+            _validation = null;
             _binding?.Dispose();
             StateChanged = null; ActionFinished = null; Error = null;
         }
