@@ -34,6 +34,22 @@ form.ShowDialog();
 and receives the template identifier, requested format and named typed row
 snapshots. `presenter` implements `IQbeReportPresenter`: it handles PDF
 preview/printing and export delivery for the host (browser or desktop).
+For .NET hosts reference the optional `Passero.Framework.NT.Reports` project:
+`FastReportRenderer` uses FastReport.OpenSource 2027.1.0 and
+`SsrsReportRenderer` uses ReportViewerCore.NETCore 15.1.33. On WinForms-NT
+reference `Passero.Framework.NT.Reports.WinFormsNT` and use its
+`SsrsReportRenderer` and `SsrsReportPresenter` (ReportViewerCore.WinForms-NT
+15.1.34, WinForms-NT preview.23). The latter shows a native RDL viewer from
+the same loaded dataset snapshot and supports desktop export dialogs.
+This follows the WinForms-NT port in
+[gdelgiovine/PasseroFramework.WFNT](https://github.com/gdelgiovine/PasseroFramework.WFNT)
+(master), specifically FRQBEReport, SSRSQBEReport, FRReports and SSRSReports.
+FastReport schema injection sets both Table and Reference to preserve injected
+rows and disables template connections. Use only trusted report files (FRX/RDL
+may contain executable expressions and scripts). When a WinForms-NT host
+consumes FastReport, isolate FastReport.Compat using the frcompat alias as in
+the WFNT reference project to avoid duplicate System.Windows.Forms types.
+
 Supply optional secondary datasets via `QbeReportDataSet.Create` using their
 own F11 sessions and trusted queries; each can use a different row type/ORM.
 For a custom SELECT, configure the primary session as in F11 with a projection
@@ -55,12 +71,16 @@ the host should supply fresh sessions if simultaneous reports are allowed.
 ## Compatibility boundaries
 
 The shared report orchestration and editors are platform-neutral, and the same
-repository tests run against both ORMs. Built-in SSRS LocalReport and FastReport
-implementations, native PDF viewer/print integration, direct-format grid
-export, legacy free-text/date-token filter grammar and legacy row-tag JSON
-import are NOT included in this increment. Renderer/presenter integration is
-explicitly host-provided; the legacy output formats are available only when
-the supplied renderer implements them. This is not binary compatibility with
+repository tests run against both ORMs. SSRS and FastReport actual engine adapters are supplied as optional separate
+projects, not dependencies of the Core or shared UI. The WFNT reference uses
+a Kestrel/HtmlPanel FastReport web viewer and PDF fallback; that integration,
+data-format exports (Excel/CSV/XML/JSON from FastReport tables), Wisej PDF
+viewer integration, legacy free-text/date-token grammar and row-tag JSON import
+are not ported yet. Presenter injection remains available for these paths.
+Rendering is synchronous inside the engines, so cancellation is cooperative
+at boundaries. Engine packages, drawing/font availability and UI runtime
+must be tested on each intended target; no AOT or WASM renderer certification.
+This is not binary compatibility with
 the old ReportManager. The F11 typed operators replace legacy text grammar.
 Report templates and per-platform viewers require separate runtime validation.
 The transport tests exercise datasets and lifecycle with test bytes, not
@@ -70,4 +90,4 @@ PDF/Office fidelity. Designer and graphical interaction remain unverified.
 
 F12 entity and projection scenarios are called by the existing QueryBuilder
 test matrix, including SQLite and the four LIVE DBMS with Dapper and EF Core.
-CI results are pending at the initial commit.
+Initial orchestration commit b63e655 passed Linux solution/regression and the four LIVE DBMS jobs. Engine integration CI pending.

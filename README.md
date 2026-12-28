@@ -68,12 +68,16 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
 - Primary entity or trusted SELECT queries use the existing F11 session and
   ORM authorization; additional datasets have their own sessions. Grid rules
   can be saved/loaded; cancellation propagates to the renderer and presenter.
-- Report engines and PDF preview/print/export delivery are host-provided
-  via IQbeReportRenderer and IQbeReportPresenter. Built-in FastReport/SSRS
-  adapters, legacy free-text filters and old JSON import, and graphical runtime
-  validation remain pending. See [F12 QBEReport](docs/F12-QBEReport.md).
+- Optional renderer projects integrate FastReport.OpenSource and SSRS local
+  reports, including ReportViewerCore.WinForms-NT 15.1.34 and its native
+  RDL viewer/presenter, based on PasseroFramework.WFNT. Host-provided
+  presenters remain supported. FastReport web viewer, Wisej PDF viewer integration,
+  legacy free-text filters and old JSON import, and graphical runtime validation
+  remain pending. See [F12 QBEReport](docs/F12-QBEReport.md).
 - F12 entity and projection tests added to the existing SQLite/LIVE
-  Dapper and EF Core matrix. CI results pending.
+  Dapper and EF Core matrix. Initial orchestration commit b63e655 passed
+  solution and LIVE SQL Server, PostgreSQL, Oracle, MySQL jobs; optional
+  engine integration changes require a fresh CI run.
 
 ### 0.24.0 — F11 QBEForm (2026-12-28)
 
@@ -764,7 +768,7 @@ This is a new API, not a binary-compatible port. The design follows the source
 framework's generic ViewModel, repository abstraction, shadow state, DataNavigator,
 and QBE idea, but decouples UI and database technologies. No source project is modified.
 F11 introduces a graphical QBEForm over the typed QBE criteria engine.
-The original roadmap included multi-level master/detail and authorization, now implemented in F08 and F16 respectively. F12 introduces shared QBEReport orchestration; engine adapters, visual demos and full graphical runtime tests remain planned.
+The original roadmap included multi-level master/detail and authorization, now implemented in F08 and F16 respectively. F12 introduces shared QBEReport orchestration; optional reporting engines are included; additional viewer integration, visual demos and full graphical runtime tests remain planned.
 
 Verified on 2026-12-26 at code commit [92ce03c](https://github.com/gdelgiovine/PasseroFramework-NT/commit/92ce03c5945fc86f1dd1d9f31757c6f88e6d47e3): the [full Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52009748318) and the [LIVE matrix](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52009748391) both passed. The first run exposed MySQL binary logging restrictions on triggers and Oracle virtual-column length; both fixture corrections passed the rerun.
 
