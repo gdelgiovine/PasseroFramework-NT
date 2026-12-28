@@ -1,0 +1,100 @@
+name: WinForms-NT UI diagnostics (screenshots and video)
+on:
+  pull_request:
+    paths:
+      - 'src/Shared.UI/**'
+      - 'src/Passero.Framework.NT.WinFormsNT/**'
+      - 'tests/Passero.Framework.NT.WinFormsNT.RuntimeSmoke/**'
+      - '.github/workflows/f18-winformsnt-video.yml'
+      - 'scripts/f18-record-video.sh'
+      - 'Directory.Packages.props'
+  push:
+    branches: [main]
+    paths:
+      - 'src/Shared.UI/**'
+      - 'src/Passero.Framework.NT.WinFormsNT/**'
+      - 'tests/Passero.Framework.NT.WinFormsNT.RuntimeSmoke/**'
+      - '.github/workflows/f18-winformsnt-video.yml'
+      - 'scripts/f18-record-video.sh'
+      - 'Directory.Packages.props'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        orm: [Dapper, EF]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/checkout@v4
+        with:
+          repository: gdelgiovine/ReportViewerCore-NT
+          ref: 391bf9a74f7ccfa4f1d5c9fd1add16461cf49de4
+          path: .external-reportviewer
+          persist-credentials: false
+      - name: Install native X11 recording tools
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          packages=(xvfb xauth ffmpeg openbox libx11-6 libxext6 libxi6 libxrandr2 libxcursor1 libxfixes3 libxrender1 fonts-dejavu-core)
+          ready=true
+          for package in "${packages[@]}"; do
+            if ! dpkg-query -W -f='${db:Status-Abbrev}' "$package" 2>/dev/null | grep -q '^ii '; then
+              ready=false
+            fi
+          done
+          if [[ "$ready" == true ]]; then
+            echo "All recording packages already installed; skipping apt."
+          else
+            opts=(-o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 -o DPkg::Lock::Timeout=20)
+            installed=false
+            for attempt in 1 2; do
+              echo "X11 dependency installation attempt $attempt/2"
+              if sudo timeout --kill-after=10s 75s apt-get "${opts[@]}" update &&
+                 sudo timeout --kill-after=10s 120s env DEBIAN_FRONTEND=noninteractive apt-get "${opts[@]}" install -y --no-install-recommends "${packages[@]}"; then
+                installed=true
+                break
+              fi
+              echo "::warning::X11 dependency installation attempt $attempt failed or timed out."
+              sleep 5
+            done
+            if [[ "$installed" != true ]]; then
+              echo "::error::Unable to install recording dependencies within the bounded retry window."
+              exit 1
+            fi
+          fi
+          for tool in Xvfb xvfb-run xauth ffmpeg ffprobe openbox; do
+            command -v "$tool"
+          done
+      - name: Build F18 fixture
+        run: |
+          mv .external-reportviewer "$RUNNER_TEMP/ReportViewerCore-NT"
+          dotnet build tests/Passero.Framework.NT.WinFormsNT.RuntimeSmoke -c Release -p:EnableRdl=true -p:ReportViewerCoreRoot="$RUNNER_TEMP/ReportViewerCore-NT" -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
+      - name: Record actual native X11 desktop
+        env:
+          WINFORMS_NT_PLATFORM: X11
+          F18_RECORD_VIDEO: '1'
+          PASSERO_SMOKE_ORM: ${{ matrix.orm }}
+        run: |
+          export PASSERO_SMOKE_RDLC="$RUNNER_TEMP/ReportViewerCore-NT/ReportViewerCore.Sample.WinForms/Report.rdlc"
+          mkdir -p capture
+          xvfb-run -a -s '-screen 0 1280x800x24 -ac +extension MIT-SHM' bash scripts/f18-record-video.sh
+      - name: Upload real desktop screenshots and recording
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: F18-WinFormsNT-${{ matrix.orm }}-desktop-video
+          path: capture/
+          if-no-files-found: warn
+          retention-days: 14

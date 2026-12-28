@@ -2,6 +2,14 @@ name: F17 Wisej runtime integration
 on:
   pull_request:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/Shared.UI/**'
+      - 'src/Passero.Framework.NT.Wisej/**'
+      - 'tests/Passero.Framework.NT.Wisej.RuntimeSmoke/**'
+      - '.github/workflows/wisej-runtime.yml'
+      - 'Directory.Packages.props'
 permissions:
   contents: read
 jobs:
@@ -38,6 +46,7 @@ jobs:
         shell: bash
         env:
           PASSERO_SMOKE_ORM: ${{ matrix.orm }}
+          PASSERO_SMOKE_CAPTURE: '1'
         run: |
           export PASSERO_SMOKE_RDLC="$RUNNER_TEMP/ReportViewerCore-NT/ReportViewerCore.Sample.WinForms/Report.rdlc"
           export NODE_PATH="$RUNNER_TEMP/f17-browser/node_modules"
@@ -60,4 +69,6 @@ jobs:
           path: |
             ${{ runner.temp }}/f17-server.log
             ${{ runner.temp }}/f17-*.png
+            ${{ runner.temp }}/f17-video/*.webm
           if-no-files-found: warn
+          retention-days: 14
