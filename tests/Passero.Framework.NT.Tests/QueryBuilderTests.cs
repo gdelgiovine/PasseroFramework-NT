@@ -55,6 +55,7 @@ internal static class QueryBuilderTests
             new() { Id = 915, Name = "O'Reilly%_![x", City = "Paris" }];
         await repo.ApplyAsync(seed.Select(x => new Change<Customer>(ChangeKind.Insert, x)).ToArray());
         await QbeFormTests.RunEntityAsync(repo);
+        await QbeReportTests.RunAsync(repo);
         var range = Criterion.Between(nameof(Customer.Id), 911, 915);
         var nested = new QueryBuilder<Customer>().Where(range).Where(Criterion.Any(
             Criterion.All(Criterion.Where(nameof(Customer.Name), "Al%", FilterOperator.Like), Criterion.IsNull(nameof(Customer.City))),
@@ -128,6 +129,7 @@ internal static class QueryBuilderTests
             """, [new("fromId", 911), new("toId", 914), new("extra", 915)], 30);
         var projection = ((ISqlQueryRepositoryFactory)factory).CreateSqlQuery<QbeProjection>();
         await QbeFormTests.RunProjectionAsync(projection, source, provider);
+        await QbeReportTests.RunProjectionAsync(projection, source, provider);
         var projectionQuery = new QueryBuilder<QbeProjection>().Where(Criterion.Between(nameof(QbeProjection.Id), 911, 915))
             .OrderBy(nameof(QbeProjection.Id)).Seek(2).Build();
         var projectedFirst = await projection.QuerySqlAsync(QueryCompiler<QbeProjection>.Compose(source, projectionQuery, provider));
@@ -152,3 +154,4 @@ public sealed class QbeProjection
     public int Id { get; set; }
     public string Name { get; set; } = "";
 }
+
