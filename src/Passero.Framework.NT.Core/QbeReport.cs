@@ -41,7 +41,8 @@ public sealed record QbeReportFormat(string Name, string Extension, string Media
 }
 
 public sealed record QbeReportRequest(string Name, string Template, QbeReportFormat Format,
-    IReadOnlyDictionary<string, QbeReportData> DataSets);
+    IReadOnlyDictionary<string, QbeReportData> DataSets,
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? Parameters = null);
 
 /// <summary>Implement using a licensed or open-source report engine in the host, not the ORM or UI layer.</summary>
 public interface IQbeReportRenderer
@@ -79,12 +80,14 @@ public sealed class QbeReport<T> where T : class, new()
     public string PrimaryDataSetName { get; }
     public QbeSession<T> Session { get; }
     public IReadOnlyList<QbeReportFormat> Formats { get; }
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> Parameters { get; }
     public bool IsBusy => Volatile.Read(ref _busy) != 0;
     public event EventHandler<QbeReportRenderingEventArgs>? ReportRenderRequest;
     public event EventHandler<QbeReportRenderedEventArgs>? ReportAfterRender;
 
     public QbeReport(string name, string description, string template, string primaryDataSetName,
-        QbeSession<T> session, IQbeReportRenderer renderer, IEnumerable<QbeReportDataSet>? secondary = null)
+        QbeSession<T> session, IQbeReportRenderer renderer, IEnumerable<QbeReportDataSet>? secondary = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? parameters = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(template);
@@ -106,6 +109,11 @@ public sealed class QbeReport<T> where T : class, new()
             formats.Select(f => f.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != formats.Length)
             throw new ArgumentException("Renderer formats must be unique and valid.", nameof(renderer));
         Formats = Array.AsReadOnly(formats);
+        var values = (parameters ?? new Dictionary<string, IReadOnlyList<string>>()).ToDictionary(
+            p => p.Key, p => (IReadOnlyList<string>)Array.AsReadOnly(p.Value.ToArray()), StringComparer.Ordinal);
+        if (values.Any(p => string.IsNullOrWhiteSpace(p.Key) || p.Value.Count == 0))
+            throw new ArgumentException("Invalid report parameters.", nameof(parameters));
+        Parameters = new ReadOnlyDictionary<string, IReadOnlyList<string>>(values);
     }
 
     /// <summary>Use a trusted QuerySpec built by Session.Definition (including fixed criteria). Repository authorization remains mandatory.</summary>
@@ -130,7 +138,7 @@ public sealed class QbeReport<T> where T : class, new()
                 ct.ThrowIfCancellationRequested();
                 data.Add(secondary.Name, await secondary.LoadAsync(ct));
             }
-            request = new(Name, Template, format, new ReadOnlyDictionary<string, QbeReportData>(data));
+            request = new(Name, Template, format, new ReadOnlyDictionary<string, QbeReportData>(data), Parameters);
             var args = new QbeReportRenderingEventArgs(request);
             ReportRenderRequest?.Invoke(this, args);
             if (args.Cancel) throw new OperationCanceledException("Report rendering vetoed.");

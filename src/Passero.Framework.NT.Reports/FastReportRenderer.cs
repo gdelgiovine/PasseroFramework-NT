@@ -58,6 +58,12 @@ public sealed class FastReportRenderer : IQbeReportRenderer
                 source.Reference = table;
                 source.Enabled = true;
             }
+            if (request.Parameters is { Count: > 0 })
+                foreach (var parameter in request.Parameters)
+                {
+                    if (parameter.Value.Count != 1) throw new ArgumentException("FastReport adapter expects scalar report parameters.");
+                    report.SetParameterValue(parameter.Key, parameter.Value[0]);
+                }
             if (request.Format.Name is "EXCELOPENXML" or "CSV" or "XML" or "JSON")
                 return Task.FromResult(ReportTableExport.Export(tables, request.Format, cancellationToken));
             // Only trusted, application-owned templates may be loaded: FRX can contain scripts.

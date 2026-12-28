@@ -30,6 +30,7 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
     private readonly CheckBox _desc = new() { Text = "Descending", AutoSize = true };
     private readonly FlowLayoutPanel _reportActions = new() { Dock = DockStyle.Top, Height = 110, WrapContents = true, AutoScroll = true };
     private CancellationTokenSource? _render;
+    public QbeReportFormat PreviewFormat { get; set; } = QbeReportFormat.Pdf;
     public QbeReportOutput? LastOutput { get; private set; }
     public Exception? LastRenderError { get; private set; }
     public event EventHandler<QbeGridPresetEventArgs>? QueryGridSaving;
@@ -77,7 +78,8 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
         _reportActions.Controls.Add(_format);
         var preview = new Button { Text = "Preview / Print", AutoSize = true };
         preview.Click += async (_, _) => await RunFromUi(false);
-        preview.Enabled = pdf >= 0;
+        PreviewFormat = pdf >= 0 ? report.Formats[pdf] : report.Formats[0];
+        preview.Enabled = true;
         var export = new Button { Text = "Export", AutoSize = true };
         export.Click += async (_, _) => await RunFromUi(true);
         _reportActions.Controls.Add(preview);
@@ -170,7 +172,7 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
         try
         {
             var format = export ? _report.Formats[_format.SelectedIndex] :
-                _report.Formats.Single(f => f.Name.Equals("PDF", StringComparison.OrdinalIgnoreCase));
+                PreviewFormat;
             await RenderAsync(format, export);
         }
         catch (OperationCanceledException) { if (!IsFormDisposed) StatusLabel.Text = "Canceled"; }

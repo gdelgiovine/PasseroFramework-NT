@@ -33,7 +33,7 @@ form.ShowDialog();
 `renderer` implements `IQbeReportRenderer`: it advertises available formats
 and receives the template identifier, requested format and named typed row
 snapshots. `presenter` implements `IQbeReportPresenter`: it handles PDF
-preview/printing and export delivery for the host (browser or desktop). On Wisej.NET use the included WisejReportPresenter for PDF preview and browser download.
+preview/printing and export delivery for the host (browser or desktop). On Wisej.NET use the included WisejReportPresenter for PDF preview and browser download. For WinForms-NT, WinFormsNtReportPresenter adapts the WFNT WebContentHost PDF/HTML fallback and desktop SaveFileDialog; the form PreviewFormat can select HTML for FastReport. This is not the interactive FastReport Kestrel viewer.
 For .NET hosts reference the optional `Passero.Framework.NT.Reports` project:
 `FastReportRenderer` uses FastReport.OpenSource 2027.1.0 and
 `SsrsReportRenderer` uses ReportViewerCore.NETCore 15.1.33. On WinForms-NT
@@ -61,7 +61,7 @@ The report form defaults to 500 primary rows (F11 range 1–1000), supports
 multiple ordered sort fields, and exposes grid Save/Load events using the
 portable F11 JSON rule format. Grid values are culture-specific; QueryBuilder
 values are invariant. The default report can be opened via QBEReportManager.
-ReportRenderRequest can veto before rendering; ReportAfterRender reports
+Optional immutable report parameters are passed to SSRS and scalar values to FastReport. ReportRenderRequest can veto before rendering; ReportAfterRender reports
 success/failure. Cancellation is forwarded through data fetching, rendering
 and presentation; the host must cooperate. Reports are read sequentially and
 are not a transactional snapshot across datasets. No renderer or presenter
@@ -89,4 +89,4 @@ PDF/Office fidelity. Designer and graphical interaction remain unverified.
 
 F12 entity and projection scenarios are called by the existing QueryBuilder
 test matrix, including SQLite and the four LIVE DBMS with Dapper and EF Core.
-Initial orchestration commit b63e655 passed Linux solution/regression and the four LIVE DBMS jobs. Engine integration commit e415135 initially failed restore (NU1101) for ReportViewerCore.WinForms-NT. Native adapter now references the external source repository with a dedicated Linux build workflow. FastReport data-format exports use the injected report schema (XLSX/CSV/XML/JSON); CSV neutralizes spreadsheet formulas in text. Latest default-solution CI pending.
+Initial orchestration commit b63e655 passed Linux solution/regression and the four LIVE DBMS jobs. Engine integration commit e415135 initially failed restore (NU1101) for ReportViewerCore.WinForms-NT. Native adapter now references the external source repository with a dedicated Linux build workflow. FastReport data-format exports use the injected report schema (XLSX/CSV/XML/JSON); CSV neutralizes spreadsheet formulas in text. Source viewer build passed on aa58e4b. A dedicated smoke test renders the upstream RDLC sample to CSV and checks injected data. Latest CI pending.

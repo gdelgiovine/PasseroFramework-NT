@@ -64,15 +64,16 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
 
 - Shared QBEReport extends F11 QueryGrid and QueryBuilder on Wisej.NET 4.1
   and WinForms-NT; report catalog/default selection, configurable fields, multiple
-  ordered sort columns, independent typed named datasets and render lifecycle.
+  ordered sort columns, independent typed named datasets, report parameters and render lifecycle.
 - Primary entity or trusted SELECT queries use the existing F11 session and
   ORM authorization; additional datasets have their own sessions. Grid rules
   can be saved/loaded; cancellation propagates to the renderer and presenter.
 - Optional renderer projects integrate FastReport.OpenSource and SSRS local
   reports, including ReportViewerCore.WinForms-NT 15.1.34 and its native
   RDL viewer/presenter from the pinned ReportViewerCore-NT source repository
-  (opt-in native module with a dedicated Linux source-build CI job). Wisej has
-  a PDF viewer/download presenter. Host-provided
+  (opt-in native module with a dedicated Linux source-build CI job; source build passed on aa58e4b). Wisej has
+  a PDF viewer/download presenter; WinForms-NT has a PDF/HTML WebBrowser
+  fallback and desktop file export (in addition to the native SSRS viewer). Host-provided
   presenters remain supported. FastReport data exports include XLSX/CSV/XML/JSON; web viewer,
   legacy free-text filters and old JSON import, and graphical runtime validation
   remain pending. See [F12 QBEReport](docs/F12-QBEReport.md).

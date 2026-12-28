@@ -62,5 +62,7 @@ public sealed class SsrsReportRenderer : IQbeReportRenderer
                 throw new InvalidOperationException($"Report dataset '{name}' is not configured.");
             report.DataSources.Add(new ReportDataSource(name, (IEnumerable)data.Rows));
         }
+        if (request.Parameters is { Count: > 0 })
+            report.SetParameters(request.Parameters.Select(p => new ReportParameter(p.Key, p.Value.ToArray())));
     }
 }
