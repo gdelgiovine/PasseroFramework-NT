@@ -39,8 +39,14 @@ public static class AppEntry
 {
     public static void Main(NameValueCollection args)
     {
-        var form = new Form { Text = "F17 Wisej runtime", Width = 900, Height = 680 };
-        var actions = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 74 };
+        bool capture = Environment.GetEnvironmentVariable("PASSERO_SMOKE_CAPTURE") == "1";
+        var form = new Form { Text = "F17 Wisej runtime", Width = capture ? 1180 : 900, Height = 680 };
+        if (capture)
+        {
+            form.StartPosition = FormStartPosition.Manual;
+            form.Location = new System.Drawing.Point(30, 145);
+        }
+        var actions = new FlowLayoutPanel { Dock = capture ? DockStyle.Bottom : DockStyle.Top, Height = 56 };
         var run = new Button { Text = "Run F17", AutoSize = true };
         var status = new Label { Text = "Ready F17", AutoSize = true };
         actions.Controls.Add(run);
@@ -57,7 +63,7 @@ public static class AppEntry
             {
                 var engine = Environment.GetEnvironmentVariable("PASSERO_SMOKE_ORM") == "EF"
                     ? OrmEngine.EntityFrameworkCore : OrmEngine.Dapper;
-                await ExerciseAsync(form, engine);
+                await ExerciseAsync(form, engine, capture ? status : null);
                 status.Text = "PASS F17 " + engine;
                 Console.WriteLine(status.Text);
             }
@@ -66,13 +72,33 @@ public static class AppEntry
                 status.Text = "FAIL F17";
                 Console.Error.WriteLine(ex);
             }
-            finally { running = false; run.Enabled = true; }
+            finally
+            {
+                running = false;
+                run.Enabled = true;
+                // The capture pauses resume outside the original request. Publish
+                // the terminal result only after ExerciseAsync (including teardown).
+                if (capture)
+                    global::Wisej.Web.Application.Update(form);
+            }
         };
         form.Show();
     }
 
-    private static async Task ExerciseAsync(Form form, OrmEngine engine)
+    private static async Task ExerciseAsync(Form form, OrmEngine engine, Label? captureStatus)
     {
+        var capture = captureStatus is not null;
+        var expectedRows = capture ? 3 : 1;
+        async Task CaptureAsync(string stage, CancellationToken ct, Form? popup = null)
+        {
+            if (captureStatus is null) return;
+            captureStatus.Text = stage;
+            // The async continuation needs an explicit Wisej WebSocket push.
+            if (popup is not null) global::Wisej.Web.Application.Update(popup);
+            global::Wisej.Web.Application.Update(form);
+            // Give browser time to see the actual rendered controls before continuing.
+            await Task.Delay(TimeSpan.FromSeconds(8), ct);
+        }
         var db = Path.Combine(Path.GetTempPath(), $"passero-f17-{Guid.NewGuid():N}.db");
         var options = new DatabaseOptions(DatabaseProvider.Sqlite, $"Data Source={db};Pooling=False");
         try
@@ -83,6 +109,10 @@ public static class AppEntry
                 context.Set<Item>().AddRange(
                     new Item { Id = 1, TenantId = 7, Description = "F17 initial", Price = 2m, Qty = 4 },
                     new Item { Id = 2, TenantId = 9, Description = "F17 hidden", Price = 3m, Qty = 1 });
+                if (capture)
+                    context.Set<Item>().AddRange(
+                        new Item { Id = 3, TenantId = 7, Description = "Demo item B", Price = 12.50m, Qty = 2 },
+                        new Item { Id = 4, TenantId = 7, Description = "Demo item C", Price = 7.25m, Qty = 5 });
                 await context.SaveChangesAsync();
             }
             // Test principal generated solely on the server. Every browser gets a fresh scope and DB.
@@ -98,7 +128,10 @@ public static class AppEntry
             var description = new TextBox { Width = 260 };
             var error = new Label { AutoSize = true };
             var editor = window.Own(new FlowLayoutPanel { Dock = DockStyle.Top, Height = 64 });
-            editor.Controls.Add(idBox); editor.Controls.Add(description); editor.Controls.Add(error);
+            if (capture) editor.Controls.Add(new Label { Text = "ID", AutoSize = true });
+            editor.Controls.Add(idBox);
+            if (capture) editor.Controls.Add(new Label { Text = "Description", AutoSize = true });
+            editor.Controls.Add(description); editor.Controls.Add(error);
             form.Controls.Add(editor);
             var rowSource = window.Own(new BindingSource());
             var rows = window.Own(new CommittedRowsBinding<Item>(vm, rowSource));
@@ -115,22 +148,43 @@ public static class AppEntry
             var toolbar = window.Own(new DataNavigatorBar<Item>(vm, fields.ReadControls, fields.WriteControls) { Dock = DockStyle.Top });
             toolbar.Navigator.AttachValidation(validation);
             form.Controls.Add(toolbar);
+            if (capture)
+            {
+                // Diagnostic host layout only. The actual controls and their implementation are unchanged.
+                toolbar.Dock = DockStyle.None; toolbar.SetBounds(12, 12, 1140, 84);
+                editor.Dock = DockStyle.None; editor.SetBounds(12, 106, 1140, 56);
+                grid.Dock = DockStyle.None; grid.SetBounds(12, 170, 1140, 390);
+            }
             var nav = toolbar.Navigator;
             await window.RunAsync(async ct =>
             {
                 await vm.LoadAsync(ct: ct);
-                Require(vm.Count == 1 && vm.ModelItem!.Id == 1 && rowSource.Count == 1 && description.Text == "F17 initial", "row scope and committed binding");
+                Require(vm.Count == expectedRows && vm.ModelItem!.Id == 1 && rowSource.Count == expectedRows && description.Text == "F17 initial", "row scope and committed binding");
                 Require(!nav.CanExecute(NavigationAction.Delete), "deny delete");
+                await CaptureAsync("Capture 01 - loaded", ct);
+                if (capture)
+                {
+                    await nav.ExecuteWithResultAsync(NavigationAction.Next, ct);
+                    Require(vm.ModelItem!.Id == 3, "next row");
+                    await CaptureAsync("Capture 02 - next record", ct);
+                    await nav.ExecuteWithResultAsync(NavigationAction.First, ct);
+                    Require(vm.ModelItem!.Id == 1, "first row");
+                }
                 idBox.Text = "bad"; description.Text = "F17 saved"; nav.MarkEditorPending();
+                await CaptureAsync("Capture 03 - pending edit", ct);
                 var invalid = await nav.ExecuteWithResultAsync(NavigationAction.Save, ct);
                 Require(invalid.Error is FormatException && validation.HasConversionErrors && error.Text.Length > 0 &&
                     vm.ModelItem!.Description == "F17 initial", "native editor conversion");
+                await CaptureAsync("Capture 04 - validation error", ct);
                 idBox.Text = "1";
                 var saved = await nav.ExecuteWithResultAsync(NavigationAction.Save, ct);
-                Require(saved.Outcome == OperationOutcome.Committed && !validation.HasErrors && rowSource.Count == 1 &&
+                Require(saved.Outcome == OperationOutcome.Committed && !validation.HasErrors && rowSource.Count == expectedRows &&
                     vm.ModelItem!.Description == "F17 saved", "corrected save");
+                await CaptureAsync("Capture 05 - saved", ct);
                 var query = QbeQuery<Item>.ForEntity(fields:
-                    [QbeField<Item>.Create(nameof(Item.Description), i => i.Description)]);
+                    capture ? [QbeField<Item>.Create(nameof(Item.Description), i => i.Description),
+                        QbeField<Item>.Create(nameof(Item.Id), i => i.Id), QbeField<Item>.Create(nameof(Item.Price), i => i.Price),
+                        QbeField<Item>.Create(nameof(Item.Qty), i => i.Qty)] : [QbeField<Item>.Create(nameof(Item.Description), i => i.Description)]);
                 var qbe = new QbeSession<Item>(query, vm.Repository, vm, nav.FlushEditors, () => !nav.HasPendingEditor);
                 using (var dialog = new QBEForm<Item>(qbe))
                 {
@@ -138,6 +192,8 @@ public static class AppEntry
                         dialog.QueryGrid.Columns[0].HeaderText == "Column" &&
                         dialog.QueryGrid.Columns[1].HeaderText == "Value/Condition", "legacy QBE grid layout");
                     dialog.SetCondition(nameof(Item.Description), "F17*");
+                    if (capture) dialog.Show();
+                    await CaptureAsync("Capture 06 - QBE criteria", ct, dialog);
                     await dialog.SearchAsync(ct);
                     Require(dialog.Results.Count == 1 && dialog.Results[0].Id == 1, "legacy condition and authorized preview");
                     var csv = System.Text.Encoding.UTF8.GetString(dialog.ExportResults(QbeExportFormat.CSV));
@@ -150,6 +206,15 @@ public static class AppEntry
                     dialog.LoadGridRules(preset);
                     await dialog.SearchAsync(ct);
                     Require(dialog.Results.Count == 1 && dialog.Results[0].Id == 1, "QBE scoped preview");
+                    await CaptureAsync("Capture 07 - QBE results", ct, dialog);
+                    if (capture)
+                    {
+                        dialog.UseQueryBuilder = true;
+                        await CaptureAsync("Capture 08 - QBE builder", ct, dialog);
+                        Require(SelectExportTab(dialog), "QBE Export tab");
+                        await CaptureAsync("Capture 09 - QBE export", ct, dialog);
+                        dialog.UseQueryBuilder = false;
+                    }
                     var outcome = await dialog.ApplyAsync(ct);
                     Require(outcome == OperationOutcome.Succeeded && vm.Count == 1, "QBE scoped apply");
                 }
@@ -181,6 +246,16 @@ public static class AppEntry
             catch (OperationCanceledException) { }
         }
         finally { File.Delete(db); }
+    }
+
+    private static bool SelectExportTab(Control root)
+    {
+        if (root is TabControl tabs)
+            for (int i = 0; i < tabs.TabPages.Count; i++)
+                if (tabs.TabPages[i].Text == "Export") { tabs.SelectedIndex = i; return true; }
+        foreach (Control child in root.Controls)
+            if (SelectExportTab(child)) return true;
+        return false;
     }
 
     private static IRepositoryFactory Factory(OrmEngine engine, DatabaseOptions options)

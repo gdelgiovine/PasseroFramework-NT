@@ -58,6 +58,10 @@ PasseroFramework-NT is being developed incrementally. The headless Core and pers
 
 PasseroFramework-NT's own source code is released under the **MIT License**. See the [LICENSE](LICENSE) file. Third-party dependencies and runtimes, including Wisej.NET, WinForms-NT, ORMs and database providers, retain their respective licenses and distribution requirements.
 
+## UI runtime diagnostics
+
+The repository includes reusable screenshot and video acquisition from the **actual** Wisej.NET and WinForms-NT runtime smoke applications with both Dapper and EF Core. The Wisej workflow uses isolated Chromium browser sessions (PNG/WebM). The desktop workflow uses native Linux X11 on a virtual display (PNG/MP4), separately from the six headless F18 runtime jobs. Both workflows exercise DataNavigator, QBE criteria, results and Query Builder; desktop capture also includes the native ReportViewer. Artifacts are available in the corresponding Actions run for 14 days. The desktop visual diagnostic runs on presentation-related changes and manual dispatch; no mockups, production data or changes to the Core. See [UI diagnostic instructions](docs/UI-Diagnostics.md). Integration CI pending; the earlier F17 and F18 diagnostic branches passed independently.
+
 ## Version history
 
 ### 0.28.1 — F18.1 QBEForm legacy UI alignment
