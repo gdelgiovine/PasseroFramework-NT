@@ -107,6 +107,7 @@ Console.WriteLine("PASS F09 BindingSource and direct binding, edit isolation, de
 // F10 tests use real platform BindingSource; button capability callbacks need no graphical host.
 await RunNavigatorTests();
 await RunDirectNavigatorTests();
+await RunMultiNavigatorTests();
 
 static async Task RunNavigatorTests()
 {
@@ -215,6 +216,84 @@ static async Task RunDirectNavigatorTests()
     Check((await nav.ExecuteWithResultAsync(NavigationAction.Save)).Outcome == OperationOutcome.Committed &&
         model.ModelItem!.Name == "Saved" && !nav.HasPendingEditor, "F10 direct commit");
     Console.WriteLine("PASS F10 direct editor flush, failure and discard");
+}
+
+static async Task RunMultiNavigatorTests()
+{
+    var store = new MemoryRepository();
+    await using var master = new ViewModel<Row>(store);
+    await using var detail = new ViewModel<OtherRow>(new OtherRepository());
+    using var source = new BindingSource();
+    using var otherSource = new BindingSource();
+    using var nav = new DataNavigator();
+    var masterEntry = nav.AddViewModel(master, source, "Master");
+    var detailEntry = nav.AddViewModel(detail, otherSource, "Detail");
+    Check(nav.ViewModels.Count == 2 && nav.ViewModels["MASTER"] == masterEntry &&
+        nav.ActiveViewModel is null && !nav.CanExecute(NavigationAction.New), "F10.1 registration and inactive state");
+    Reject<ArgumentException>(() => nav.AddViewModel(master, otherSource, name: "duplicate"));
+    await using var third = new ViewModel<Row>(new MemoryRepository());
+    Reject<ArgumentException>(() => nav.AddViewModel(third, source, name: "third"));
+    await master.LoadAsync();
+    await detail.LoadAsync();
+    int activeChanges = 0, stateChanges = 0;
+    bool next = false;
+    nav.ActiveViewModelChanged += (_, _) => activeChanges++;
+    nav.StateChanged += (_, _) => stateChanges++;
+    using var state = nav.BindState(NavigationAction.Next, enabled => next = enabled);
+    Check(nav.SetActiveViewModel(master) && nav.ActiveViewModelIs(master) && next &&
+        nav.ActiveViewModelKey == "master" && nav.ActiveDataNavigatorViewModel == masterEntry, "F10.1 activation identity");
+    await nav.ExecuteWithResultAsync(NavigationAction.Next);
+    Check(master.Position == 1 && detail.Position == 0 && !next, "F10.1 dispatch master only");
+    Check(nav.SetActiveViewModel("DETAIL") && nav.ActiveViewModelIs(detail) && nav.Count == 1 &&
+        nav.ActiveDataNavigatorViewModel == detailEntry && !next && activeChanges == 2, "F10.1 heterogeneous switch");
+    var before = stateChanges;
+    master.MoveFirst();
+    Check(stateChanges == before && nav.Position == 0, "F10.1 inactive notifications ignored");
+    var stale = await nav.SelectPositionAsync(masterEntry, 0, master.RowsRevision);
+    Check(stale.Disposition == NavigatorDisposition.Unavailable, "F10.1 foreign grid event rejected");
+    await nav.ExecuteWithResultAsync(NavigationAction.New);
+    Check(detail.AddNewState && detail.ModelItem!.Id == 0 && !master.AddNewState &&
+        !nav.SetActiveViewModel(master) && !nav.RemoveViewModel("detail"), "F10.1 dirty switch blocked");
+    await nav.ExecuteWithResultAsync(NavigationAction.Undo);
+    Check(!nav.MarkEditorPending(masterEntry) && !nav.HasPendingEditor, "F10.1 inactive editor ignored");
+    Check(nav.MarkEditorPending(detailEntry), "F10.1 active editor pending");
+    Check(nav.HasPendingEditor && !nav.SetActiveViewModel(master), "F10.1 pending editor switch blocked");
+    await nav.ExecuteWithResultAsync(NavigationAction.Undo);
+    Check(nav.SetActiveViewModel(master) && next, "F10.1 switch after undo");
+    store.BlockRead = true;
+    var reload = nav.ExecuteWithResultAsync(NavigationAction.Refresh);
+    Check(nav.IsBusy && nav.CanExecute(NavigationAction.CancelOperation), "F10.1 running state");
+    Check(!nav.SetActiveViewModel(detail), "F10.1 busy switch blocked");
+    Check((await nav.ExecuteWithResultAsync(NavigationAction.CancelOperation)).Disposition ==
+        NavigatorDisposition.CancellationRequested && (await reload).Outcome == OperationOutcome.Canceled, "F10.1 cancellation routing");
+    store.BlockRead = false;
+    Check(nav.SetActiveViewModel(detail) && nav.RemoveViewModel("master") && source.DataSource is null &&
+        !master.IsDisposed && nav.ViewModels.Count == 1, "F10.1 remove preserves VM ownership");
+    Check(nav.ClearActiveViewModel() && nav.ActiveViewModel is null && !next, "F10.1 clear");
+    await third.LoadAsync();
+    var directEntry = nav.AddViewModel(third, () => { }, () => { }, name: "direct");
+    Check(nav.SetActiveViewModel(third) && nav.ActiveDataNavigatorViewModel == directEntry &&
+        directEntry.BindingSource is null && nav.CanExecute(NavigationAction.Next), "F10.1 direct controller registration");
+    nav.Dispose();
+    Check(otherSource.DataSource is null && !detail.IsDisposed && nav.ViewModels.Count == 0,
+        "F10.1 disposal detaches all bindings");
+    Console.WriteLine("PASS F10.1 heterogeneous DataNavigator registration, switching, guards and ownership");
+}
+
+[Table("OtherRows")]
+public sealed class OtherRow
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public int Id { get; set; }
+    public string Description { get; set; } = "";
+}
+
+sealed class OtherRepository : IPasseroRepository<OtherRow>
+{
+    public Task<IReadOnlyList<OtherRow>> QueryAsync(QuerySpec query, CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyList<OtherRow>>([new() { Id = 1 }]);
+    public Task ApplyAsync(IReadOnlyList<Change<OtherRow>> changes, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
 }
 
 [Table("Rows")]

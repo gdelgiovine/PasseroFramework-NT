@@ -60,6 +60,20 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
 
 ## Version history
 
+### 0.23.1 — F10.1 Multi-ViewModel DataNavigator (2026-12-28)
+
+- Non-generic `DataNavigator` and `DataNavigatorBar` support heterogeneous ViewModels
+  on either UI platform via a read-only registry and explicit active ViewModel.
+  Existing single-model generic APIs remain available.
+- Typed command dispatch through existing F10 controllers; `IViewModel` provides
+  non-generic identity/state without new dynamic dispatch or reflection.
+- Separate editor bindings per registration; switching blocks unresolved edits,
+  pending input, reconciliation and running operations. No implicit save/undo or
+  cascading persistence; inactive VM events do not update the toolbar.
+- Shared smoke tests cover heterogeneous registration, activation, isolation,
+  stale grid identity, cancellation, guards and ownership. Linux CI pending;
+  graphical runtime and UI AOT remain unverified. See [F10.1](docs/F10-DataNavigator.md#f101-multi-viewmodel-0231).
+
 ### 0.23.0 — F10 DataNavigator (2026-12-28)
 
 - Shared Wisej and WinForms-NT command controller and runtime toolbar; existing

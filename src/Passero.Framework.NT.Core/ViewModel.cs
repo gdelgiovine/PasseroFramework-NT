@@ -10,7 +10,7 @@ public enum ViewModelOperation { None, Load, Reload, Save, Delete, SaveBatch }
 public enum ViewModelCommand { First, Last, Next, Previous, AddNew, Edit, Save, Delete, Undo, Reload, CancelOperation }
 
 /// <summary>UI-thread confined edit session, independent of both ORM and UI platform.</summary>
-public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INotifyDataErrorInfo, IAsyncDisposable, ISessionEditLifetime where T : class, new()
+public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INotifyDataErrorInfo, IAsyncDisposable, ISessionEditLifetime, IViewModel where T : class, new()
 {
     private readonly IEntityRuntime<T> _map;
     public ViewModel(IPasseroRepository<T> repository) : this(repository, EntityRuntime<T>.Resolve()) { }
