@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: gdelgiovine/ReportViewerCore-NT
-          ref: 8e36be6feefca1180b6496e72f7abb814a0474cd
+          ref: 0f23b029c8c5d284308767403a2c821a2e52b014
           path: .external-reportviewer
           persist-credentials: false
       - name: Isolate upstream MSBuild configuration
@@ -60,9 +60,8 @@ jobs:
           -p:ReportViewerCoreRoot="$RUNNER_TEMP/ReportViewerCore-NT"
           -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
           -- "$RUNNER_TEMP/ReportViewerCore-NT/ReportViewerCore.Sample.WinForms/Report.rdlc" html
-      - name: PDF layout diagnostic (known upstream Linux issue #2)
+      - name: Managed NT PDF RDLC smoke (Linux)
         id: pdf
-        continue-on-error: true
         env:
           WINFORMS_NT_PLATFORM: headless
         run: >-
@@ -70,10 +69,9 @@ jobs:
           -p:ReportViewerCoreRoot="$RUNNER_TEMP/ReportViewerCore-NT"
           -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
           -- "$RUNNER_TEMP/ReportViewerCore-NT/ReportViewerCore.Sample.WinForms/Report.rdlc" pdf
-      - name: Native WinForms-NT viewer headless diagnostic
+      - name: Native WinForms-NT managed viewer headless smoke
         if: matrix.adapter == 'WinFormsNT'
         id: viewer
-        continue-on-error: true
         env:
           WINFORMS_NT_PLATFORM: headless
         run: >-
@@ -81,14 +79,14 @@ jobs:
           -p:ReportViewerCoreRoot="$RUNNER_TEMP/ReportViewerCore-NT"
           -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
           -- "$RUNNER_TEMP/ReportViewerCore-NT/ReportViewerCore.Sample.WinForms/Report.rdlc" viewer
-      - name: Record layout probe results (not certification)
+      - name: Record supported-subset smoke results (not full graphical certification)
         if: always()
         run: |
           echo "HTML5 diagnostic: ${{ steps.html.outcome }}" >> "$GITHUB_STEP_SUMMARY"
           echo "PDF diagnostic: ${{ steps.pdf.outcome }}" >> "$GITHUB_STEP_SUMMARY"
           echo "Native viewer diagnostic: ${{ steps.viewer.outcome }}" >> "$GITHUB_STEP_SUMMARY"
           if [ "${{ steps.pdf.outcome }}" = failure ]; then
-            echo "::warning::Native Linux PDF rendering remains unverified; see ReportViewerCore-NT issue #2."
+            echo "::warning::Managed Linux PDF smoke failed; see ReportViewerCore-NT issue #2."
           fi
   windows-native-pdf:
     runs-on: windows-latest
@@ -100,7 +98,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: gdelgiovine/ReportViewerCore-NT
-          ref: 8e36be6feefca1180b6496e72f7abb814a0474cd
+          ref: 0f23b029c8c5d284308767403a2c821a2e52b014
           path: .external-reportviewer
           persist-credentials: false
       - name: Isolate upstream MSBuild configuration
@@ -108,7 +106,6 @@ jobs:
         run: Move-Item .external-reportviewer "$env:RUNNER_TEMP/ReportViewerCore-NT"
       - name: Native PDF generation on Windows
         id: pdf
-        continue-on-error: true
         shell: pwsh
         run: >-
           dotnet run --project tests/Passero.Framework.NT.Reports.Wisej.Smoke -c Release

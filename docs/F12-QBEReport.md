@@ -37,7 +37,7 @@ preview/printing and export delivery for the host (browser or desktop). On Wisej
 ## NT-only report engines and native presentation
 
 Both RDL adapters use a single pinned checkout of [ReportViewerCore-NT](https://github.com/gdelgiovine/ReportViewerCore-NT)
-(commit 8e36be6feefca1180b6496e72f7abb814a0474cd, upstream PR #3,
+(commit 0f23b029c8c5d284308767403a2c821a2e52b014, upstream PR #3,
 including PR #1 cross-platform identity correction). No ReportViewerCore.NETCore
 non-NT package, Aspose, separate PDFium viewer or FastReport PdfSimple package.
 
@@ -117,3 +117,20 @@ native port is implemented.
 - Windows NETCore: native RDL PDF generated successfully (PDF signature checked; no visual comparison).
 - Linux native PDF both adapters and actual headless native WinForms ReportViewer RenderComplete failed due to usp10.dll. No fallback or fake PDF. These explicit probes are non-blocking; the native renderer/viewer is not yet a certified Linux runtime.
 - System.Drawing.Managed (IceTeaGroup/System.Drawing.Managed, MIT) contains managed OpenType text shaping and the public PdfPrintController with VectorPages. The shaping types are internal; a supported public adapter or upstream contribution is needed rather than reflection. The native PDF and viewer paths share the RichText layout bottleneck. ReportViewerCore-NT PR #3 adds a separate SystemDrawing-NT PDF primitive capability probe, not an RDL renderer: upstream commit 488754d1e61b90173f7fd3499d187ae7c46d9699, run 52326297282, 2/2 Windows and Linux PASS (two pages, VectorPages=true, PDF signature and EOF). The native port should use supported NT drawing/shaping and avoid unrelated PDF engines.
+
+### Managed RichText update (ReportViewerCore-NT PR3)
+
+The new source pin includes the opt-in managed RichText layout shared by both
+RDL adapters and the native WinForms viewer. Enable before report creation with
+`AppContext.SetSwitch("ReportViewerCore.NT.ManagedTextLayout", true)`.
+The existing RDL paginator feeds the SystemDrawing-NT vector PDF controller;
+there is no non-NT PDF engine or alternate format conversion. The Linux smoke
+now requires this supported subset, including native viewer and PDF. Windows
+legacy is unchanged by default and Wisej still defaults to HTML on Linux.
+The previous usp10.dll results above refer to the earlier source pin.
+
+Upstream real RDLC PDF and headless viewer passed on Windows/Linux in run
+52328818923. Downloaded PDFs confirmed searchable data, accented text and
+visually similar Windows managed/legacy layouts. The remaining limitations
+are horizontal Latin LTR only, RTL/complex script/vertical text, search
+highlight/caret, navigation metadata and full layout parity still open.

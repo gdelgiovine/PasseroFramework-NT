@@ -73,16 +73,17 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
 - Wisej provides PdfViewer and HtmlPanel (HTML5/HTML40), selectable in QBEReport.
   Linux defaults to HTML when available; Windows defaults to PDF. WinForms-NT
   opens the native RDL ReportViewer directly rather than an intermediate PDF.
-- Native RDL PDF on Linux still requires replacing Uniscribe/GDI in the
-  ReportViewerCore-NT upstream engine ([issue #2](https://github.com/gdelgiovine/ReportViewerCore-NT/issues/2)).
-  No conversion or hidden PDF fallback. Verified on code head
-  [9c42c5c6](https://github.com/gdelgiovine/PasseroFramework-NT/commit/9c42c5c6c051c6a138804d0639dcb0efd174d292):
-  14/14 required jobs passed, including SQLite/LIVE (Dapper and EF), NuGet,
-  deployment/benchmarks and [both native RDL adapters](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52325891311).
-  Native RDL PDF on Windows passed. Both Linux adapters passed CSV/XLSX/HTML5
-  and the dependency audit; Linux PDF and native WinForms viewer diagnostics
-  failed at usp10.dll. Those diagnostic failures are explicitly non-blocking,
-  not certified support. See [F12 QBEReport](docs/F12-QBEReport.md).
+- ReportViewerCore-NT PR #3 adds an opt-in shared managed RichText backend
+  using SystemDrawing-NT for PDF vector generation and the native WinForms viewer.
+  Enable before creating reports with
+  `AppContext.SetSwitch("ReportViewerCore.NT.ManagedTextLayout", true)`.
+  The upstream real RDLC smoke passed PDF and viewer on Linux and Windows
+  (run 52328818923); produced PDFs were independently confirmed to contain
+  searchable text. The new F12 smoke requires the supported Linux subset.
+  Windows defaults and Wisej Linux HTML default remain unchanged. The managed
+  path is experimental: horizontal Latin LTR only, no RTL/complex scripts,
+  rotated text, search highlighting or PDF navigation features, and no full
+  visual parity certification. See [F12 QBEReport](docs/F12-QBEReport.md).
 
 ### 0.24.0 — F11 QBEForm (2026-12-28)
 

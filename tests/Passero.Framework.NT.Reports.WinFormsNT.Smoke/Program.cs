@@ -10,6 +10,9 @@ using System.Windows.Forms.Platform.Headless;
 using System.Text;
 
 if (args.Length is < 1 or > 2) throw new ArgumentException("Use the pinned ReportViewerCore-NT sample RDLC path.");
+// Exercise the experimental managed backend only for Linux runtime smoke.
+if (!OperatingSystem.IsWindows() && args.Length == 2 && args[1] is "pdf" or "viewer")
+    AppContext.SetSwitch("ReportViewerCore.NT.ManagedTextLayout", true);
 var rows = new ReportItem[] { new("F12-Net10", 2m, 4), new("F12-Report", 3m, 2) };
 var data = new Dictionary<string, QbeReportData>
 {
