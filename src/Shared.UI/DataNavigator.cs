@@ -10,7 +10,7 @@ namespace Passero.Framework.NT.WinFormsNT;
 
 /// <summary>Single-ViewModel command controller for designer buttons or custom UI.
 /// Use on the VM's owning context; the VM, controls and sources remain caller-owned.</summary>
-public sealed class DataNavigator<T> : System.ComponentModel.Component where T : class, new()
+public sealed class DataNavigator<T> : System.ComponentModel.Component, INavigatorController where T : class, new()
 {
     private readonly ViewModel<T> _vm;
     private readonly Action _flushEditors;

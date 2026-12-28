@@ -105,3 +105,54 @@ Code head 0f23f092e0fa54de717ec18ec738462920fb4962: all 11 Linux jobs passed.
 logs explicitly report both F10 smoke cases on each platform.
 LIVE, packages, native/trim/WASM Node, ORM/Dapper probes and benchmarks
 also passed. These checks do not launch the graphical toolbar.
+
+## F10.1 Multi-ViewModel (0.23.1)
+
+Use the non-generic navigator when a form contains independent editor contexts
+(e.g. master/detail or multiple tabs). The existing `DataNavigator<T>` and
+`DataNavigatorBar<T>` APIs remain available.
+
+```csharp
+var navigator = new DataNavigator();
+var master = navigator.AddViewModel(vmSales, salesSource, "Sales");
+var detail = navigator.AddViewModel(vmLines, linesSource, "Lines");
+navigator.SetActiveViewModel(vmSales);
+navigator.Connect(saveButton, NavigationAction.Save);
+
+// When the active tab changes, honor the return value before changing the UI.
+if (navigator.SetActiveViewModel(vmLines))
+{
+    // Show detail context.
+}
+await navigator.SelectPositionAsync(detail, rowIndex, vmLines.RowsRevision);
+```
+
+Alternatively use `new DataNavigatorBar().Navigator` with its built-in toolbar.
+Registration is explicit; nothing is active until selected. Keys use
+case-insensitive comparison and default to the caller argument expression
+(removing a leading `this.`); pass `name:` for a stable explicit key.
+`ViewModels` is read-only, `ActiveViewModel` is the actual `IViewModel`
+instance, and `ActiveDataNavigatorViewModel` is its immutable descriptor.
+`ActiveViewModelKey` and `ActiveViewModelChanged` expose the selected context.
+A dedicated BindingSource or dedicated direct editor callbacks are required for
+each registration; the host manages grid bindings separately. Grid selection
+must supply the displayed descriptor as well as its committed revision.
+
+The navigator refuses switching away from dirty, pending, busy or
+reconciliation-required contexts; it flushes a clean outgoing context to
+detect platform edits (a conversion exception is surfaced and the old context
+remains active). Resolve via explicit save/undo/reconcile first. Mutating the
+registry during dispatch or notification is rejected. No implicit save,
+discard, cascading CRUD, automatic tab switching or cross-model transaction.
+Commands and state are routed only to the active registration. Dispose detaches
+all owned controllers and their bindings without disposing caller-owned VMs or
+sources. The controller runs on the owning UI context; it is not thread-safe.
+
+No new dynamic/reflection dispatch is introduced. Actual platform UI AOT and
+graphical event integration are not certified. Shared F10.1 smoke tests are
+included in both platform CI programs. Verified on code head `6fd048da1876d785349c98a0debadc5bc95d022e`:
+[Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52256304917),
+[LIVE](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52256304965),
+[packages](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52256304905) and
+[deployment/benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52256304972)
+passed all 11 jobs, including the F10.1 shared smoke suites on both platforms.
