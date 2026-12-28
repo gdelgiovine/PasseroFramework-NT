@@ -70,8 +70,15 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
   property discovery and automatic current-buffer replacement notifications.
 - Existing DataNavigator API preserved; its command/capability upgrade is F10.
   No Core or persistence changes. See [F09 binding](docs/F09-Binding.md).
-- Linux CI and both platform BindingSource smoke tests pending. No claim of
-  graphical runtime, designer, WASM UI or UI AOT certification.
+- Verified at code head [bcc665b](https://github.com/gdelgiovine/PasseroFramework-NT/commit/bcc665beeda554bf4ac714733b7455fb294daf37):
+  [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52251206352),
+  [LIVE](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52251206225),
+  [packaging](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52251206240)
+  and [deployment/benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52251206331)
+  all passed (11/11 jobs). Both real platform BindingSource smoke programs
+  succeeded; Core generated/reflection, ten DBMS/ORM combinations, packaged
+  consumers and existing native/trim/WASM Node and benchmark checks passed.
+  No claim of graphical runtime, designer, WASM UI or UI AOT certification.
 
 ### 0.21.0 — F21 (2026-12-27)
 

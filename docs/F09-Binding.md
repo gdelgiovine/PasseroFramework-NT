@@ -82,4 +82,10 @@ conversion read failure, selection/revision guards, failed and successful
 writes, incremental and batched deltas, reload and disposal. Existing CI,
 LIVE ORM matrix, packaging and AOT/deployment checks remain unchanged.
 Graphical designer, browser, real control validation and target OS tests
-remain future phases F10/F15/F17–F19. CI results pending.
+remain future phases F10/F15/F17–F19.
+
+Code head bcc665beeda554bf4ac714733b7455fb294daf37: 11/11 Linux jobs passed.
+The main build, both Core suites and both real BindingSource smoke programs
+passed ([CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52251206352)).
+LIVE, packaged consumers and deployment/benchmarks also passed. These checks
+do not launch a graphical application or certify platform UI AOT.
