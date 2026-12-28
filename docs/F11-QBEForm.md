@@ -83,7 +83,7 @@ Errors remain available to the host without displaying raw SQL or connection dat
 Shared headless tests exercise typed grid and nested rules on both ORM engines
 and all existing DBMS integration combinations, literal escaping, fixed filters,
 preview isolation, target guards/veto, cancellation, and custom SELECT composition.
-CI pending on the parity revision. Tests include shared preset serialization,
+All 11 Linux CI jobs passed on code commit [73ee3dc](https://github.com/gdelgiovine/PasseroFramework-NT/commit/73ee3dc38de0b68c8582e2ee8da45e265374337f): solution build/regressions, Dapper and EF Core across SQLite and the four live DBMS, external NuGet consumers, deployment/AOT/WASM and benchmarks. Tests include shared preset serialization,
 legacy IN import, all operator keys, exact literals, unknown field rejection
 and same result set before/after round-trip. Runtime graphical tests, designer
 support, drag-and-drop interaction and UI AOT are not certified.

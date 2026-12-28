@@ -73,8 +73,7 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
   and composed trusted SELECT support. Existing repository security and VM
   lifecycle remain authoritative; no raw SQL from UI criteria.
 - F11 entity and projection scenarios included in the live integration matrix.
-  CI pending on the parity revision; graphical runtime/designer/UI AOT and
-  drag-and-drop interaction remain unverified. See [F11 QBEForm](docs/F11-QBEForm.md).
+  Verified on code commit [73ee3dc](https://github.com/gdelgiovine/PasseroFramework-NT/commit/73ee3dc38de0b68c8582e2ee8da45e265374337f): 11/11 Linux jobs passed ([solution CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52263310689), [LIVE DBMS](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52263310736), [NuGet](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52263310839), [deployment and benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52263310740)). Dapper and EF Core passed on SQLite, SQL Server, PostgreSQL, MySQL and Oracle. Regression tests, Native AOT, WASM and external NuGet consumers passed. Graphical runtime/designer/UI AOT and drag-and-drop interaction remain unverified. See [F11 QBEForm](docs/F11-QBEForm.md).
 
 ### 0.23.1 — F10.1 Multi-ViewModel DataNavigator (2026-12-28)
 
