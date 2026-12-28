@@ -19,6 +19,16 @@ namespace Passero.Framework.NT.WinFormsNT.RuntimeSmoke;
 // A test-only desktop host using actual WinForms-NT controls and its message pump.
 internal static class Program
 {
+    private static bool Recording => Environment.GetEnvironmentVariable("F18_RECORD_VIDEO") == "1";
+
+    private static async Task StageAsync(Form form, string label, CancellationToken ct)
+    {
+        if (!Recording) return;
+        form.Text = "F18 WinForms-NT — " + label;
+        Console.WriteLine("CAPTURE " + label);
+        await Task.Delay(TimeSpan.FromSeconds(2), ct);
+    }
+
     [STAThread]
     public static void Main(string[] args)
     {
@@ -28,8 +38,8 @@ internal static class Program
         if (!OperatingSystem.IsWindows())
             AppContext.SetSwitch("ReportViewerCore.NT.ManagedTextLayout", true);
 #endif
-        Application.SetPlatform(new HeadlessPlatform(new Size(1200, 800)));
-        using var form = new Form { Text = "F18 WinForms-NT runtime", Width = 1100, Height = 700 };
+        if (!Recording) Application.SetPlatform(new HeadlessPlatform(new Size(1200, 800)));
+        using var form = new Form { Text = "F18 WinForms-NT runtime", Width = 1100, Height = 700, StartPosition = FormStartPosition.CenterScreen };
         form.Show();
         var previous = SynchronizationContext.Current;
         // The fixture pumps continuations on the same thread that owns the controls.
@@ -108,32 +118,49 @@ internal static class Program
             var toolbar = window.Own(new DataNavigatorBar<Item>(vm, fields.ReadControls, fields.WriteControls) { Dock = DockStyle.Top });
             toolbar.Navigator.AttachValidation(validation);
             form.Controls.Add(toolbar);
+            if (Recording)
+            {
+                // Explicit staging for video only, retaining the actual shared adapters.
+                toolbar.Dock = DockStyle.None;
+                toolbar.SetBounds(8, 8, 1060, 90);
+                editor.Dock = DockStyle.None;
+                editor.SetBounds(8, 105, 1060, 70);
+                grid.Dock = DockStyle.None;
+                grid.SetBounds(8, 182, 1060, 445);
+            }
             var nav = toolbar.Navigator;
             await window.RunAsync(async ct =>
             {
                 await vm.LoadAsync(ct: ct);
                 Require(vm.Count == 2 && vm.ModelItem!.Id == 1 && rowSource.Count == 2 && description.Text == "F18 initial", "row scope and committed binding");
                 Require(!nav.CanExecute(NavigationAction.Delete) && !nav.CanExecute(NavigationAction.New), "deny delete and add");
+                await StageAsync(form, "Loaded / " + engine, ct);
                 await nav.ExecuteWithResultAsync(NavigationAction.Next, ct);
                 Require(vm.ModelItem!.Id == 3 && description.Text == "Other item", "navigate next");
+                await StageAsync(form, "Next record", ct);
                 await nav.ExecuteWithResultAsync(NavigationAction.First, ct);
                 Require(vm.ModelItem!.Id == 1 && description.Text == "F18 initial", "navigate first");
                 idBox.Text = "bad"; description.Text = "F18 saved"; nav.MarkEditorPending();
+                await StageAsync(form, "Pending edit", ct);
                 var invalid = await nav.ExecuteWithResultAsync(NavigationAction.Save, ct);
                 Require(invalid.Error is FormatException && validation.HasConversionErrors && error.Text.Length > 0 &&
                     vm.ModelItem!.Description == "F18 initial", "native editor conversion");
+                await StageAsync(form, "Validation error", ct);
                 idBox.Text = "1";
                 var saved = await nav.ExecuteWithResultAsync(NavigationAction.Save, ct);
                 Require(saved.Outcome == OperationOutcome.Committed && !validation.HasErrors && rowSource.Count == 2 &&
                     vm.ModelItem!.Description == "F18 saved", "corrected save");
+                await StageAsync(form, "Saved", ct);
                 var query = QbeQuery<Item>.ForEntity(fields:
                     [QbeField<Item>.Create(nameof(Item.Description), i => i.Description)]);
                 var qbe = new QbeSession<Item>(query, vm.Repository, vm, nav.FlushEditors, () => !nav.HasPendingEditor);
                 using (var dialog = new QBEForm<Item>(qbe))
                 {
+                    if (Recording) dialog.Show();
                     dialog.SetFilter(nameof(Item.Description), FilterOperator.StartsWith, "F18");
                     await dialog.SearchAsync(ct);
                     Require(dialog.Results.Count == 1 && dialog.Results[0].Id == 1, "QBE scoped preview");
+                    await StageAsync(dialog, "QBE search", ct);
                     var outcome = await dialog.ApplyAsync(ct);
                     Require(outcome == OperationOutcome.Succeeded && vm.Count == 1, "QBE scoped apply");
                 }
@@ -146,7 +173,9 @@ internal static class Program
                     parameters: new Dictionary<string, IReadOnlyList<string>> { ["Title"] = new[] { "F18 smoke" } });
                 var presenter = new PreviewProbe();
                 using var reportForm = new QBEReport<Item>(report, presenter);
+                if (Recording) reportForm.Show();
                 reportForm.SetFilter(nameof(Item.Description), FilterOperator.StartsWith, "F18");
+                await StageAsync(reportForm, "QBE report criteria", ct);
                 await reportForm.PreviewAsync(ct);
                 Require(reportForm.LastNativePreview is not null && reportForm.LastOutput is null &&
                     presenter.Count == 1, "QBE native viewer route, no intermediate export");
@@ -208,6 +237,7 @@ internal static class Program
             ct.ThrowIfCancellationRequested();
             if (error is not null) throw new InvalidOperationException("Native report rendering failed.", error);
             Require(viewer.GetTotalPages() > 0, "native report pages");
+            await StageAsync(preview, "Native ReportViewer", ct);
             preview.Close();
             Count++;
         }
