@@ -60,6 +60,31 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
 
 ## Version history
 
+### 0.25.0 — F12 QBEReport (2026-12-28)
+
+- Shared QBEReport extends F11 with report catalog, configurable filters,
+  independent named datasets, multi-sort, parameters, veto/cancellation and
+  lifecycle events. F11 security and parameterized queries remain authoritative.
+- SSRS uses a single source repository, [ReportViewerCore-NT](https://github.com/gdelgiovine/ReportViewerCore-NT),
+  for both Wisej (NETCore) and WinForms-NT (native ReportViewer). Both adapters
+  use the same local report preparation and source pin. No Aspose, PDFium viewer
+  or FastReport PdfSimple dependency. The optional FastReport adapter retains
+  FRX HTML/MHTML and XLSX/CSV/XML/JSON data exports; PDF is SSRS only.
+- Wisej provides PdfViewer and HtmlPanel (HTML5/HTML40), selectable in QBEReport.
+  Linux defaults to HTML when available; Windows defaults to PDF. WinForms-NT
+  opens the native RDL ReportViewer directly rather than an intermediate PDF.
+- ReportViewerCore-NT PR #3 adds an opt-in shared managed RichText backend
+  using SystemDrawing-NT for PDF vector generation and the native WinForms viewer.
+  Enable before creating reports with
+  `AppContext.SetSwitch("ReportViewerCore.NT.ManagedTextLayout", true)`.
+  The upstream real RDLC smoke passed PDF and viewer on Linux and Windows
+  (run 52328818923); produced PDFs were independently confirmed to contain
+  searchable text. The new F12 smoke requires the supported Linux subset.
+  Windows defaults and Wisej Linux HTML default remain unchanged. The managed
+  path is experimental: horizontal Latin LTR only, no RTL/complex scripts,
+  rotated text, search highlighting or PDF navigation features, and no full
+  visual parity certification. See [F12 QBEReport](docs/F12-QBEReport.md).
+
 ### 0.24.0 — F11 QBEForm (2026-12-28)
 
 - Shared QBEForm with separate QueryGrid and nested QueryBuilder tabs, read-only
@@ -749,7 +774,7 @@ This is a new API, not a binary-compatible port. The design follows the source
 framework's generic ViewModel, repository abstraction, shadow state, DataNavigator,
 and QBE idea, but decouples UI and database technologies. No source project is modified.
 F11 introduces a graphical QBEForm over the typed QBE criteria engine.
-The original roadmap included multi-level master/detail and authorization, now implemented in F08 and F16 respectively. QBEReport, visual demos and full graphical runtime tests remain planned.
+The original roadmap included multi-level master/detail and authorization, now implemented in F08 and F16 respectively. F12 introduces shared QBEReport orchestration; optional reporting engines are included; additional viewer integration, visual demos and full graphical runtime tests remain planned.
 
 Verified on 2026-12-26 at code commit [92ce03c](https://github.com/gdelgiovine/PasseroFramework-NT/commit/92ce03c5945fc86f1dd1d9f31757c6f88e6d47e3): the [full Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52009748318) and the [LIVE matrix](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52009748391) both passed. The first run exposed MySQL binary logging restrictions on triggers and Oracle virtual-column length; both fixture corrections passed the rerun.
 
@@ -803,4 +828,5 @@ Use a new empty disposable database only. The suite creates tables and clears it
 own rows between engines; it is not intended for any production or shared database.
 No production credentials or external database services are required. The CI
 removes containers and volumes even after a failure.
+
 

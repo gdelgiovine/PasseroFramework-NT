@@ -1,0 +1,118 @@
+name: F12 ReportViewerCore-NT source build
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reportviewer:
+    strategy:
+      fail-fast: false
+      matrix:
+        adapter: [WinFormsNT, Wisej]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/checkout@v4
+        with:
+          repository: gdelgiovine/ReportViewerCore-NT
+          ref: 0f23b029c8c5d284308767403a2c821a2e52b014
+          path: .external-reportviewer
+          persist-credentials: false
+      - name: Isolate upstream MSBuild configuration
+        run: mv .external-reportviewer "$RUNNER_TEMP/ReportViewerCore-NT"
+      - name: Compile native viewer and F12 adapter
+        run: >-
+          dotnet build src/Passero.Framework.NT.Reports.${{ matrix.adapter }} -c Release
+          -p:ReportViewerCoreRoot="$RUNNER_TEMP/ReportViewerCore-NT"
+          -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
+      - name: Verify RDL adapter is free of external PDF renderers
+        env:
+          ADAPTER: ${{ matrix.adapter }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+          path = Path("src/Passero.Framework.NT.Reports." + os.environ["ADAPTER"]) / "obj/project.assets.json"
+          assets = json.loads(path.read_text())
+          banned = ("aspose.pdf", "pdfium", "pdfsimple", "itext", "pdfsharp", "reportviewercore.netcore/")
+          bad = [name for name in assets["libraries"] if any(x in name.lower() for x in banned)]
+          assert not bad, "Prohibited dependencies: " + ", ".join(bad)
+          print("PASS NT-only report dependency check")
+          PYTHON
+      - name: Render pinned RDLC sample as CSV and XLSX
+        env:
+          WINFORMS_NT_PLATFORM: headless
+        run: >-
+          dotnet run --project tests/Passero.Framework.NT.Reports.${{ matrix.adapter }}.Smoke -c Release
+          -p:ReportViewerCoreRoot="$RUNNER_TEMP/ReportViewerCore-NT"
+          -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
+          -- "$RUNNER_TEMP/ReportViewerCore-NT/ReportViewerCore.Sample.WinForms/Report.rdlc"
+      - name: Render HTML5 for native web preview
+        id: html
+        env:
+          WINFORMS_NT_PLATFORM: headless
+        run: >-
+          dotnet run --project tests/Passero.Framework.NT.Reports.${{ matrix.adapter }}.Smoke -c Release --no-build
+          -p:ReportViewerCoreRoot="$RUNNER_TEMP/ReportViewerCore-NT"
+          -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
+          -- "$RUNNER_TEMP/ReportViewerCore-NT/ReportViewerCore.Sample.WinForms/Report.rdlc" html
+      - name: Managed NT PDF RDLC smoke (Linux)
+        id: pdf
+        env:
+          WINFORMS_NT_PLATFORM: headless
+        run: >-
+          dotnet run --project tests/Passero.Framework.NT.Reports.${{ matrix.adapter }}.Smoke -c Release --no-build
+          -p:ReportViewerCoreRoot="$RUNNER_TEMP/ReportViewerCore-NT"
+          -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
+          -- "$RUNNER_TEMP/ReportViewerCore-NT/ReportViewerCore.Sample.WinForms/Report.rdlc" pdf
+      - name: Native WinForms-NT managed viewer headless smoke
+        if: matrix.adapter == 'WinFormsNT'
+        id: viewer
+        env:
+          WINFORMS_NT_PLATFORM: headless
+        run: >-
+          dotnet run --project tests/Passero.Framework.NT.Reports.WinFormsNT.Smoke -c Release --no-build
+          -p:ReportViewerCoreRoot="$RUNNER_TEMP/ReportViewerCore-NT"
+          -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
+          -- "$RUNNER_TEMP/ReportViewerCore-NT/ReportViewerCore.Sample.WinForms/Report.rdlc" viewer
+      - name: Record supported-subset smoke results (not full graphical certification)
+        if: always()
+        run: |
+          echo "HTML5 diagnostic: ${{ steps.html.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "PDF diagnostic: ${{ steps.pdf.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Native viewer diagnostic: ${{ steps.viewer.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ steps.pdf.outcome }}" = failure ]; then
+            echo "::warning::Managed Linux PDF smoke failed; see ReportViewerCore-NT issue #2."
+          fi
+  windows-native-pdf:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/checkout@v4
+        with:
+          repository: gdelgiovine/ReportViewerCore-NT
+          ref: 0f23b029c8c5d284308767403a2c821a2e52b014
+          path: .external-reportviewer
+          persist-credentials: false
+      - name: Isolate upstream MSBuild configuration
+        shell: pwsh
+        run: Move-Item .external-reportviewer "$env:RUNNER_TEMP/ReportViewerCore-NT"
+      - name: Native PDF generation on Windows
+        id: pdf
+        shell: pwsh
+        run: >-
+          dotnet run --project tests/Passero.Framework.NT.Reports.Wisej.Smoke -c Release
+          "-p:ReportViewerCoreRoot=$env:RUNNER_TEMP/ReportViewerCore-NT"
+          -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
+          -- "$env:RUNNER_TEMP/ReportViewerCore-NT/ReportViewerCore.Sample.WinForms/Report.rdlc" pdf
+      - name: Record Windows probe
+        if: always()
+        shell: pwsh
+        run: '"Windows native PDF diagnostic: ${{ steps.pdf.outcome }}" >> $env:GITHUB_STEP_SUMMARY'

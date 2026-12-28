@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Optional FastReport HTML and data exports for PasseroFramework-NT.</Description>
+    <IsPackable>false</IsPackable>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Passero.Framework.NT.Core/Passero.Framework.NT.Core.csproj" />
+    <Compile Remove="SsrsReportRenderer.cs" />
+    <PackageReference Include="FastReport.OpenSource" Version="2027.1.0" />
+    <PackageReference Include="FastReport.Data.MsSql" Version="2027.1.0" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
+    <PackageReference Include="System.Security.Cryptography.Xml" Version="10.0.16" />
+    <PackageReference Include="MiniExcel" Version="1.47.1" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+  </ItemGroup>
+</Project>

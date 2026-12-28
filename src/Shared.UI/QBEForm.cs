@@ -8,7 +8,7 @@ namespace Passero.Framework.NT.WinFormsNT;
 #endif
 
 /// <summary>Shared runtime QBE editor and read-only result preview for both UI platforms.</summary>
-public sealed class QBEForm<T> : Form where T : class, new()
+public class QBEForm<T> : Form where T : class, new()
 {
     private readonly QbeSession<T> _session;
     private readonly List<Editor> _editors = [];
@@ -33,6 +33,8 @@ public sealed class QBEForm<T> : Form where T : class, new()
     private readonly Button _apply = new() { Text = "Apply", AutoSize = true };
     private readonly Button _clear = new() { Text = "Clear", AutoSize = true };
     private readonly Button _cancel = new() { Text = "Cancel", AutoSize = true, Enabled = false };
+    protected FlowLayoutPanel Actions { get; } = new() { Dock = DockStyle.Top, Height = 72, WrapContents = true, AutoScroll = true };
+    protected Label StatusLabel => _status;
     private readonly Label _status = new() { AutoSize = true };
     private bool _disposed, _running;
 
@@ -61,7 +63,7 @@ public sealed class QBEForm<T> : Form where T : class, new()
         _modes.TabPages.Add(_builderPage);
         _modes.SelectedIndex = 0;
         _modes.SelectedIndexChanged += (_, _) => _any.Enabled = !UseQueryBuilder && !_running;
-        var actions = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 72, WrapContents = true, AutoScroll = true };
+        var actions = Actions;
         actions.Controls.Add(new Label { Text = "Sort", AutoSize = true });
         actions.Controls.Add(_sort);
         actions.Controls.Add(_descending);
@@ -99,10 +101,10 @@ public sealed class QBEForm<T> : Form where T : class, new()
         _search.Click += async (_, _) => await RunFromUi(false);
         _apply.Click += async (_, _) => await RunFromUi(true);
         _clear.Click += (_, _) => ClearFilters();
-        _cancel.Click += (_, _) => _session.Cancel();
+        _cancel.Click += (_, _) => CancelActiveOperation();
         FormClosing += (_, e) =>
         {
-            if (_running) { e.Cancel = true; _session.Cancel(); }
+            if (_running) { e.Cancel = true; CancelActiveOperation(); }
         };
     }
 
@@ -117,7 +119,7 @@ public sealed class QBEForm<T> : Form where T : class, new()
         e.Set(op, value, upper, true);
     }
 
-    public void ClearFilters()
+    public virtual void ClearFilters()
     {
         EnsureIdle();
         QueryGrid.EndEdit();
@@ -129,12 +131,50 @@ public sealed class QBEForm<T> : Form where T : class, new()
         _status.Text = "";
     }
 
+    protected virtual IReadOnlyList<Sort>? GetSorts() => _sort.SelectedIndex > 0
+        ? [new Sort(_editors[_sort.SelectedIndex - 1].Field.Property, _descending.Checked)] : null;
+
+    protected void HideSingleSort()
+    {
+        _sort.Visible = _descending.Visible = false;
+        Actions.Controls[0].Visible = false;
+    }
+
+    public int PageLimit
+    {
+        get => int.Parse(_limit.Text, NumberStyles.Integer, CultureInfo.InvariantCulture);
+        set { EnsureIdle(); if (value is < 1 or > 1000) throw new ArgumentOutOfRangeException(nameof(value)); _limit.Text = value.ToString(CultureInfo.InvariantCulture); }
+    }
+
+    public string SaveGridRules()
+    {
+        EnsureIdle();
+        QueryGrid.EndEdit();
+        return QbeRuleSetJson.Serialize(new(_any.Checked ? FilterMatch.Any : FilterMatch.All,
+            _editors.Where(e => e.Enabled).Select(e => e.Input()).ToArray(), []));
+    }
+
+    public void LoadGridRules(string json)
+    {
+        EnsureIdle();
+        var group = QbeRuleSetJson.Deserialize(json);
+        if (group.Groups.Count != 0 || group.Rules.Select(r => r.Property).Distinct().Count() != group.Rules.Count ||
+            group.Rules.Any(r => r.Values?.Any(v => v.Contains('\r') || v.Contains('\n')) == true))
+            throw new ArgumentException("Preset cannot be represented in QueryGrid.");
+        _ = _session.Definition.Build(group.Rules, group.Match, culture: FilterCulture);
+        QueryGrid.EndEdit();
+        foreach (var e in _editors) e.Set(e.Field.Operators[0], "", "", false);
+        foreach (var rule in group.Rules)
+            SetFilter(rule.Property, rule.Operator, rule.Operator == FilterOperator.In
+                ? string.Join("\n", rule.Values!) : rule.Value ?? "", rule.Upper ?? "");
+        _any.Checked = group.Match == FilterMatch.Any;
+    }
+
     public QuerySpec BuildQuery()
     {
         if (!UseQueryBuilder) QueryGrid.EndEdit();
         int limit = int.Parse(_limit.Text, NumberStyles.Integer, CultureInfo.InvariantCulture);
-        IReadOnlyList<Sort>? sorts = _sort.SelectedIndex > 0
-            ? [new Sort(_editors[_sort.SelectedIndex - 1].Field.Property, _descending.Checked)] : null;
+        IReadOnlyList<Sort>? sorts = GetSorts();
         return UseQueryBuilder
             ? _session.Definition.BuildTree(QueryBuilder.GetTree(), sorts, limit, culture: CultureInfo.InvariantCulture)
             : _session.Definition.Build(_editors.Where(e => e.Enabled).Select(e => e.Input()), _any.Checked ? FilterMatch.Any : FilterMatch.All,
@@ -195,7 +235,7 @@ public sealed class QBEForm<T> : Form where T : class, new()
         }
     }
 
-    private void SetRunning(bool running)
+    protected void SetRunning(bool running)
     {
         _running = running;
         _modes.Enabled = _sort.Enabled = _descending.Enabled = _limit.Enabled = !running;
@@ -204,9 +244,14 @@ public sealed class QBEForm<T> : Form where T : class, new()
         _apply.Enabled = !running && _session.HasTarget;
         _cancel.Enabled = running;
         if (running) _status.Text = "Searching…";
+        OnRunningChanged(running);
     }
 
-    private void EnsureIdle()
+    protected virtual void OnRunningChanged(bool running) { }
+    protected virtual void CancelActiveOperation() => _session.Cancel();
+    protected bool IsFormDisposed => _disposed;
+
+    protected void EnsureIdle()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_running || _session.IsBusy) throw new InvalidOperationException("Search already running.");
@@ -217,7 +262,7 @@ public sealed class QBEForm<T> : Form where T : class, new()
         if (disposing && !_disposed)
         {
             _disposed = true;
-            if (_running) _session.Cancel();
+            if (_running) CancelActiveOperation();
         }
         base.Dispose(disposing);
     }
@@ -261,3 +306,4 @@ public sealed class QBEForm<T> : Form where T : class, new()
         }
     }
 }
+

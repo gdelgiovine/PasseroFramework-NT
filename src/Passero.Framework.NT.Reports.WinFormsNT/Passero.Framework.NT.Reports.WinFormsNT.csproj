@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Optional WinForms-NT native SSRS local report viewer and renderer.</Description>
+    <IsPackable>false</IsPackable>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <ReportViewerCoreRoot Condition="'$(ReportViewerCoreRoot)' == ''">$(MSBuildProjectDirectory)/../../../ReportViewerCore-NT</ReportViewerCoreRoot>
+    <DefineConstants>$(DefineConstants);WFINREPORT</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Passero.Framework.NT.WinFormsNT/Passero.Framework.NT.WinFormsNT.csproj" />
+    <ProjectReference Include="../Passero.Framework.NT.Core/Passero.Framework.NT.Core.csproj" />
+    <PackageReference Include="IceTeaGroup.WinForms-NT" Version="1.0.0-preview.23" />
+    <ProjectReference Include="$(ReportViewerCoreRoot)/Microsoft.ReportViewer.WinForms/Microsoft.ReportViewer.WinForms.csproj" />
+    <Compile Include="../Passero.Framework.NT.Reports/SsrsReportRenderer.cs" Link="SsrsReportRenderer.cs" />
+  </ItemGroup>
+</Project>
