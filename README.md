@@ -60,6 +60,13 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
 
 ## Version history
 
+### 0.27.0 — F17 Wisej.NET server integration (2026-12-28)
+
+- Wisej-specific `WisejEditSession` opens an explicit authorized server scope from a trusted authenticated principal, requires a factory bound to the exact context, serializes tracked work and cancels/awaits it before detaching owned UI resources and closing Core. No global session or browser-side database credentials.
+- `WisejReportPresenter.CreatePreview` creates a native HtmlPanel/PdfViewer form whose PDF stream is released on close or disposal. ReportViewerCore-NT Wisej Linux source pin updated to 391bf9a74f7ccfa4f1d5c9fd1add16461cf49de4; WinForms-NT remains on its previously tested pin until F18.
+- Added real loopback Wisej ASP.NET Core smoke host to the solution and a Chromium CI matrix (Dapper and EF Core, two isolated browser contexts each). It exercises protected SQLite, committed grid binding, direct editor validation, DataNavigator, QBE and native RDL HTML/PDF preview construction; not a production authentication host or F19 demo.
+- CI/LIVE and graphical browser results pending. Visual parity, designer, keyboard/focus and printing still need explicit interactive verification. See [F17 Wisej integration](docs/F17-Wisej.md).
+
 ### 0.26.0 — F15 UI validation (2026-12-28)
 
 - Shared Wisej and WinForms-NT validation adapter presents CLR member errors, object-only errors and aggregate summaries from the existing Core metadata/validation pipeline.
