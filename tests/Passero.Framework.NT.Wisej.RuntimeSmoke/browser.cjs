@@ -11,7 +11,7 @@ const path = require('node:path');
       page.on('pageerror', e => console.error('Browser error:', e.message));
       try {
         await page.goto('http://127.0.0.1:5187/Default.html');
-        await page.getByText('Run F17', { exact: true }).click({ timeout: 90000 });
+        await page.getByRole('button', { name: 'Run F17', exact: true }).click({ timeout: 90000 });
         await page.getByText(expected, { exact: true }).waitFor({ timeout: 120000 });
         console.log(expected + ' browser ' + (i + 1));
       } finally {
