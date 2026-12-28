@@ -20,6 +20,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   record:
     runs-on: ubuntu-latest
@@ -40,9 +43,40 @@ jobs:
           path: .external-reportviewer
           persist-credentials: false
       - name: Install native X11 recording tools
+        timeout-minutes: 8
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb xauth ffmpeg openbox libx11-6 libxext6 libxi6 libxrandr2 libxcursor1 libxfixes3 libxrender1 fonts-dejavu-core
+          set -euo pipefail
+          packages=(xvfb xauth ffmpeg openbox libx11-6 libxext6 libxi6 libxrandr2 libxcursor1 libxfixes3 libxrender1 fonts-dejavu-core)
+          ready=true
+          for package in "${packages[@]}"; do
+            if ! dpkg-query -W -f='${db:Status-Abbrev}' "$package" 2>/dev/null | grep -q '^ii '; then
+              ready=false
+            fi
+          done
+          if [[ "$ready" == true ]]; then
+            echo "All recording packages already installed; skipping apt."
+          else
+            opts=(-o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 -o DPkg::Lock::Timeout=20)
+            installed=false
+            for attempt in 1 2; do
+              echo "X11 dependency installation attempt $attempt/2"
+              if sudo timeout --kill-after=10s 75s apt-get "${opts[@]}" update &&
+                 sudo timeout --kill-after=10s 120s env DEBIAN_FRONTEND=noninteractive apt-get "${opts[@]}" install -y --no-install-recommends "${packages[@]}"; then
+                installed=true
+                break
+              fi
+              echo "::warning::X11 dependency installation attempt $attempt failed or timed out."
+              sleep 5
+            done
+            if [[ "$installed" != true ]]; then
+              echo "::error::Unable to install recording dependencies within the bounded retry window."
+              exit 1
+            fi
+          fi
+          for tool in Xvfb xvfb-run xauth ffmpeg ffprobe openbox; do
+            command -v "$tool"
+          done
       - name: Build F18 fixture
         run: |
           mv .external-reportviewer "$RUNNER_TEMP/ReportViewerCore-NT"
