@@ -97,7 +97,13 @@ Initial orchestration commit b63e655 passed Linux solution/regression and the fo
   uses [IceTeaGroup WinForms-NT.PdfViewer](https://github.com/IceTeaGroup/WinForms-NT.PdfViewer)
   (PDFium), opens the generated PDF bytes in memory, disables editing and delegates
   non-PDF output and export to the original presenter. No PDF engine dependencies
-  are introduced into the base WinForms-NT project.
+  are introduced into the base WinForms-NT project. The preview.1 NuGet binary
+  references a different System.Windows.Forms assembly identity from WinForms-NT
+  preview.23 (CS0012). Build from the pinned MIT source
+  e38bb1db5bcc0236986d7766f6d31c0f95304004 and recursive core submodule
+  5be71980eda084c02dd730219aa366b4bd134e85 using
+  `-p:PdfViewerRoot=/path/to/WinForms-NT.PdfViewer -p:WinFormsNTVersion=1.0.0-preview.23`.
+  No baseline dependency upgrade is attempted.
 - `Passero.Framework.NT.Reports.AsposePdf`: `HtmlPdfReportRenderer` decorates
   either SSRS engine. Select it explicitly when HTML layout is acceptable;
   it renders HTML5 through the same dataset snapshot and converts the bytes to
@@ -108,7 +114,7 @@ Initial orchestration commit b63e655 passed Linux solution/regression and the fo
   not claim exact RDL pagination, headers, fonts, or graphic fidelity.
   Use the original SSRS renderer when native print fidelity is mandatory.
 - The separate PDF workflow checks real RDLC data in generated searchable PDF and
-  PDFium headless open. It does not certify multi-page layout or real graphical UI.
+  PDFium headless open. It does not certify multi-page layout or real graphical UI. The real RDLC HTML5-to-PDF probe passed on 1ac29bd (run 52322321161).
 - `NicFT/RdlCore` describes a cross-platform port using SkiaSharp/HarfBuzz,
   with font fallback, image metadata and glyph advances normalized to PDF
   1000-units-per-em. Its README expressly identifies the fork as an internal

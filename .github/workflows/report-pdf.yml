@@ -34,7 +34,18 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - uses: actions/checkout@v4
+        with:
+          repository: IceTeaGroup/WinForms-NT.PdfViewer
+          ref: e38bb1db5bcc0236986d7766f6d31c0f95304004
+          path: .external-pdfviewer
+          submodules: recursive
+          persist-credentials: false
+      - run: mv .external-pdfviewer "$RUNNER_TEMP/WinForms-NT.PdfViewer"
       - name: Open PDF through PDFium in the WinForms-NT headless control
         env:
           WINFORMS_NT_PLATFORM: headless
-        run: dotnet run --project tests/Passero.Framework.NT.Reports.PdfViewer.Smoke -c Release
+        run: >-
+          dotnet run --project tests/Passero.Framework.NT.Reports.PdfViewer.Smoke -c Release
+          -p:PdfViewerRoot="$RUNNER_TEMP/WinForms-NT.PdfViewer"
+          -p:WinFormsNTVersion=1.0.0-preview.23
