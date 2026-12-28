@@ -109,3 +109,11 @@ ScriptItemize/ScriptShape/ScriptPlace, font metrics and PDF embedding. Use
 RdlCore is an architectural reference only, no code imported. No external
 PDF generation fallback. The PDF diagnostic remains a known failure until the
 native port is implemented.
+
+### NT-only verification (code commit 9c42c5c6)
+
+- CI 52325893772, LIVE 52325891483 (4/4 DBMS), NuGet 52325891392, deployment/benchmarks 52325891362, RDL matrix 52325891311: **14/14 required jobs passed**.
+- Linux NETCore and WinFormsNT: actual CSV/XLSX/HTML5 with injected rows passed; both project.assets.json dependency audits passed (no Aspose, PDFium, PdfSimple, iText, PdfSharp or non-NT ReportViewerCore package).
+- Windows NETCore: native RDL PDF generated successfully (PDF signature checked; no visual comparison).
+- Linux native PDF both adapters and actual headless native WinForms ReportViewer RenderComplete failed due to usp10.dll. No fallback or fake PDF. These explicit probes are non-blocking; the native renderer/viewer is not yet a certified Linux runtime.
+- System.Drawing.Managed (IceTeaGroup/System.Drawing.Managed, MIT) contains managed OpenType text shaping and the public PdfPrintController with VectorPages. The shaping types are internal; a supported public adapter or upstream contribution is needed rather than reflection. The native PDF and viewer paths share the RichText layout bottleneck. ReportViewerCore-NT PR #3 adds a separate SystemDrawing-NT PDF primitive capability probe, not an RDL renderer: upstream commit 488754d1e61b90173f7fd3499d187ae7c46d9699, run 52326297282, 2/2 Windows and Linux PASS (two pages, VectorPages=true, PDF signature and EOF). The native port should use supported NT drawing/shaping and avoid unrelated PDF engines.
