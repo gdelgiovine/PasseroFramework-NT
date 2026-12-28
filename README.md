@@ -70,14 +70,14 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
   can be saved/loaded; cancellation propagates to the renderer and presenter.
 - Optional renderer projects integrate FastReport.OpenSource and SSRS local
   reports, including ReportViewerCore.WinForms-NT 15.1.34 and its native
-  RDL viewer/presenter, based on PasseroFramework.WFNT. Host-provided
-  presenters remain supported. FastReport web viewer, Wisej PDF viewer integration,
+  RDL viewer/presenter, based on PasseroFramework.WFNT (native module is opt-in: package not found on nuget.org in Linux CI). Host-provided
+  presenters remain supported. FastReport data exports include XLSX/CSV/XML/JSON; web viewer, Wisej PDF viewer integration,
   legacy free-text filters and old JSON import, and graphical runtime validation
   remain pending. See [F12 QBEReport](docs/F12-QBEReport.md).
 - F12 entity and projection tests added to the existing SQLite/LIVE
   Dapper and EF Core matrix. Initial orchestration commit b63e655 passed
   solution and LIVE SQL Server, PostgreSQL, Oracle, MySQL jobs; optional
-  engine integration changes require a fresh CI run.
+  engine integration first failed with NU1101 for ReportViewerCore.WinForms-NT; the native adapter is now excluded from the standard solution until its package feed is supplied. Fresh CI pending.
 
 ### 0.24.0 — F11 QBEForm (2026-12-28)
 

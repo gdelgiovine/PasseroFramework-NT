@@ -39,7 +39,7 @@ For .NET hosts reference the optional `Passero.Framework.NT.Reports` project:
 `SsrsReportRenderer` uses ReportViewerCore.NETCore 15.1.33. On WinForms-NT
 reference `Passero.Framework.NT.Reports.WinFormsNT` and use its
 `SsrsReportRenderer` and `SsrsReportPresenter` (ReportViewerCore.WinForms-NT
-15.1.34, WinForms-NT preview.23). The latter shows a native RDL viewer from
+15.1.34, WinForms-NT preview.23). **The native adapter is opt-in and not in the default solution:** the first Linux CI restore returned NU1101 for ReportViewerCore.WinForms-NT. Once the authorized package feed is configured, build its project explicitly. The latter shows a native RDL viewer from
 the same loaded dataset snapshot and supports desktop export dialogs.
 This follows the WinForms-NT port in
 [gdelgiovine/PasseroFramework.WFNT](https://github.com/gdelgiovine/PasseroFramework.WFNT)
@@ -74,7 +74,7 @@ The shared report orchestration and editors are platform-neutral, and the same
 repository tests run against both ORMs. SSRS and FastReport actual engine adapters are supplied as optional separate
 projects, not dependencies of the Core or shared UI. The WFNT reference uses
 a Kestrel/HtmlPanel FastReport web viewer and PDF fallback; that integration,
-data-format exports (Excel/CSV/XML/JSON from FastReport tables), Wisej PDF
+Wisej PDF
 viewer integration, legacy free-text/date-token grammar and row-tag JSON import
 are not ported yet. Presenter injection remains available for these paths.
 Rendering is synchronous inside the engines, so cancellation is cooperative
@@ -90,4 +90,4 @@ PDF/Office fidelity. Designer and graphical interaction remain unverified.
 
 F12 entity and projection scenarios are called by the existing QueryBuilder
 test matrix, including SQLite and the four LIVE DBMS with Dapper and EF Core.
-Initial orchestration commit b63e655 passed Linux solution/regression and the four LIVE DBMS jobs. Engine integration CI pending.
+Initial orchestration commit b63e655 passed Linux solution/regression and the four LIVE DBMS jobs. Engine integration commit e415135 initially failed restore (NU1101) for ReportViewerCore.WinForms-NT. Native adapter now isolated from the default solution pending the feed. FastReport data-format exports use the injected report schema (XLSX/CSV/XML/JSON); CSV neutralizes spreadsheet formulas in text. Latest default-solution CI pending.

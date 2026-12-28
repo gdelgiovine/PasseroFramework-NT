@@ -16,7 +16,11 @@ public sealed class FastReportRenderer : IQbeReportRenderer
         QbeReportFormat.Pdf,
         new QbeReportFormat("HTML40", "html", "text/html"),
         new QbeReportFormat("HTML32", "html", "text/html"),
-        new QbeReportFormat("MHTML", "mhtml", "message/rfc822")
+        new QbeReportFormat("MHTML", "mhtml", "message/rfc822"),
+        QbeReportFormat.Excel,
+        new QbeReportFormat("CSV", "csv", "text/csv"),
+        new QbeReportFormat("XML", "xml", "application/xml"),
+        new QbeReportFormat("JSON", "json", "application/json")
     });
     private static readonly object RegistrationLock = new();
     private static bool _registered;
@@ -40,7 +44,7 @@ public sealed class FastReportRenderer : IQbeReportRenderer
         foreach (DataConnectionBase connection in report.Dictionary.Connections)
             connection.Enabled = false;
 
-        var tables = new List<DataTable>();
+        var tables = new List<KeyValuePair<string, DataTable>>();
         try
         {
             foreach (var data in request.DataSets.Values)
@@ -49,11 +53,13 @@ public sealed class FastReportRenderer : IQbeReportRenderer
                 if (report.GetDataSource(data.Name) is not TableDataSource source)
                     throw new InvalidOperationException($"Report table '{data.Name}' is not configured in the template.");
                 var table = BuildTable(source, data, cancellationToken);
-                tables.Add(table);
+                tables.Add(new(data.Name, table));
                 source.Table = table;
                 source.Reference = table;
                 source.Enabled = true;
             }
+            if (request.Format.Name is "EXCELOPENXML" or "CSV" or "XML" or "JSON")
+                return Task.FromResult(ReportTableExport.Export(tables, request.Format, cancellationToken));
             // Only trusted, application-owned templates may be loaded: FRX can contain scripts.
             if (!report.Prepare()) throw new InvalidOperationException("FastReport preparation failed.");
             cancellationToken.ThrowIfCancellationRequested();
@@ -77,7 +83,7 @@ public sealed class FastReportRenderer : IQbeReportRenderer
         }
         finally
         {
-            foreach (var table in tables) table.Dispose();
+            foreach (var table in tables) table.Value.Dispose();
         }
     }
 
