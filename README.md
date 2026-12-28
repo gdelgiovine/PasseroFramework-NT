@@ -71,7 +71,7 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
 - Optional renderer projects integrate FastReport.OpenSource and SSRS local
   reports, including ReportViewerCore.WinForms-NT 15.1.34 and its native
   RDL viewer/presenter from the pinned ReportViewerCore-NT source repository
-  (opt-in native module with a dedicated Linux source-build CI job; source build passed on aa58e4b). Wisej has
+  (opt-in native module with a dedicated Linux source-build CI job; source build passed on aa58e4b; runtime identity fix proposed in ReportViewerCore-NT PR #1). Wisej has
   a PDF viewer/download presenter; WinForms-NT has a PDF/HTML WebBrowser
   fallback and desktop file export (in addition to the native SSRS viewer). Host-provided
   presenters remain supported. FastReport data exports include XLSX/CSV/XML/JSON; web viewer,
@@ -81,7 +81,7 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
   Dapper and EF Core matrix. Initial orchestration commit b63e655 passed
   solution and LIVE SQL Server, PostgreSQL, Oracle, MySQL jobs; optional
   engine integration first failed with NU1101 for ReportViewerCore.WinForms-NT; the native adapter now references the pinned ReportViewerCore-NT checkout
-  in a dedicated Linux source-build workflow. Fresh CI pending.
+  in a dedicated Linux source-build workflow. The first actual RDLC CSV smoke exposed an upstream WindowsIdentity.GetCurrent() call on Linux; the workflow now pins the proposed fix in ReportViewerCore-NT PR #1. Fresh CI pending.
 
 ### 0.24.0 — F11 QBEForm (2026-12-28)
 

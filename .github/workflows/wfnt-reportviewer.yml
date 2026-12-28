@@ -1,6 +1,5 @@
 name: F12 WinForms-NT ReportViewer source build
 on:
-  push:
   pull_request:
   workflow_dispatch:
 permissions:
@@ -16,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: gdelgiovine/ReportViewerCore-NT
-          ref: 2d77fa93bb14cc66f66e42ab1fa6c22fcf5a3918
+          ref: 74e5d7886c75cc57aaa0d7bd55a5716409d47466
           path: .external-reportviewer
           persist-credentials: false
       - name: Isolate upstream MSBuild configuration
