@@ -336,6 +336,9 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
             ? _errors.Values.SelectMany(x => x).Distinct().ToArray()
             : _errors.TryGetValue(propertyName, out var errors) ? errors.ToArray() : Array.Empty<string>();
 
+    /// <summary>Only object-level errors; GetErrors(null) remains the aggregate of all members.</summary>
+    public IReadOnlyList<string> GetModelErrors() => _errors.GetValueOrDefault(string.Empty, []).ToArray();
+
     private void SetErrors(IReadOnlyList<ValidationResult> results)
     {
         // The common valid navigation/commit path has no error-map work to do.

@@ -15,6 +15,7 @@ internal interface INavigatorController : IDisposable
     event EventHandler<NavigatorResult>? ActionFinished;
     event EventHandler<NavigatorErrorEventArgs>? Error;
     bool HasPendingEditor { get; }
+    bool HasErrors { get; }
     bool IsBusy { get; }
     bool CanExecute(NavigationAction action);
     void MarkEditorPending();
@@ -64,7 +65,7 @@ public sealed class DataNavigator : System.ComponentModel.Component
     public ViewModelState State => ActiveViewModel?.State ?? ViewModelState.Empty;
     public bool IsBusy => _dispatchDepth != 0 || _active?.Controller.IsBusy == true;
     public bool IsDirty => ActiveViewModel?.IsDirty == true;
-    public bool HasErrors => ActiveViewModel?.HasErrors == true;
+    public bool HasErrors => _active?.Controller.HasErrors == true;
     public bool RequiresReconciliation => ActiveViewModel?.RequiresReconciliation == true;
     public bool HasPendingEditor => _active?.Controller.HasPendingEditor == true;
     public NavigatorResult? LastResult { get; private set; }
@@ -88,6 +89,33 @@ public sealed class DataNavigator : System.ComponentModel.Component
         [CallerArgumentExpression(nameof(viewModel))] string? expression = null) where T : class, new()
         => Register(viewModel, null, friendlyName, name ?? expression,
             () => new DataNavigator<T>(viewModel, flushEditors, discardEditors));
+
+    public DataNavigatorViewModel AddValidatedViewModel<T>(ViewModel<T> viewModel, BindingSource source,
+        ValidationAdapter<T> validation, string friendlyName = "", string? name = null,
+        [CallerArgumentExpression(nameof(viewModel))] string? expression = null) where T : class, new()
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(validation);
+        validation.CheckOwner(viewModel);
+        return Register(viewModel, source, friendlyName, name ?? expression,
+            () => Attach(new DataNavigator<T>(viewModel, source), validation));
+    }
+
+    public DataNavigatorViewModel AddValidatedViewModel<T>(ViewModel<T> viewModel, Action flushEditors, Action discardEditors,
+        ValidationAdapter<T> validation, string friendlyName = "", string? name = null,
+        [CallerArgumentExpression(nameof(viewModel))] string? expression = null) where T : class, new()
+    {
+        ArgumentNullException.ThrowIfNull(validation);
+        validation.CheckOwner(viewModel);
+        return Register(viewModel, null, friendlyName, name ?? expression,
+            () => Attach(new DataNavigator<T>(viewModel, flushEditors, discardEditors), validation));
+    }
+
+    private static DataNavigator<T> Attach<T>(DataNavigator<T> controller, ValidationAdapter<T> validation) where T : class, new()
+    {
+        try { controller.AttachValidation(validation); return controller; }
+        catch { controller.Dispose(); throw; }
+    }
 
     private DataNavigatorViewModel Register(IViewModel vm, BindingSource? source, string friendlyName,
         string? name, Func<INavigatorController> create)
