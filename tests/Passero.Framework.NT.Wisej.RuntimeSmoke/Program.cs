@@ -72,7 +72,15 @@ public static class AppEntry
                 status.Text = "FAIL F17";
                 Console.Error.WriteLine(ex);
             }
-            finally { running = false; run.Enabled = true; }
+            finally
+            {
+                running = false;
+                run.Enabled = true;
+                // The capture pauses resume outside the original request. Publish
+                // the terminal result only after ExerciseAsync (including teardown).
+                if (capture)
+                    global::Wisej.Web.Application.Update(form);
+            }
         };
         form.Show();
     }
