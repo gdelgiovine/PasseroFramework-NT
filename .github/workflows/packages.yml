@@ -17,6 +17,8 @@ jobs:
         run: |
           mkdir -p /tmp/passero-packages
           for project in src/*/*.csproj; do
+            # Reporting engine modules are optional source integrations, not public core packages.
+            case "$project" in src/Passero.Framework.NT.Reports*/*) continue ;; esac
             dotnet pack "$project" -c Release -o /tmp/passero-packages
           done
           version=$(python3 -c 'from xml.etree import ElementTree as E; print(E.parse("Directory.Build.props").findtext(".//Version"))')
@@ -29,3 +31,4 @@ jobs:
           name: passero-nuget-packages
           path: /tmp/passero-packages/*.nupkg
           if-no-files-found: error
+

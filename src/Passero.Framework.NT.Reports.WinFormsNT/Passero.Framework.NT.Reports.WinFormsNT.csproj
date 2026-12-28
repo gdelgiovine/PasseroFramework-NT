@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <Description>Optional WinForms-NT native SSRS local report viewer and renderer.</Description>
+    <IsPackable>false</IsPackable>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
     <ReportViewerCoreRoot Condition="'$(ReportViewerCoreRoot)' == ''">$(MSBuildProjectDirectory)/../../../ReportViewerCore-NT</ReportViewerCoreRoot>
     <DefineConstants>$(DefineConstants);WFINREPORT</DefineConstants>
