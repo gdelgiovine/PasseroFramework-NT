@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <StartupObject>Passero.Framework.NT.Wisej.RuntimeSmoke.Host</StartupObject>
+    <IsPackable>false</IsPackable>
+    <DefineConstants Condition="'$(EnableRdl)' == 'true'">$(DefineConstants);F17_RDL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Passero.Framework.NT.Wisej/Passero.Framework.NT.Wisej.csproj" />
+    <ProjectReference Include="../../src/Passero.Framework.NT.Dapper/Passero.Framework.NT.Dapper.csproj" />
+    <ProjectReference Include="../../src/Passero.Framework.NT.EntityFramework/Passero.Framework.NT.EntityFramework.csproj" />
+    <ProjectReference Condition="'$(EnableRdl)' == 'true'" Include="../../src/Passero.Framework.NT.Reports.Wisej/Passero.Framework.NT.Reports.Wisej.csproj" />
+    <Content Update="Default.json" CopyToPublishDirectory="Always" />
+    <None Remove="Default.html" />
+    <Content Remove="Default.html" />
+    <Content Include="Default.html" CopyToPublishDirectory="Always" />
+  </ItemGroup>
+</Project>

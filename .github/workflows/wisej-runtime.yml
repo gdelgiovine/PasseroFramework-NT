@@ -1,0 +1,63 @@
+name: F17 Wisej runtime integration
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        orm: [Dapper, EF]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/checkout@v4
+        with:
+          repository: gdelgiovine/ReportViewerCore-NT
+          ref: 391bf9a74f7ccfa4f1d5c9fd1add16461cf49de4
+          path: .external-reportviewer
+          persist-credentials: false
+      - name: Isolate upstream MSBuild configuration
+        run: mv .external-reportviewer "$RUNNER_TEMP/ReportViewerCore-NT"
+      - name: Build actual Wisej application with native RDL source
+        run: >-
+          dotnet build tests/Passero.Framework.NT.Wisej.RuntimeSmoke -c Release
+          -p:EnableRdl=true -p:ReportViewerCoreRoot="$RUNNER_TEMP/ReportViewerCore-NT"
+          -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
+      - name: Install Chromium test driver
+        run: |
+          npm install --prefix "$RUNNER_TEMP/f17-browser" --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/f17-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Start Wisej host and exercise two isolated browser sessions
+        shell: bash
+        env:
+          PASSERO_SMOKE_ORM: ${{ matrix.orm }}
+        run: |
+          export PASSERO_SMOKE_RDLC="$RUNNER_TEMP/ReportViewerCore-NT/ReportViewerCore.Sample.WinForms/Report.rdlc"
+          export NODE_PATH="$RUNNER_TEMP/f17-browser/node_modules"
+          (
+            cd tests/Passero.Framework.NT.Wisej.RuntimeSmoke
+            dotnet bin/Release/net10.0/Passero.Framework.NT.Wisej.RuntimeSmoke.dll
+          ) > "$RUNNER_TEMP/f17-server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; cat "$RUNNER_TEMP/f17-server.log"' EXIT
+          for i in {1..60}; do
+            if curl -fsS http://127.0.0.1:5187/Default.html >/dev/null; then break; fi
+            sleep 1
+          done
+          node tests/Passero.Framework.NT.Wisej.RuntimeSmoke/browser.cjs
+      - name: Upload browser and host diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: f17-wisej-${{ matrix.orm }}
+          path: |
+            ${{ runner.temp }}/f17-server.log
+            ${{ runner.temp }}/f17-*.png
+          if-no-files-found: warn

@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: gdelgiovine/ReportViewerCore-NT
-          ref: 0f23b029c8c5d284308767403a2c821a2e52b014
+          ref: ${{ matrix.adapter == 'Wisej' && '391bf9a74f7ccfa4f1d5c9fd1add16461cf49de4' || '0f23b029c8c5d284308767403a2c821a2e52b014' }}
           path: .external-reportviewer
           persist-credentials: false
       - name: Isolate upstream MSBuild configuration

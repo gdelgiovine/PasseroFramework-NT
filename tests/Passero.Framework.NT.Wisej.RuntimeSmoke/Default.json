@@ -1,0 +1,5 @@
+{
+  "url": "Default.html",
+  "startup": "Passero.Framework.NT.Wisej.RuntimeSmoke.AppEntry.Main, Passero.Framework.NT.Wisej.RuntimeSmoke",
+  "debug": false
+}
