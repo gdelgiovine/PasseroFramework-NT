@@ -18,7 +18,7 @@ jobs:
       - run: dotnet run --project tests/Passero.Framework.NT.Tests -c Release --no-build -- --reflection-accessors
       - run: dotnet run --project samples/Passero.Framework.NT.Sample -c Release --no-build
       - run: dotnet run --project samples/Passero.Framework.NT.Sample -c Release --no-build -- --ef
-      - name: F09 Wisej BindingSource smoke
+      - name: F09/F10 Wisej binding and navigator smoke
         run: dotnet run --project tests/Passero.Framework.NT.Wisej.BindingTests -c Release --no-build
-      - name: F09 WinForms-NT BindingSource smoke
+      - name: F09/F10 WinForms-NT binding and navigator smoke
         run: dotnet run --project tests/Passero.Framework.NT.WinFormsNT.BindingTests -c Release --no-build

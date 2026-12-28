@@ -1,0 +1,103 @@
+# F10 — DataNavigator (0.23.0)
+
+Shared Wisej.NET / WinForms-NT component, using F09 edit and committed-row
+binding and existing F05/F13/F16 Core capabilities. No Core, ORM, SQL,
+authorization or lifecycle contract changes.
+
+## Designer buttons and ready-to-use toolbar
+
+```csharp
+using var navigator = new DataNavigator<Customer>(vm, formBindingSource);
+navigator.Connect(btnNew, NavigationAction.New);
+navigator.Connect(btnSave, NavigationAction.Save);
+navigator.Connect(btnUndo, NavigationAction.Undo);
+navigator.Connect(btnCancel, NavigationAction.CancelOperation);
+navigator.Error += (_, e) => ShowError(e.Exception);
+navigator.ActionFinished += (_, result) => ShowOutcome(result.Outcome);
+await vm.LoadAsync();
+```
+
+Connect automatically updates Enabled for navigation boundaries, busy,
+dirty, validation errors, read-only SQL, repository permissions and
+reconciliation. Connect and Disconnect manage caller-owned buttons. BindState
+works with menus/custom controls; dispose the returned subscription.
+RefreshState is available after external policy changes. StateChanged,
+Position (zero-based, -1 when new/empty), Count, State, IsDirty, HasErrors
+and RequiresReconciliation support custom status presentation.
+
+Alternatively add a runtime `DataNavigatorBar<Customer>` to the form Controls
+collection, dock it as desired, and access its Navigator. It owns the
+navigator and its buttons, not the VM/source. The bar supplies text buttons
+for all fixed commands and a current-position/status indicator; use designer
+buttons for custom layout/localization. It is not a designer-serialized generic
+control and graphical host validation remains F17–F19.
+
+## Commands and edit pipeline
+
+First/Previous/Next/Last, New, Edit, Save, Delete, Undo, Refresh and Cancel
+dispatch the existing ViewModelCommand API; Refresh calls Reload and retains
+the active query, including read-only custom SQL. Reconcile calls the explicit
+Core recovery API only when required. An ambiguous write is never retried.
+CancellationRequested only means cancellation was requested; inspect the
+main operation's outcome to determine what actually happened.
+
+Every normal command flushes the writable current editor before testing
+Core CanExecute; dirty, invalid, unauthorized or unavailable operations are
+not dispatched. Undo does not flush. A custom delegate adapter can be supplied:
+
+```csharp
+using var fields = new DirectBindingAdapter<Customer>(vm);
+// register typed slots with fields.Bind(...)
+using var nav = new DataNavigator<Customer>(vm, fields.ReadControls, fields.WriteControls);
+```
+
+For plain POCOs and deferred controls, call MarkEditorPending on user-originated
+input (not when programmatically displaying a row), or FlushEditors on
+validated changes. Pending input enables Save (to attempt flush) and Undo,
+blocks other normal commands until flushed, and persists after conversion
+failure. Undo with a clean VM discards editor-only input without inventing a
+Core transition. For VM-dirty Undo the normal VM lifecycle replaces the
+buffer (F09 adapters update controls). Custom host callbacks must also
+synchronize controls when ModelItem changes. Control-level conversion display,
+formatting and validation integration remain F15. The host must disable
+actual editors during busy/read-only state; button capability is not a
+security boundary.
+
+```csharp
+// Capture the displayed revision from the independent F09 grid source.
+var result = await navigator.SelectPositionAsync(index, displayedRevision);
+```
+
+SelectPositionAsync rejects stale revisions, checks dirty state after flush,
+and invokes VM MoveAt in committed unsorted order. Never bind grid currency
+directly to the current editor. Host selection/highlight and repeater integration
+remain explicit, not reflected from control trees. Compose several typed
+navigators for master/detail, with F07/F08 transaction orchestration owned by
+the application; no automatic commit/cascade or dynamic VM/repository swapping.
+
+## Outcomes and ownership
+
+ExecuteWithResultAsync returns a NavigatorResult containing disposition,
+the actual observed Core OperationOutcome and optional exception. Unavailable
+does not run a transition. Vetoed, canceled, committed, unknown-commit and
+reconciliation outcomes remain distinguishable; a separate EditorDiscarded or
+CancellationRequested disposition is not a persistence outcome. Legacy ExecuteAsync
+continues to throw errors if no Error subscriber exists. Button dispatch uses
+the non-throwing result API. ActionFinished/Error are presentation notifications,
+not duplicates of Core request/finish hooks; observer failure is isolated and
+recorded in LastObserverError. Do not execute VM operations from notifications.
+
+UI context confinement continues. Disable/dispose registrations before closing
+the source and VM. Disposing the navigator detaches subscriptions but does not
+cancel/rollback/dispose a borrowed VM; explicitly coordinate pending operations
+with the owning session. No runtime reflection or UI dependency enters Core.
+
+## Verification
+
+Existing F09 BindingSource smoke programs now execute the same F10 scenarios
+on both platform packages: boundary state, blank AddNew, validation, dirty
+movement, permissions, SQL reload, stale selection, lifecycle veto, busy guard,
+cancel, unknown commit and reconciliation, observer isolation and direct
+editor-only discard. Full solution build verifies the toolbar API; no graphical
+control interaction, designer, WASM UI or UI AOT certification is claimed.
+CI results pending.

@@ -60,6 +60,19 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
 
 ## Version history
 
+### 0.23.0 — F10 DataNavigator (2026-12-28)
+
+- Shared Wisej and WinForms-NT command controller and runtime toolbar; existing
+  constructor, Connect and ExecuteAsync API retained. Button capabilities reflect
+  VM state, repository permissions, validation, boundaries and cancellation.
+- F09 editor flush and typed direct-control integration, deferred input and Undo,
+  revision-safe grid selection, query-preserving Reload and explicit Reconcile.
+- Actual lifecycle outcome with cancellation request distinct from cancellation,
+  observer isolation, deterministic detach and no automatic write retries.
+- No Core/ORM changes. See [F10 DataNavigator](docs/F10-DataNavigator.md).
+- Linux CI and both shared F10 smoke programs pending; graphical toolbar/designer
+  runtime and actual UI AOT remain independent future verification.
+
 ### 0.22.0 — F09 UI binding (2026-12-28)
 
 - Shared Wisej and WinForms-NT current-buffer BindingSource adapter with
