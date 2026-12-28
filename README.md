@@ -488,7 +488,7 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
 
 - Initial .NET 10 MVVM core, Dapper and EF Core repositories for five database providers.
 - Wisej.NET and WinForms-NT adapters, sample application and SQLite regression coverage.
-- Linux-only CI for the complete solution.
+- Cross-platform CI for the complete solution on Linux and Windows (Windows results pending).
 
 ## Maintenance
 
@@ -583,7 +583,7 @@ dotnet run --project samples/Passero.Framework.NT.Sample -c Release -- --ef
 The solution targets net10.0, including WinForms-NT (not classic Microsoft Windows Forms).
 UI development requires the respective IceTeaGroup runtime/designer. WinForms-NT
 is a prerelease dependency, pinned centrally. GitHub Actions builds the entire solution, including both UI adapters, and
-runs the tests and samples on a single Linux runner (`ubuntu-latest`). No database server or license is required for SQLite tests.
+runs the tests and samples on Linux (`ubuntu-latest`) and Windows (`windows-latest`). No database server or license is required for SQLite tests.
 
 ## Project structure and database providers
 
