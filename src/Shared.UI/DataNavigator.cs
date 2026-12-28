@@ -7,41 +7,6 @@ using System.Windows.Forms;
 namespace Passero.Framework.NT.WinFormsNT;
 #endif
 
-/// <summary>Connects a UI BindingSource to the detached ViewModel edit buffer.</summary>
-public sealed class BindingAdapter<T> : IDisposable where T : class, new()
-{
-    private readonly ViewModel<T> _vm;
-    private readonly BindingSource _source;
-    private T? _bound;
-    private bool _initialized;
-    public BindingAdapter(ViewModel<T> vm, BindingSource source)
-    {
-        _vm = vm;
-        _source = source;
-        _vm.PropertyChanged += Changed;
-        Refresh();
-    }
-    public void EndEdit() { _source.EndEdit(); _vm.NotifyEdited(); }
-    private void Changed(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(ViewModel<T>.ModelItem)) Refresh();
-    }
-    private void Refresh()
-    {
-        if (_initialized && ReferenceEquals(_bound, _vm.ModelItem)) return;
-        _initialized = true;
-        _bound = _vm.ModelItem;
-        // New list, never the existing list/currency manager. AddNew cannot show an old row.
-        _source.DataSource = _bound is null ? new BindingList<T>() : new BindingList<T>(new List<T> { _bound });
-        _source.ResetBindings(false);
-    }
-    public void Dispose()
-    {
-        _vm.PropertyChanged -= Changed;
-        _source.DataSource = null;
-    }
-}
-
 /// <summary>Platform-specific component, with the same API on both UI targets.</summary>
 public sealed class DataNavigator<T> : System.ComponentModel.Component where T : class, new()
 {

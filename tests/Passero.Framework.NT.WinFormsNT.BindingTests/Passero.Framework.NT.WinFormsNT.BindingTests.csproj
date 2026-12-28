@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <DefineConstants>$(DefineConstants);WINFORMS_NT</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Passero.Framework.NT.WinFormsNT/Passero.Framework.NT.WinFormsNT.csproj" />
+    <Compile Include="../Shared.UI.Tests/Program.cs" Link="Program.cs" />
+  </ItemGroup>
+</Project>

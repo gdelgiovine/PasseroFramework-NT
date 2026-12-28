@@ -60,6 +60,26 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
 
 ## Version history
 
+### 0.22.0 — F09 UI binding (2026-12-28)
+
+- Shared Wisej and WinForms-NT current-buffer BindingSource adapter with
+  adapter-owned list structure, explicit flush and safe detachment.
+- Independent committed-row BindingSource for grids, using F20 revisioned
+  deltas, preserving unaffected rows and rejecting stale positional selection.
+- Typed explicit control read/write adapter with staged reads, no reflective
+  property discovery and automatic current-buffer replacement notifications.
+- Existing DataNavigator API preserved; its command/capability upgrade is F10.
+  No Core or persistence changes. See [F09 binding](docs/F09-Binding.md).
+- Verified at code head [bcc665b](https://github.com/gdelgiovine/PasseroFramework-NT/commit/bcc665beeda554bf4ac714733b7455fb294daf37):
+  [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52251206352),
+  [LIVE](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52251206225),
+  [packaging](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52251206240)
+  and [deployment/benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52251206331)
+  all passed (11/11 jobs). Both real platform BindingSource smoke programs
+  succeeded; Core generated/reflection, ten DBMS/ORM combinations, packaged
+  consumers and existing native/trim/WASM Node and benchmark checks passed.
+  No claim of graphical runtime, designer, WASM UI or UI AOT certification.
+
 ### 0.21.0 — F21 (2026-12-27)
 
 - Seven independent NuGet packages with MIT metadata and README; the source
@@ -594,6 +614,8 @@ tracked SaveChanges path.
 
 Dispose the navigator with the form. It binds a fresh single-item list whenever the
 edit buffer changes; the ViewModel owns currency, not the BindingSource.
+For independent committed grid binding or typed explicit ReadControls/WriteControls,
+see [F09 binding](docs/F09-Binding.md).
 Call EndEdit (via the navigator) before saving or moving. Keep ViewModels scoped to
 one UI session/thread. Disable editable controls during asynchronous saves and handle
 errors in the UI. For browser/WASM deployments, host database access on a server
