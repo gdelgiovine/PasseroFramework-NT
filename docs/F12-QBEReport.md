@@ -126,3 +126,5 @@ Initial orchestration commit b63e655 passed Linux solution/regression and the fo
   for glyph shaping. Test Latin, accents, RTL/Bidi, ligatures, CJK, embedded
   fonts/images, repeated page headers, page breaks and compare Windows/Linux
   geometry and extracted text before enabling native PDF by default.
+
+**Verified code head 874f6fe4e4941062a0798a446e1e204c7aa3b235:** 14/14 required Linux jobs passed; solution 52322857453, LIVE 52322857381 (SQL Server, Oracle, MySQL, PostgreSQL, Dapper and EF Core), packages 52322857352, deployment/benchmarks 52322857261, native viewer 52322857259, optional PDF 52322857361. Native CSV/XLSX/HTML5 and both optional PDF smoke jobs passed. Native PDF layout diagnostic still failed with usp10.dll; not certified. Headless PDFium smoke checks opening one PDF page, not visual fidelity. The Aspose test checks data preservation via searchable text on a real RDLC fixture, not exact pagination.
