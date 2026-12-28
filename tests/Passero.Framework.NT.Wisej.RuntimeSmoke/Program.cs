@@ -134,7 +134,20 @@ public static class AppEntry
                 var qbe = new QbeSession<Item>(query, vm.Repository, vm, nav.FlushEditors, () => !nav.HasPendingEditor);
                 using (var dialog = new QBEForm<Item>(qbe))
                 {
+                    Require(dialog.QueryGrid.Columns.Count == 2 &&
+                        dialog.QueryGrid.Columns[0].HeaderText == "Column" &&
+                        dialog.QueryGrid.Columns[1].HeaderText == "Value/Condition", "legacy QBE grid layout");
+                    dialog.SetCondition(nameof(Item.Description), "F17*");
+                    await dialog.SearchAsync(ct);
+                    Require(dialog.Results.Count == 1 && dialog.Results[0].Id == 1, "legacy condition and authorized preview");
+                    var csv = System.Text.Encoding.UTF8.GetString(dialog.ExportResults(QbeExportFormat.CSV));
+                    Require(csv.Contains("F17 saved") && !csv.Contains("F17 hidden"), "export authorized preview");
+                    var workbook = dialog.ExportResults(QbeExportFormat.Excel);
+                    Require(workbook.Length > 100 && workbook.AsSpan().StartsWith("PK"u8), "XLSX preview export");
                     dialog.SetFilter(nameof(Item.Description), FilterOperator.StartsWith, "F17");
+                    var preset = dialog.SaveGridRules();
+                    dialog.ClearFilters();
+                    dialog.LoadGridRules(preset);
                     await dialog.SearchAsync(ct);
                     Require(dialog.Results.Count == 1 && dialog.Results[0].Id == 1, "QBE scoped preview");
                     var outcome = await dialog.ApplyAsync(ct);

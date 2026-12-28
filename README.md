@@ -60,6 +60,13 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
 
 ## Version history
 
+### 0.28.1 — F18.1 QBEForm legacy UI alignment
+
+- Shared QBEForm layout follows PasseroFramework.Dev: results above a horizontal splitter, Query Manager below, two-column Column / Value/Condition grid, Query Builder and Export tabs, and bottom navigation/refresh/reset/select toolbar.
+- Textual criteria are translated into validated typed QBE inputs; no legacy SQL or Core changes. Existing SetFilter, QueryBuilder, authorization, page limit, and apply-to-ViewModel contracts are preserved.
+- Export uses only the authorized preview; CSV/XML/JSON/XLSX display values, with literal spreadsheet strings. Filter preset hooks remain host-controlled. Report preview/print remains in QBEReport.
+- Runtime CI pending. Renderer-specific styling and full legacy expression semantics are not claimed. See [F18.1 UI alignment](docs/F18.1-QBEForm.md).
+
 ### 0.28.0 — F18 WinForms-NT desktop integration (2026-12-28)
 
 - Shared explicit edit-window lifecycle with F17: `WinFormsNtEditSession.OpenAuthenticated` binds a trusted principal, policy and repository factory, serializes actions and cancels/awaits tracked work before disposal. The Core is unchanged.

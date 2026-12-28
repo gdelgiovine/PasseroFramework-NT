@@ -14,35 +14,56 @@ public class QBEForm<T> : Form where T : class, new()
     private readonly List<Editor> _editors = [];
     public DataGridView QueryGrid { get; } = new()
     {
-        Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AutoGenerateColumns = false
+        Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AutoGenerateColumns = false, RowHeadersVisible = false
     };
-    private readonly TabControl _modes = new() { Dock = DockStyle.Top, Height = 290 };
-    private readonly TabPage _queryGridPage = new() { Text = "QueryGrid" };
-    private readonly TabPage _builderPage = new() { Text = "QueryBuilder" };
+    private readonly TabControl _modes = new() { Dock = DockStyle.Fill };
+    private readonly SplitContainer _split = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal };
+    private readonly FlowLayoutPanel _toolbar = new() { Dock = DockStyle.Bottom, Height = 54, WrapContents = false, AutoScroll = true };
+    private readonly Label _position = new() { Text = "0 / 0", AutoSize = true };
+    private readonly CheckBox _contains = new() { Text = "Use CONTAINS operator", AutoSize = true, Checked = true };
+    private readonly Button _first = new() { Text = "First", AutoSize = true };
+    private readonly Button _previous = new() { Text = "Previous", AutoSize = true };
+    private readonly Button _next = new() { Text = "Next", AutoSize = true };
+    private readonly Button _last = new() { Text = "Last", AutoSize = true };
+    private readonly Button _close = new() { Text = "Close", AutoSize = true };
+    private readonly Button _saveFilters = new() { Text = "Save Filters", AutoSize = true, Visible = false };
+    private readonly Button _loadFilters = new() { Text = "Load Filters", AutoSize = true, Visible = false };
+    private readonly Label _sortLabel = new() { Text = "Sort", AutoSize = true };
+    private readonly TabPage _exportPage = new() { Text = "Export" };
+    private readonly ComboBox _exportFormat = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 120 };
+    private readonly Button _export = new() { Text = "Export", AutoSize = true, Enabled = false };
+    private readonly TabPage _queryGridPage = new() { Text = "Query Criteria" };
+    private readonly TabPage _builderPage = new() { Text = "Query Builder" };
     public QbeQueryBuilder<T> QueryBuilder { get; }
+    private bool _builderSelected;
     public bool UseQueryBuilder
     {
-        get => _modes.SelectedIndex == 1;
+        get => _builderSelected;
         set { EnsureIdle(); _modes.SelectedIndex = value ? 1 : 0; }
     }
     private readonly ComboBox _sort = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 140 };
     private readonly CheckBox _descending = new() { Text = "Descending", AutoSize = true };
     private readonly CheckBox _any = new() { Text = "Match any", AutoSize = true };
     private readonly TextBox _limit = new() { Text = "100", Width = 55 };
-    private readonly Button _search = new() { Text = "Search", AutoSize = true };
-    private readonly Button _apply = new() { Text = "Apply", AutoSize = true };
-    private readonly Button _clear = new() { Text = "Clear", AutoSize = true };
+    private readonly Button _search = new() { Text = "Refresh", AutoSize = true };
+    private readonly Button _apply = new() { Text = "Select", AutoSize = true };
+    private readonly Button _clear = new() { Text = "Reset Filters", AutoSize = true };
     private readonly Button _cancel = new() { Text = "Cancel", AutoSize = true, Enabled = false };
-    protected FlowLayoutPanel Actions { get; } = new() { Dock = DockStyle.Top, Height = 72, WrapContents = true, AutoScroll = true };
+    protected FlowLayoutPanel Actions { get; } = new() { Dock = DockStyle.Top, Height = 34, WrapContents = false, AutoScroll = true };
     protected Label StatusLabel => _status;
     private readonly Label _status = new() { AutoSize = true };
     private bool _disposed, _running;
+    public bool UseContainsOperator { get => _contains.Checked; set { EnsureIdle(); _contains.Checked = value; } }
+    private bool _showFilterPresetButtons;
+    public bool ShowFilterPresetButtons { get => _showFilterPresetButtons; set { _showFilterPresetButtons = value; _saveFilters.Visible = _loadFilters.Visible = value; } }
+    public event EventHandler<QbeGridPresetEventArgs>? QueryGridSaving;
+    public event EventHandler<QbeGridPresetEventArgs>? QueryGridLoading;
 
     public CultureInfo FilterCulture { get; set; } = CultureInfo.CurrentCulture;
     public DataGridView ResultGrid { get; } = new()
     {
         Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false,
-        AllowUserToDeleteRows = false, AutoGenerateColumns = false
+        AllowUserToDeleteRows = false, AutoGenerateColumns = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect, MultiSelect = true
     };
     public IReadOnlyList<T> Results { get; private set; } = Array.Empty<T>();
     public QuerySpec? LastPreviewQuery { get; private set; }
@@ -52,34 +73,78 @@ public class QBEForm<T> : Form where T : class, new()
     public QBEForm(QbeSession<T> session)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
-        Text = "Query by Example";
-        Width = 880;
-        Height = 620;
-        _modes.Height = Math.Min(300, Math.Max(190, session.Definition.Fields.Count * 39 + 50));
+        Text = "Find";
+        Width = 940;
+        Height = 680;
         QueryBuilder = new QbeQueryBuilder<T>(session.Definition.Fields) { Dock = DockStyle.Fill };
         _queryGridPage.Controls.Add(QueryGrid);
+        _contains.Dock = DockStyle.Top;
+        _queryGridPage.Controls.Add(_contains);
         _builderPage.Controls.Add(QueryBuilder);
         _modes.TabPages.Add(_queryGridPage);
         _modes.TabPages.Add(_builderPage);
+        _modes.TabPages.Add(_exportPage);
         _modes.SelectedIndex = 0;
-        _modes.SelectedIndexChanged += (_, _) => _any.Enabled = !UseQueryBuilder && !_running;
+        _modes.SelectedIndexChanged += (_, _) =>
+        {
+            if (_modes.SelectedIndex is 0 or 1) _builderSelected = _modes.SelectedIndex == 1;
+            _any.Enabled = !UseQueryBuilder && !_running;
+        };
+
         var actions = Actions;
-        actions.Controls.Add(new Label { Text = "Sort", AutoSize = true });
+        actions.Controls.Add(_sortLabel);
         actions.Controls.Add(_sort);
         actions.Controls.Add(_descending);
         actions.Controls.Add(_any);
-        actions.Controls.Add(new Label { Text = "Limit", AutoSize = true });
+        actions.Controls.Add(new Label { Text = "Max Rows", AutoSize = true });
         actions.Controls.Add(_limit);
-        actions.Controls.Add(_search);
-        actions.Controls.Add(_apply);
-        actions.Controls.Add(_clear);
-        actions.Controls.Add(_cancel);
         actions.Controls.Add(_status);
-        QueryGrid.Columns.Add(new DataGridViewCheckBoxColumn { Name = "Use", HeaderText = "Use", Width = 48, SortMode = DataGridViewColumnSortMode.NotSortable });
-        QueryGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Field", HeaderText = "Field", Width = 150, ReadOnly = true, SortMode = DataGridViewColumnSortMode.NotSortable });
-        QueryGrid.Columns.Add(new DataGridViewComboBoxColumn { Name = "Operator", HeaderText = "Operator", Width = 145, SortMode = DataGridViewColumnSortMode.NotSortable });
-        QueryGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Value", HeaderText = "Value (IN: one per line)", Width = 200, SortMode = DataGridViewColumnSortMode.NotSortable });
-        QueryGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Upper", HeaderText = "Upper bound", Width = 150, SortMode = DataGridViewColumnSortMode.NotSortable });
+        QueryGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Field", HeaderText = "Column", Width = 180, ReadOnly = true, SortMode = DataGridViewColumnSortMode.NotSortable });
+        QueryGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Value", HeaderText = "Value/Condition", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, SortMode = DataGridViewColumnSortMode.NotSortable });
+
+        var resultHeader = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 32, WrapContents = false };
+        resultHeader.Controls.Add(new Label { Text = "Query Results", AutoSize = true });
+        var selectAll = new Button { Text = "Select/Unselect all", AutoSize = true };
+        selectAll.Click += (_, _) =>
+        {
+            if (ResultGrid.SelectedRows.Count == ResultGrid.Rows.Count) ResultGrid.ClearSelection();
+            else ResultGrid.SelectAll();
+        };
+        var autoSize = new Button { Text = "Autosize", AutoSize = true };
+        autoSize.Click += (_, _) => ResultGrid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCells;
+        resultHeader.Controls.Add(selectAll);
+        resultHeader.Controls.Add(autoSize);
+        _split.Panel1.Controls.Add(ResultGrid);
+        _split.Panel1.Controls.Add(resultHeader);
+        _split.Panel2.Controls.Add(_modes);
+        _split.Panel2.Controls.Add(actions);
+        _split.Panel2.Controls.Add(new Label { Text = "Query Manager", Dock = DockStyle.Top, Height = 24 });
+
+        var exportActions = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48 };
+        foreach (var format in Enum.GetNames<QbeExportFormat>()) _exportFormat.Items.Add(format);
+        _exportFormat.SelectedIndex = 0;
+        exportActions.Controls.Add(_exportFormat);
+        exportActions.Controls.Add(_export);
+        _exportPage.Controls.Add(exportActions);
+        _export.Click += (_, _) => RunExport();
+
+        foreach (var control in new Control[] { _first, _previous, _position, _next, _last, _search, _clear,
+            _apply, _saveFilters, _loadFilters, _cancel, _close }) _toolbar.Controls.Add(control);
+#if WISEJ
+        _first.ImageSource = "icon-first"; _previous.ImageSource = "icon-left";
+        _next.ImageSource = "icon-right"; _last.ImageSource = "icon-last";
+        _search.ImageSource = "icon-redo"; _clear.ImageSource = "tab-close";
+        _apply.ImageSource = "icon-check"; _saveFilters.ImageSource = "icon-save";
+        _loadFilters.ImageSource = "icon-open"; _close.ImageSource = "icon-exit";
+#endif
+        _first.Click += (_, _) => MoveResult(0);
+        _previous.Click += (_, _) => MoveResult(ResultIndex - 1);
+        _next.Click += (_, _) => MoveResult(ResultIndex + 1);
+        _last.Click += (_, _) => MoveResult(ResultGrid.Rows.Count - 1);
+        ResultGrid.RowEnter += (_, e) => UpdatePosition(e.RowIndex);
+        _saveFilters.Click += (_, _) => RequestSaveFilters();
+        _loadFilters.Click += (_, _) => RequestLoadFilters();
+        _close.Click += (_, _) => Close();
         _sort.Items.Add("(default)");
         _sort.SelectedIndex = 0;
         foreach (var field in session.Definition.Fields)
@@ -94,9 +159,11 @@ public class QBEForm<T> : Form where T : class, new()
                 SortMode = DataGridViewColumnSortMode.NotSortable, Width = 125
             });
         }
-        Controls.Add(ResultGrid);
-        Controls.Add(actions);
-        Controls.Add(_modes);
+        _split.Size = new System.Drawing.Size(900, 585);
+        _split.SplitterDistance = 350;
+        Controls.Add(_split);
+        Controls.Add(_toolbar);
+        UpdatePosition();
         _apply.Enabled = session.HasTarget;
         _search.Click += async (_, _) => await RunFromUi(false);
         _apply.Click += async (_, _) => await RunFromUi(true);
@@ -116,14 +183,62 @@ public class QBEForm<T> : Form where T : class, new()
             ?? throw new ArgumentException("Unknown QBE property.", nameof(property));
         if (!e.Field.Operators.Contains(op)) throw new ArgumentException("Unsupported operator.", nameof(op));
         QueryGrid.EndEdit();
-        e.Set(op, value, upper, true);
+        e.Set(op, value, upper);
+    }
+
+    /// <summary>Set the same text that a user enters in the Value/Condition cell.</summary>
+    public void SetCondition(string property, string condition)
+    {
+        EnsureIdle();
+        var e = _editors.SingleOrDefault(x => x.Field.Property == property)
+            ?? throw new ArgumentException("Unknown QBE property.", nameof(property));
+        QueryGrid.EndEdit();
+        e.Condition = condition ?? "";
+    }
+
+    private int ResultIndex => ResultGrid.CurrentCell?.RowIndex ?? -1;
+    private void MoveResult(int index)
+    {
+        if (_running || ResultGrid.Rows.Count == 0) return;
+        index = Math.Clamp(index, 0, ResultGrid.Rows.Count - 1);
+        ResultGrid.ClearSelection();
+        ResultGrid.CurrentCell = ResultGrid.Rows[index].Cells[0];
+        ResultGrid.Rows[index].Selected = true;
+        UpdatePosition();
+    }
+
+    private void UpdatePosition(int? enteredIndex = null)
+    {
+        int count = ResultGrid.Rows.Count;
+        int index = enteredIndex ?? ResultIndex;
+        _position.Text = $"{(index >= 0 ? index + 1 : 0)} / {count}";
+        _first.Enabled = !_running && count > 0 && index != 0;
+        _previous.Enabled = !_running && index > 0;
+        _next.Enabled = _last.Enabled = !_running && count > 0 && index < count - 1;
+    }
+
+    protected void RequestSaveFilters()
+    {
+        try { QueryGridSaving?.Invoke(this, new(SaveGridRules())); }
+        catch (Exception ex) { LastError = ex; _status.Text = "Unable to save filters."; }
+    }
+
+    protected void RequestLoadFilters()
+    {
+        try
+        {
+            var args = new QbeGridPresetEventArgs();
+            QueryGridLoading?.Invoke(this, args);
+            if (!args.Cancel && args.Json is not null) LoadGridRules(args.Json);
+        }
+        catch (Exception ex) { LastError = ex; _status.Text = "Unable to load filters."; }
     }
 
     public virtual void ClearFilters()
     {
         EnsureIdle();
         QueryGrid.EndEdit();
-        foreach (var e in _editors) e.Set(e.Field.Operators[0], "", "", false);
+        foreach (var e in _editors) e.Condition = "";
         QueryBuilder.Clear();
         _any.Checked = false;
         _sort.SelectedIndex = 0;
@@ -137,7 +252,7 @@ public class QBEForm<T> : Form where T : class, new()
     protected void HideSingleSort()
     {
         _sort.Visible = _descending.Visible = false;
-        Actions.Controls[0].Visible = false;
+        _sortLabel.Visible = false;
     }
 
     public int PageLimit
@@ -151,7 +266,7 @@ public class QBEForm<T> : Form where T : class, new()
         EnsureIdle();
         QueryGrid.EndEdit();
         return QbeRuleSetJson.Serialize(new(_any.Checked ? FilterMatch.Any : FilterMatch.All,
-            _editors.Where(e => e.Enabled).Select(e => e.Input()).ToArray(), []));
+            _editors.Where(e => e.Enabled).Select(e => e.Input(_contains.Checked)).ToArray(), []));
     }
 
     public void LoadGridRules(string json)
@@ -163,7 +278,7 @@ public class QBEForm<T> : Form where T : class, new()
             throw new ArgumentException("Preset cannot be represented in QueryGrid.");
         _ = _session.Definition.Build(group.Rules, group.Match, culture: FilterCulture);
         QueryGrid.EndEdit();
-        foreach (var e in _editors) e.Set(e.Field.Operators[0], "", "", false);
+        foreach (var e in _editors) e.Condition = "";
         foreach (var rule in group.Rules)
             SetFilter(rule.Property, rule.Operator, rule.Operator == FilterOperator.In
                 ? string.Join("\n", rule.Values!) : rule.Value ?? "", rule.Upper ?? "");
@@ -177,7 +292,7 @@ public class QBEForm<T> : Form where T : class, new()
         IReadOnlyList<Sort>? sorts = GetSorts();
         return UseQueryBuilder
             ? _session.Definition.BuildTree(QueryBuilder.GetTree(), sorts, limit, culture: CultureInfo.InvariantCulture)
-            : _session.Definition.Build(_editors.Where(e => e.Enabled).Select(e => e.Input()), _any.Checked ? FilterMatch.Any : FilterMatch.All,
+            : _session.Definition.Build(_editors.Where(e => e.Enabled).Select(e => e.Input(_contains.Checked)), _any.Checked ? FilterMatch.Any : FilterMatch.All,
                 sorts, limit, culture: FilterCulture);
     }
 
@@ -195,6 +310,8 @@ public class QBEForm<T> : Form where T : class, new()
             ResultGrid.Rows.Clear();
             foreach (var values in cells) ResultGrid.Rows.Add(values);
             Results = rows;
+            _export.Enabled = rows.Count > 0;
+            UpdatePosition();
             LastPreviewQuery = query;
             _status.Text = $"{rows.Count} row(s) — limit {query.Limit}";
         }
@@ -239,6 +356,9 @@ public class QBEForm<T> : Form where T : class, new()
     {
         _running = running;
         _modes.Enabled = _sort.Enabled = _descending.Enabled = _limit.Enabled = !running;
+        _saveFilters.Enabled = _loadFilters.Enabled = !running;
+        _export.Enabled = !running && Results.Count > 0;
+        UpdatePosition();
         _any.Enabled = !running && !UseQueryBuilder;
         _search.Enabled = _clear.Enabled = !running;
         _apply.Enabled = !running && _session.HasTarget;
@@ -267,43 +387,49 @@ public class QBEForm<T> : Form where T : class, new()
         base.Dispose(disposing);
     }
 
+    /// <summary>Export only the authorized query preview, not a second query.</summary>
+    public byte[] ExportResults(QbeExportFormat format)
+    {
+        EnsureIdle();
+        return QbeResultExport.Create(format, _session.Definition.Fields.Select(f => f.Caption).ToArray(),
+            Results.Select(item => _session.Definition.Fields.Select(f => f.GetValue(item)).ToArray()).ToArray());
+    }
+
+    private void RunExport()
+    {
+        try
+        {
+            var format = Enum.Parse<QbeExportFormat>(_exportFormat.SelectedItem?.ToString() ?? "CSV");
+            var bytes = ExportResults(format);
+            var extension = format == QbeExportFormat.Excel ? "xlsx" : format.ToString().ToLowerInvariant();
+#if WISEJ
+            using var stream = new MemoryStream(bytes, writable: false);
+            Application.Download(stream, "QueryResults." + extension);
+#else
+            using var dialog = new SaveFileDialog { FileName = "QueryResults." + extension, Filter = $"Export (*.{extension})|*.{extension}" };
+            if (dialog.ShowDialog() == DialogResult.OK) File.WriteAllBytes(dialog.FileName, bytes);
+#endif
+        }
+        catch (Exception ex) { LastError = ex; _status.Text = "Export failed."; }
+    }
+
     private sealed class Editor
     {
         internal QbeField<T> Field { get; }
         private readonly DataGridViewRow _row;
-        internal bool Enabled => _row.Cells[0].Value is true;
+        internal string Condition { get => _row.Cells[1].Value?.ToString() ?? ""; set => _row.Cells[1].Value = value; }
+        internal bool Enabled => !string.IsNullOrWhiteSpace(Condition);
 
         internal Editor(QbeField<T> field, DataGridViewRow row)
         {
             Field = field;
             _row = row;
-            var cell = (DataGridViewComboBoxCell)row.Cells[2];
-            foreach (var op in field.Operators) cell.Items.Add(op.ToString());
-            row.Cells[1].Value = field.Caption;
-            Set(field.Operators[0], "", "", false);
+            row.Cells[0].Value = field.Caption;
+            row.Cells[1].ToolTipText = "Value, =, <>, >, >=, <, <=, a..b, * / ?, IS NULL, IN [values]";
+            Condition = "";
         }
 
-        internal void Set(FilterOperator op, string value, string upper, bool enabled)
-        {
-            _row.Cells[0].Value = enabled;
-            _row.Cells[2].Value = op.ToString();
-            _row.Cells[3].Value = value;
-            _row.Cells[4].Value = upper;
-        }
-
-        internal QbeInput Input()
-        {
-            if (!Enum.TryParse<FilterOperator>(_row.Cells[2].Value?.ToString(), out var op) || !Field.Operators.Contains(op))
-                throw new QbeValidationException(Field.Property, "Invalid operator.");
-            var value = _row.Cells[3].Value?.ToString() ?? "";
-            return op switch
-            {
-                FilterOperator.IsNull or FilterOperator.IsNotNull => new(Field.Property, op),
-                FilterOperator.Between => new(Field.Property, op, value, _row.Cells[4].Value?.ToString() ?? ""),
-                FilterOperator.In => new(Field.Property, op, Values: value.Split(["\r\n", "\n"], StringSplitOptions.None)),
-                _ => new(Field.Property, op, value)
-            };
-        }
+        internal void Set(FilterOperator op, string value, string upper) => Condition = QbeConditionText.Format(op, value, upper);
+        internal QbeInput Input(bool contains) => QbeConditionText.Parse(Field, Condition, contains);
     }
 }
-
