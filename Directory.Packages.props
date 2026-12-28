@@ -21,6 +21,6 @@
     <PackageVersion Include="Oracle.EntityFrameworkCore" Version="10.23.26200" />
     <PackageVersion Include="MySql.EntityFrameworkCore" Version="10.0.12" />
     <PackageVersion Include="Wisej-4" Version="4.1.9.1" />
-    <PackageVersion Include="IceTeaGroup.WinForms-NT" Version="1.0.0-preview.23" />
+    <PackageVersion Include="IceTeaGroup.WinForms-NT" Version="1.0.0-preview.27" />
   </ItemGroup>
 </Project>

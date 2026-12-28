@@ -1,11 +1,21 @@
 using System.Security.Claims;
 
+#if WISEJ
+using PlatformEditSession = Passero.Framework.NT.Wisej.WisejEditSession;
 namespace Passero.Framework.NT.Wisej;
+#else
+using PlatformEditSession = Passero.Framework.NT.WinFormsNT.WinFormsNtEditSession;
+namespace Passero.Framework.NT.WinFormsNT;
+#endif
 
-/// <summary>One server-side Wisej edit window. All operations run on the owning
-/// Wisej context. The caller supplies the authenticated server principal, policy,
+/// <summary>One edit-window scope. All operations run on the owning
+/// presentation context. The caller supplies the authenticated server principal, policy,
 /// and an authorization-bound factory. No static or ambient user state.</summary>
+#if WISEJ
 public sealed class WisejEditSession : IAsyncDisposable
+#else
+public sealed class WinFormsNtEditSession : IAsyncDisposable
+#endif
 {
     private readonly List<IDisposable> _ui = [];
     private readonly CancellationTokenSource _closing = new();
@@ -14,9 +24,13 @@ public sealed class WisejEditSession : IAsyncDisposable
     public PasseroSession Session { get; }
     public bool IsClosing => _close is not null;
     public bool IsRunning => _active is not null;
+#if WISEJ
     private WisejEditSession(PasseroSession session) => Session = session;
+#else
+    private WinFormsNtEditSession(PasseroSession session) => Session = session;
+#endif
 
-    public static WisejEditSession OpenAuthenticated(ClaimsPrincipal principal, IDataAuthorizationPolicy policy,
+    public static PlatformEditSession OpenAuthenticated(ClaimsPrincipal principal, IDataAuthorizationPolicy policy,
         Func<DataAuthorization, IRepositoryFactory> createFactory,
         string subjectClaimType = ClaimTypes.NameIdentifier, string? tenantClaimType = null)
     {
@@ -90,6 +104,10 @@ public sealed class WisejEditSession : IAsyncDisposable
         try { await Session.DisposeAsync(); } catch (Exception ex) { errors.Add(ex); }
         _closing.Dispose();
         if (errors.Count == 0) completion.TrySetResult();
+        #if WISEJ
         else completion.TrySetException(new AggregateException("The Wisej edit window could not close cleanly.", errors));
+#else
+        else completion.TrySetException(new AggregateException("The WinForms-NT edit window could not close cleanly.", errors));
+#endif
     }
 }
