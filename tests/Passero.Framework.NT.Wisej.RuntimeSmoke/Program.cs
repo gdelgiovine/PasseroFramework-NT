@@ -85,6 +85,8 @@ public static class AppEntry
         {
             if (captureStatus is null) return;
             captureStatus.Text = stage;
+            // The async continuation needs an explicit Wisej WebSocket push.
+            Wisej.Web.Application.Update(form);
             // Give browser time to see the actual rendered controls before continuing.
             await Task.Delay(TimeSpan.FromSeconds(8), ct);
         }
