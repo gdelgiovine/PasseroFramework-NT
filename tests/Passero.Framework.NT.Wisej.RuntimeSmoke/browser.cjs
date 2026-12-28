@@ -3,9 +3,16 @@ const path = require('node:path');
 (async () => {
   const browser = await chromium.launch({ headless: true });
   const expected = 'PASS F17 ' + (process.env.PASSERO_SMOKE_ORM === 'EF' ? 'EntityFrameworkCore' : 'Dapper');
+  const contexts = [];
   try {
     // Separate cookie jars and application instances; both run the full integration probe.
-    const contexts = await Promise.all([browser.newContext({ viewport: { width: 1440, height: 900 } }), browser.newContext({ viewport: { width: 1440, height: 900 } })]);
+    const viewport = { width: 1440, height: 900 };
+    for (let i = 0; i < 2; i++) {
+      const options = { viewport };
+      if (i === 0 && process.env.PASSERO_SMOKE_CAPTURE === '1')
+        options.recordVideo = { dir: path.join(process.env.RUNNER_TEMP || '.', 'f17-video'), size: viewport };
+      contexts.push(await browser.newContext(options));
+    }
     const pages = await Promise.all(contexts.map(c => c.newPage()));
     await Promise.all(pages.map(async (page, i) => {
       page.on('pageerror', e => console.error('Browser error:', e.message));
@@ -32,5 +39,8 @@ const path = require('node:path');
         await page.screenshot({path: path.join(process.env.RUNNER_TEMP || '.', 'f17-' + i + '.png')}).catch(() => {});
       }
     }));
-  } finally { await browser.close(); }
+  } finally {
+    await Promise.all(contexts.map(c => c.close()));
+    await browser.close();
+  }
 })().catch(err => { console.error(err); process.exitCode = 1; });
