@@ -1,6 +1,6 @@
 using System.Windows.Forms;
 using Passero.Framework.NT.WinFormsNT;
-using WinFormsNT.PdfViewer;
+using ReportPdfControl = global::WinFormsNT.PdfViewer.PdfViewer;
 
 namespace Passero.Framework.NT.Reports.PdfViewer.WinFormsNT;
 
@@ -10,11 +10,11 @@ public sealed class PdfViewerReportPresenter : IQbeReportPresenter
 {
     private readonly WinFormsNtReportPresenter _fallback = new();
 
-    public static PdfViewer CreateViewer(QbeReportOutput output)
+    public static ReportPdfControl CreateViewer(QbeReportOutput output)
     {
         if (output.Request.Format.MediaType != "application/pdf")
             throw new ArgumentException("PDF output required.", nameof(output));
-        var viewer = new PdfViewer
+        var viewer = new ReportPdfControl
         {
             Dock = DockStyle.Fill,
             AllowEditing = false,

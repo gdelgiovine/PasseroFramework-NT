@@ -113,7 +113,7 @@ Initial orchestration commit b63e655 passed Linux solution/regression and the fo
   with font fallback, image metadata and glyph advances normalized to PDF
   1000-units-per-em. Its README expressly identifies the fork as an internal
   tool, not a public open-source project; no code from it is imported.
-  For ReportViewerCore-NT the native port should retain System.Drawing-NT
+  ReportViewerCore-NT Common already references IceTeaGroup.SystemDrawing-NT 4.2.1-beta.10. The native port should retain System.Drawing-NT
   and isolate shaping/measurement from Win32 Uniscribe. Port font resolution,
   complex-script shaping, cluster mappings, glyph advances, PDF font embedding,
   and hard-page layout together; do not substitute approximate MeasureString
