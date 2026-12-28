@@ -1,0 +1,28 @@
+name: F12 WinForms-NT ReportViewer source build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wfnt-reportviewer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/checkout@v4
+        with:
+          repository: gdelgiovine/ReportViewerCore-NT
+          ref: 2d77fa93bb14cc66f66e42ab1fa6c22fcf5a3918
+          path: .external-reportviewer
+          persist-credentials: false
+      - name: Isolate upstream MSBuild configuration
+        run: mv .external-reportviewer "$RUNNER_TEMP/ReportViewerCore-NT"
+      - name: Compile native viewer and F12 adapter
+        run: >-
+          dotnet build src/Passero.Framework.NT.Reports.WinFormsNT -c Release
+          -p:ReportViewerCoreRoot="$RUNNER_TEMP/ReportViewerCore-NT"
+          -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
