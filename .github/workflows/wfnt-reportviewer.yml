@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: gdelgiovine/ReportViewerCore-NT
-          ref: 74e5d7886c75cc57aaa0d7bd55a5716409d47466
+          ref: 7cee5b59ac28c7fecd0bcca320a3e4d81eb29a0b
           path: .external-reportviewer
           persist-credentials: false
       - name: Isolate upstream MSBuild configuration

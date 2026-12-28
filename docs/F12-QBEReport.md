@@ -39,7 +39,7 @@ For .NET hosts reference the optional `Passero.Framework.NT.Reports` project:
 `SsrsReportRenderer` uses ReportViewerCore.NETCore 15.1.33. On WinForms-NT
 reference `Passero.Framework.NT.Reports.WinFormsNT` and use its
 `SsrsReportRenderer` and `SsrsReportPresenter` (ReportViewerCore.WinForms-NT
-15.1.34, WinForms-NT preview.23). **The native adapter is opt-in and not in the default solution:** the first Linux CI restore returned NU1101 for ReportViewerCore.WinForms-NT. Use the source repository [ReportViewerCore-NT](https://github.com/gdelgiovine/ReportViewerCore-NT) pinned to commit 74e5d7886c75cc57aaa0d7bd55a5716409d47466 (source ProjectReference; see the native project README). The dedicated Linux CI workflow checks out the external source outside the solution MSBuild hierarchy and builds against .NET 10 without packing or redistributing it. The latter shows a native RDL viewer from
+15.1.34, WinForms-NT preview.23). **The native adapter is opt-in and not in the default solution:** the first Linux CI restore returned NU1101 for ReportViewerCore.WinForms-NT. Use the source repository [ReportViewerCore-NT](https://github.com/gdelgiovine/ReportViewerCore-NT) pinned to commit 7cee5b59ac28c7fecd0bcca320a3e4d81eb29a0b (source ProjectReference; see the native project README). The dedicated Linux CI workflow checks out the external source outside the solution MSBuild hierarchy and builds against .NET 10 without packing or redistributing it. The latter shows a native RDL viewer from
 the same loaded dataset snapshot and supports desktop export dialogs.
 This follows the WinForms-NT port in
 [gdelgiovine/PasseroFramework.WFNT](https://github.com/gdelgiovine/PasseroFramework.WFNT)

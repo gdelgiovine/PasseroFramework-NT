@@ -1,7 +1,7 @@
 # WinForms-NT SSRS renderer and presenter
 
 Use the source project from https://github.com/gdelgiovine/ReportViewerCore-NT
-at commit 74e5d7886c75cc57aaa0d7bd55a5716409d47466
+at commit 7cee5b59ac28c7fecd0bcca320a3e4d81eb29a0b
 (version 15.1.34, WinForms-NT preview.23). Clone it next to PasseroFramework-NT
 or provide its absolute path as the MSBuild property ReportViewerCoreRoot.
 The standard solution intentionally does not include this optional project
