@@ -1,0 +1,94 @@
+using System.ComponentModel;
+#if WISEJ
+using Wisej.Web;
+namespace Passero.Framework.NT.Wisej;
+#else
+using System.Windows.Forms;
+namespace Passero.Framework.NT.WinFormsNT;
+#endif
+
+/// <summary>Separate grid/list source containing detached committed rows, not edit buffers.
+/// Configure the visual grid as read-only and use the ViewModel for editing and selection.</summary>
+public sealed class CommittedRowsBinding<T> : IDisposable where T : class, new()
+{
+    private readonly ViewModel<T> _vm;
+    private readonly BindingSource _source;
+    private OwnedBindingList<T>? _list;
+    private bool _disposed;
+    public long Revision { get; private set; }
+
+    public CommittedRowsBinding(ViewModel<T> vm, BindingSource source)
+    {
+        _vm = vm ?? throw new ArgumentNullException(nameof(vm));
+        _source = source ?? throw new ArgumentNullException(nameof(source));
+        Refresh();
+        _vm.RowsChanged += RowsChanged;
+    }
+
+    /// <summary>Rebind from committed snapshots, including recovery after a failed UI notification.</summary>
+    public void Refresh()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_vm.IsDisposed, _vm);
+        var next = new OwnedBindingList<T>(_vm.GetModelItems(0, _vm.Count).ToList(), editable: false);
+        var old = _list;
+        _source.DataSource = next;
+        _list = next;
+        old?.Release();
+        _source.ResetBindings(false);
+        Revision = _vm.RowsRevision;
+    }
+
+    private void RowsChanged(object? sender, RowsChangedEventArgs e)
+    {
+        if (_disposed) return;
+        var list = _list!;
+        if (e.Revision != unchecked(Revision + 1) || e.Kind == RowsChangeKind.Reset ||
+            e.Positions.Count == 0 || !ReferenceEquals(_source.DataSource, list))
+        {
+            Refresh();
+            return;
+        }
+        // Only clone affected positions; navigation and local edits emit no row deltas.
+        if (e.Kind == RowsChangeKind.Insert && list.Count + 1 == e.Count && e.Positions.Count == 1)
+        {
+            int index = e.Positions[0];
+            list.InsertRow(index, _vm.GetModelItems(index, 1)[0]);
+        }
+        else if (e.Kind == RowsChangeKind.Remove && list.Count - 1 == e.Count && e.Positions.Count == 1)
+            list.RemoveRow(e.Positions[0]);
+        else if (e.Kind == RowsChangeKind.Replace && list.Count == e.Count)
+        {
+            // Batch notifications are published only after the entire persistence operation commits.
+            var replacements = e.Positions.Select(i => (Index: i, Row: _vm.GetModelItems(i, 1)[0])).ToArray();
+            list.ReplaceRows(replacements);
+        }
+        else { Refresh(); return; }
+        Revision = e.Revision;
+    }
+
+    /// <summary>Select a position in the unsorted ViewModel order. Flush editor bindings first.
+    /// A stale grid revision is rejected, rather than selecting a different record.</summary>
+    public void SelectPosition(int position, long revision)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (revision != Revision || Revision != _vm.RowsRevision)
+            throw new InvalidOperationException("The committed rows have changed.");
+        ArgumentOutOfRangeException.ThrowIfNegative(position);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(position, _vm.Count);
+        if (position != _vm.Position) _vm.MoveAt(position);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _vm.RowsChanged -= RowsChanged;
+        if (_list is not null)
+        {
+            if (ReferenceEquals(_source.DataSource, _list)) _source.DataSource = null;
+            _list.Release();
+            _list = null;
+        }
+    }
+}
