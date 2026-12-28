@@ -81,7 +81,7 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
   Dapper and EF Core matrix. Initial orchestration commit b63e655 passed
   solution and LIVE SQL Server, PostgreSQL, Oracle, MySQL jobs; optional
   engine integration first failed with NU1101 for ReportViewerCore.WinForms-NT; the native adapter now references the pinned ReportViewerCore-NT checkout
-  in a dedicated Linux source-build workflow. The first actual RDLC CSV smoke exposed an upstream WindowsIdentity.GetCurrent() call on Linux; the workflow now pins the proposed fix in ReportViewerCore-NT PR #1. The corrected viewer source rendered real CSV successfully on b0acb2b (run 52319506008); XLSX/PDF smoke tests are being added. Fresh CI pending.
+  in a dedicated Linux source-build workflow. The first actual RDLC CSV smoke exposed an upstream WindowsIdentity.GetCurrent() call on Linux; the workflow now pins the proposed fix in ReportViewerCore-NT PR #1. The corrected viewer source rendered real CSV and XLSX on Linux (b0acb2b, 2f263fb). PDF failed on Linux with usp10.dll (upstream [issue #2](https://github.com/gdelgiovine/ReportViewerCore-NT/issues/2)); PDF/HTML layout probes remain separate diagnostics, not required data-export tests or a claim of layout parity. The native preview consumes the loaded dataset directly and no longer requires a redundant PDF export. Fresh CI pending.
 
 ### 0.24.0 — F11 QBEForm (2026-12-28)
 

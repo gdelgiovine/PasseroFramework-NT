@@ -59,12 +59,13 @@ public sealed class QbeReportRenderingEventArgs(QbeReportRequest request) : Even
     public bool Cancel { get; set; }
 }
 
-public sealed class QbeReportRenderedEventArgs(QbeReportRequest? request, QbeReportOutput? output, Exception? error) : EventArgs
+public sealed class QbeReportRenderedEventArgs(QbeReportRequest? request, QbeReportOutput? output, Exception? error, bool presented = false) : EventArgs
 {
     public QbeReportRequest? Request { get; } = request;
     public QbeReportOutput? Output { get; } = output;
     public Exception? Error { get; } = error;
-    public bool Success => Output is not null;
+    public bool Presented { get; } = presented;
+    public bool Success => Output is not null || Presented;
 }
 
 /// <summary>Report definition and execution. Primary criteria come from F11; secondary queries stay independent.
@@ -117,7 +118,29 @@ public sealed class QbeReport<T> where T : class, new()
     }
 
     /// <summary>Use a trusted QuerySpec built by Session.Definition (including fixed criteria). Repository authorization remains mandatory.</summary>
-    public async Task<QbeReportOutput> RenderAsync(QuerySpec query, QbeReportFormat format, CancellationToken ct = default)
+    public Task<QbeReportOutput> RenderAsync(QuerySpec query, QbeReportFormat format, CancellationToken ct = default)
+        => ExecuteAsync(query, format, async (request, token) =>
+        {
+            var bytes = await _renderer.RenderAsync(request, token);
+            token.ThrowIfCancellationRequested();
+            if (bytes is null || bytes.Length == 0) throw new InvalidOperationException("Renderer returned no document.");
+            return new QbeReportOutput(request, bytes);
+        }, ct);
+
+    /// <summary>Present native report data once, without an unnecessary PDF/other export.</summary>
+    public Task<QbeReportRequest> PresentNativeAsync(QuerySpec query, QbeReportFormat format,
+        Func<QbeReportRequest, CancellationToken, Task> present, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(present);
+        return ExecuteAsync(query, format, async (request, token) =>
+        {
+            await present(request, token);
+            return request;
+        }, ct);
+    }
+
+    private async Task<TResult> ExecuteAsync<TResult>(QuerySpec query, QbeReportFormat format,
+        Func<QbeReportRequest, CancellationToken, Task<TResult>> execute, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(query);
         if (!Formats.Contains(format)) throw new ArgumentException("Unsupported report format.", nameof(format));
@@ -125,6 +148,7 @@ public sealed class QbeReport<T> where T : class, new()
             throw new InvalidOperationException("Report already running.");
         QbeReportRequest? request = null;
         QbeReportOutput? output = null;
+        bool presented = false;
         Exception? error = null;
         try
         {
@@ -143,15 +167,16 @@ public sealed class QbeReport<T> where T : class, new()
             ReportRenderRequest?.Invoke(this, args);
             if (args.Cancel) throw new OperationCanceledException("Report rendering vetoed.");
             ct.ThrowIfCancellationRequested();
-            var bytes = await _renderer.RenderAsync(request, ct);
+            var result = await execute(request, ct);
             ct.ThrowIfCancellationRequested();
-            if (bytes is null || bytes.Length == 0) throw new InvalidOperationException("Renderer returned no document.");
-            return output = new(request, bytes);
+            if (result is QbeReportOutput rendered) output = rendered;
+            else presented = true;
+            return result;
         }
         catch (Exception ex) { error = ex; throw; }
         finally
         {
-            try { ReportAfterRender?.Invoke(this, new(request, output, error)); }
+            try { ReportAfterRender?.Invoke(this, new(request, output, error, presented)); }
             finally { Volatile.Write(ref _busy, 0); }
         }
     }

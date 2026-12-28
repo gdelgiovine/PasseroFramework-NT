@@ -12,6 +12,12 @@ public interface IQbeReportPresenter
     Task PresentAsync(QbeReportOutput output, bool export, CancellationToken cancellationToken);
 }
 
+/// <summary>Presenter using a native report viewer directly, with no intermediate rendered document.</summary>
+public interface IQbeNativeReportPresenter : IQbeReportPresenter
+{
+    Task PresentNativeAsync(QbeReportRequest request, CancellationToken cancellationToken);
+}
+
 public sealed class QbeGridPresetEventArgs(string? json = null) : EventArgs
 {
     public string? Json { get; set; } = json;
@@ -32,6 +38,7 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
     private CancellationTokenSource? _render;
     public QbeReportFormat PreviewFormat { get; set; } = QbeReportFormat.Pdf;
     public QbeReportOutput? LastOutput { get; private set; }
+    public QbeReportRequest? LastNativePreview { get; private set; }
     public Exception? LastRenderError { get; private set; }
     public event EventHandler<QbeGridPresetEventArgs>? QueryGridSaving;
     public event EventHandler<QbeGridPresetEventArgs>? QueryGridLoading;
@@ -142,6 +149,7 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
         _render = operation;
         LastRenderError = null;
         LastOutput = null;
+        LastNativePreview = null;
         SetRunning(true);
         try
         {
@@ -167,13 +175,49 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
         }
     }
 
+    public async Task PreviewAsync(CancellationToken ct = default)
+    {
+        if (_presenter is not IQbeNativeReportPresenter native)
+        {
+            await RenderAsync(PreviewFormat, false, ct);
+            return;
+        }
+        EnsureIdle();
+        var query = BuildQuery();
+        using var operation = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        _render = operation;
+        LastRenderError = null;
+        LastOutput = null;
+        LastNativePreview = null;
+        SetRunning(true);
+        try
+        {
+            var request = await _report.PresentNativeAsync(query, PreviewFormat,
+                async (data, token) =>
+                {
+                    if (IsFormDisposed) throw new ObjectDisposedException(nameof(QBEReport<T>));
+                    await native.PresentNativeAsync(data, token);
+                }, operation.Token);
+            if (!IsFormDisposed)
+            {
+                LastNativePreview = request;
+                StatusLabel.Text = "Report preview opened";
+            }
+        }
+        catch (Exception ex) { LastRenderError = ex; throw; }
+        finally
+        {
+            _render = null;
+            if (!IsFormDisposed) SetRunning(false);
+        }
+    }
+
     private async Task RunFromUi(bool export)
     {
         try
         {
-            var format = export ? _report.Formats[_format.SelectedIndex] :
-                PreviewFormat;
-            await RenderAsync(format, export);
+            if (export) await RenderAsync(_report.Formats[_format.SelectedIndex], true);
+            else await PreviewAsync();
         }
         catch (OperationCanceledException) { if (!IsFormDisposed) StatusLabel.Text = "Canceled"; }
         catch (Exception ex) { LastRenderError = ex; if (!IsFormDisposed) StatusLabel.Text = "Report failed or unavailable."; }

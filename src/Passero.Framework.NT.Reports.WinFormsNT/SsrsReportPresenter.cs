@@ -6,7 +6,7 @@ namespace Passero.Framework.NT.Reports.WinFormsNT;
 
 /// <summary>Native WinForms-NT RDL viewer with print/navigation toolbar and desktop file export.
 /// The viewer is created per preview and owns its LocalReport; no second repository read.</summary>
-public sealed class SsrsReportPresenter : IQbeReportPresenter
+public sealed class SsrsReportPresenter : IQbeNativeReportPresenter
 {
     public Task PresentAsync(QbeReportOutput output, bool export, CancellationToken cancellationToken)
     {
@@ -24,12 +24,18 @@ public sealed class SsrsReportPresenter : IQbeReportPresenter
             return Task.CompletedTask;
         }
 
-        var form = new Form { Text = output.Request.Name, Width = 1000, Height = 750 };
+        return PresentNativeAsync(output.Request, cancellationToken);
+    }
+
+    public Task PresentNativeAsync(QbeReportRequest request, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var form = new Form { Text = request.Name, Width = 1000, Height = 750 };
         var viewer = new ReportViewer { Dock = DockStyle.Fill };
         form.Controls.Add(viewer);
         try
         {
-            SsrsReportRenderer.Prepare(viewer.LocalReport, output.Request, cancellationToken);
+            SsrsReportRenderer.Prepare(viewer.LocalReport, request, cancellationToken);
             viewer.RefreshReport();
             cancellationToken.ThrowIfCancellationRequested();
             form.FormClosed += (_, _) => form.Dispose();

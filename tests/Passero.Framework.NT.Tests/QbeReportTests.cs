@@ -67,6 +67,17 @@ internal static class QbeReportTests
         cts.Cancel();
         await Expect<OperationCanceledException>(() => report.RenderAsync(query, QbeReportFormat.Pdf, cts.Token));
         Check(!report.IsBusy && before == 4 && after == 5, "cancellation and event counts");
+        renderer.Fail = false;
+        int nativeCalls = 0;
+        var native = await report.PresentNativeAsync(query, QbeReportFormat.Pdf, (request, token) =>
+        {
+            token.ThrowIfCancellationRequested();
+            nativeCalls++;
+            Check(request.DataSets["Main"].Count == 4 && request.DataSets["Other"].Count == 1, "native snapshot");
+            return Task.CompletedTask;
+        });
+        Check(native.Name == "Sales" && nativeCalls == 1 && renderer.Calls == 3 && before == 5 && after == 6,
+            "native viewer does not render an intermediate PDF");
         await Expect<ArgumentException>(() => Task.FromResult(new QbeReport<Customer>("X", "", "x", "Main", primary, renderer,
             [QbeReportDataSet.Create("main", secondary, secondaryQuery)])));
         Console.WriteLine("PASS F12 report datasets, sorts, renderer dispatch, veto/failure/cancellation");

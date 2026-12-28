@@ -25,7 +25,7 @@ jobs:
           dotnet build src/Passero.Framework.NT.Reports.WinFormsNT -c Release
           -p:ReportViewerCoreRoot="$RUNNER_TEMP/ReportViewerCore-NT"
           -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
-      - name: Render pinned RDLC sample as CSV, XLSX and PDF
+      - name: Render pinned RDLC sample as CSV and XLSX
         env:
           WINFORMS_NT_PLATFORM: headless
         run: >-
@@ -33,3 +33,31 @@ jobs:
           -p:ReportViewerCoreRoot="$RUNNER_TEMP/ReportViewerCore-NT"
           -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
           -- "$RUNNER_TEMP/ReportViewerCore-NT/ReportViewerCore.Sample.WinForms/Report.rdlc"
+      - name: HTML5 layout diagnostic
+        id: html
+        continue-on-error: true
+        env:
+          WINFORMS_NT_PLATFORM: headless
+        run: >-
+          dotnet run --project tests/Passero.Framework.NT.Reports.WinFormsNT.Smoke -c Release --no-build
+          -p:ReportViewerCoreRoot="$RUNNER_TEMP/ReportViewerCore-NT"
+          -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
+          -- "$RUNNER_TEMP/ReportViewerCore-NT/ReportViewerCore.Sample.WinForms/Report.rdlc" html
+      - name: PDF layout diagnostic (known upstream Linux issue #2)
+        id: pdf
+        continue-on-error: true
+        env:
+          WINFORMS_NT_PLATFORM: headless
+        run: >-
+          dotnet run --project tests/Passero.Framework.NT.Reports.WinFormsNT.Smoke -c Release --no-build
+          -p:ReportViewerCoreRoot="$RUNNER_TEMP/ReportViewerCore-NT"
+          -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
+          -- "$RUNNER_TEMP/ReportViewerCore-NT/ReportViewerCore.Sample.WinForms/Report.rdlc" pdf
+      - name: Record layout probe results (not certification)
+        if: always()
+        run: |
+          echo "HTML5 diagnostic: ${{ steps.html.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "PDF diagnostic: ${{ steps.pdf.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ steps.pdf.outcome }}" = failure ]; then
+            echo "::warning::Native Linux PDF rendering remains unverified; see ReportViewerCore-NT issue #2."
+          fi
