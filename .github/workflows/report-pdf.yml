@@ -1,0 +1,40 @@
+name: F12 optional PDF conversion and viewer
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  html-pdf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/checkout@v4
+        with:
+          repository: gdelgiovine/ReportViewerCore-NT
+          ref: 7cee5b59ac28c7fecd0bcca320a3e4d81eb29a0b
+          path: .external-reportviewer
+          persist-credentials: false
+      - run: mv .external-reportviewer "$RUNNER_TEMP/ReportViewerCore-NT"
+      - name: Convert actual RDLC HTML5 to PDF and verify text
+        env:
+          WINFORMS_NT_PLATFORM: headless
+        run: >-
+          dotnet run --project tests/Passero.Framework.NT.Reports.AsposePdf.Smoke -c Release
+          -p:ReportViewerCoreRoot="$RUNNER_TEMP/ReportViewerCore-NT"
+          -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
+          -- "$RUNNER_TEMP/ReportViewerCore-NT/ReportViewerCore.Sample.WinForms/Report.rdlc"
+  pdf-viewer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Open PDF through PDFium in the WinForms-NT headless control
+        env:
+          WINFORMS_NT_PLATFORM: headless
+        run: dotnet run --project tests/Passero.Framework.NT.Reports.PdfViewer.Smoke -c Release

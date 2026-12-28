@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><IsPackable>false</IsPackable></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Passero.Framework.NT.Reports.WinFormsNT/Passero.Framework.NT.Reports.WinFormsNT.csproj" />
+    <ProjectReference Include="../../src/Passero.Framework.NT.Reports.AsposePdf/Passero.Framework.NT.Reports.AsposePdf.csproj" />
+  </ItemGroup>
+</Project>

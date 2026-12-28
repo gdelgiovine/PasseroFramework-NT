@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Optional PDFium report preview for WinForms-NT.</Description>
+    <IsPackable>false</IsPackable>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Passero.Framework.NT.WinFormsNT/Passero.Framework.NT.WinFormsNT.csproj" />
+    <PackageReference Include="IceTeaGroup.WinForms-NT" Version="1.0.0-preview.23" />
+    <PackageReference Include="IceTeaGroup.WinForms-NT.PdfViewer" Version="1.0.0-preview.1" />
+  </ItemGroup>
+</Project>
