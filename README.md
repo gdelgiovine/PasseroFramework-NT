@@ -71,8 +71,14 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
   pending input, reconciliation and running operations. No implicit save/undo or
   cascading persistence; inactive VM events do not update the toolbar.
 - Shared smoke tests cover heterogeneous registration, activation, isolation,
-  stale grid identity, cancellation, guards and ownership. Linux CI pending;
-  graphical runtime and UI AOT remain unverified. See [F10.1](docs/F10-DataNavigator.md#f101-multi-viewmodel-0231).
+  stale grid identity, cancellation, guards and ownership. See [F10.1](docs/F10-DataNavigator.md#f101-multi-viewmodel-0231).
+- Verified on code head [6fd048d](https://github.com/gdelgiovine/PasseroFramework-NT/commit/6fd048da1876d785349c98a0debadc5bc95d022e):
+  [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52256304917),
+  [LIVE](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52256304965),
+  [packages](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52256304905),
+  [deployment and benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52256304972)
+  all passed (11/11 jobs), including both platform binding/navigator smoke suites.
+  Graphical runtime and UI AOT remain unverified.
 
 ### 0.23.0 — F10 DataNavigator (2026-12-28)
 

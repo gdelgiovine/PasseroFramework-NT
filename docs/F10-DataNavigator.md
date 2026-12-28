@@ -150,4 +150,9 @@ sources. The controller runs on the owning UI context; it is not thread-safe.
 
 No new dynamic/reflection dispatch is introduced. Actual platform UI AOT and
 graphical event integration are not certified. Shared F10.1 smoke tests are
-included in both platform CI programs; results pending.
+included in both platform CI programs. Verified on code head `6fd048da1876d785349c98a0debadc5bc95d022e`:
+[Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52256304917),
+[LIVE](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52256304965),
+[packages](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52256304905) and
+[deployment/benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52256304972)
+passed all 11 jobs, including the F10.1 shared smoke suites on both platforms.
