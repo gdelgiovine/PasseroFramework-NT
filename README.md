@@ -70,8 +70,16 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
 - Actual lifecycle outcome with cancellation request distinct from cancellation,
   observer isolation, deterministic detach and no automatic write retries.
 - No Core/ORM changes. See [F10 DataNavigator](docs/F10-DataNavigator.md).
-- Linux CI and both shared F10 smoke programs pending; graphical toolbar/designer
-  runtime and actual UI AOT remain independent future verification.
+- Verified at code head [0f23f09](https://github.com/gdelgiovine/PasseroFramework-NT/commit/0f23f092e0fa54de717ec18ec738462920fb4962):
+  [Linux CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52253432230),
+  [LIVE](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52253432262),
+  [packaging](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52253432264)
+  and [deployment/benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52253432247)
+  all passed (11/11 jobs). Both shared F09/F10 BindingSource and navigator
+  smoke programs passed, with full solution build, Core generated/reflection,
+  both ORM samples, all ten DBMS/ORM combinations and package/deployment checks.
+  Graphical toolbar/designer runtime and actual UI AOT remain independent
+  future verification.
 
 ### 0.22.0 — F09 UI binding (2026-12-28)
 

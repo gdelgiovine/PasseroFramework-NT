@@ -100,4 +100,8 @@ movement, permissions, SQL reload, stale selection, lifecycle veto, busy guard,
 cancel, unknown commit and reconciliation, observer isolation and direct
 editor-only discard. Full solution build verifies the toolbar API; no graphical
 control interaction, designer, WASM UI or UI AOT certification is claimed.
-CI results pending.
+Code head 0f23f092e0fa54de717ec18ec738462920fb4962: all 11 Linux jobs passed.
+[CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52253432230)
+logs explicitly report both F10 smoke cases on each platform.
+LIVE, packages, native/trim/WASM Node, ORM/Dapper probes and benchmarks
+also passed. These checks do not launch the graphical toolbar.
