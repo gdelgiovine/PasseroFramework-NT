@@ -5,13 +5,23 @@ const path = require('node:path');
   const expected = 'PASS F17 ' + (process.env.PASSERO_SMOKE_ORM === 'EF' ? 'EntityFrameworkCore' : 'Dapper');
   try {
     // Separate cookie jars and application instances; both run the full integration probe.
-    const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
+    const contexts = await Promise.all([browser.newContext({ viewport: { width: 1440, height: 900 } }), browser.newContext({ viewport: { width: 1440, height: 900 } })]);
     const pages = await Promise.all(contexts.map(c => c.newPage()));
     await Promise.all(pages.map(async (page, i) => {
       page.on('pageerror', e => console.error('Browser error:', e.message));
       try {
         await page.goto('http://127.0.0.1:5187/Default.html');
         await page.getByRole('button', { name: 'Run F17', exact: true }).click({ timeout: 90000 });
+        if (process.env.PASSERO_SMOKE_CAPTURE === '1') {
+          const stages = ['loaded', 'next record', 'pending edit', 'validation error', 'saved'];
+          for (let n = 0; n < stages.length; n++) {
+            const index = String(n + 1).padStart(2, '0');
+            await page.getByText('Capture ' + index + ' - ' + stages[n], { exact: true })
+              .filter({ visible: true }).first().waitFor({ timeout: 90000 });
+            await page.screenshot({path: path.join(process.env.RUNNER_TEMP || '.', 'f17-capture-' + index + '-' + i + '.png')});
+            console.log('Captured F17 ' + stages[n] + ' browser ' + (i + 1));
+          }
+        }
         const passed = page.getByText(expected, { exact: true }).filter({ visible: true });
         const failed = page.getByText('FAIL F17', { exact: true }).filter({ visible: true });
         await passed.or(failed).first().waitFor({ timeout: 120000 });

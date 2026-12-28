@@ -39,8 +39,14 @@ public static class AppEntry
 {
     public static void Main(NameValueCollection args)
     {
-        var form = new Form { Text = "F17 Wisej runtime", Width = 900, Height = 680 };
-        var actions = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 74 };
+        bool capture = Environment.GetEnvironmentVariable("PASSERO_SMOKE_CAPTURE") == "1";
+        var form = new Form { Text = "F17 Wisej runtime", Width = capture ? 1180 : 900, Height = 680 };
+        if (capture)
+        {
+            form.StartPosition = FormStartPosition.Manual;
+            form.Location = new System.Drawing.Point(30, 145);
+        }
+        var actions = new FlowLayoutPanel { Dock = capture ? DockStyle.Bottom : DockStyle.Top, Height = 56 };
         var run = new Button { Text = "Run F17", AutoSize = true };
         var status = new Label { Text = "Ready F17", AutoSize = true };
         actions.Controls.Add(run);
@@ -57,7 +63,7 @@ public static class AppEntry
             {
                 var engine = Environment.GetEnvironmentVariable("PASSERO_SMOKE_ORM") == "EF"
                     ? OrmEngine.EntityFrameworkCore : OrmEngine.Dapper;
-                await ExerciseAsync(form, engine);
+                await ExerciseAsync(form, engine, capture ? status : null);
                 status.Text = "PASS F17 " + engine;
                 Console.WriteLine(status.Text);
             }
@@ -71,8 +77,17 @@ public static class AppEntry
         form.Show();
     }
 
-    private static async Task ExerciseAsync(Form form, OrmEngine engine)
+    private static async Task ExerciseAsync(Form form, OrmEngine engine, Label? captureStatus)
     {
+        var capture = captureStatus is not null;
+        var expectedRows = capture ? 3 : 1;
+        async Task CaptureAsync(string stage, CancellationToken ct)
+        {
+            if (captureStatus is null) return;
+            captureStatus.Text = stage;
+            // Give browser time to see the actual rendered controls before continuing.
+            await Task.Delay(TimeSpan.FromSeconds(8), ct);
+        }
         var db = Path.Combine(Path.GetTempPath(), $"passero-f17-{Guid.NewGuid():N}.db");
         var options = new DatabaseOptions(DatabaseProvider.Sqlite, $"Data Source={db};Pooling=False");
         try
@@ -83,6 +98,10 @@ public static class AppEntry
                 context.Set<Item>().AddRange(
                     new Item { Id = 1, TenantId = 7, Description = "F17 initial", Price = 2m, Qty = 4 },
                     new Item { Id = 2, TenantId = 9, Description = "F17 hidden", Price = 3m, Qty = 1 });
+                if (capture)
+                    context.Set<Item>().AddRange(
+                        new Item { Id = 3, TenantId = 7, Description = "Demo item B", Price = 12.50m, Qty = 2 },
+                        new Item { Id = 4, TenantId = 7, Description = "Demo item C", Price = 7.25m, Qty = 5 });
                 await context.SaveChangesAsync();
             }
             // Test principal generated solely on the server. Every browser gets a fresh scope and DB.
@@ -98,7 +117,10 @@ public static class AppEntry
             var description = new TextBox { Width = 260 };
             var error = new Label { AutoSize = true };
             var editor = window.Own(new FlowLayoutPanel { Dock = DockStyle.Top, Height = 64 });
-            editor.Controls.Add(idBox); editor.Controls.Add(description); editor.Controls.Add(error);
+            if (capture) editor.Controls.Add(new Label { Text = "ID", AutoSize = true });
+            editor.Controls.Add(idBox);
+            if (capture) editor.Controls.Add(new Label { Text = "Description", AutoSize = true });
+            editor.Controls.Add(description); editor.Controls.Add(error);
             form.Controls.Add(editor);
             var rowSource = window.Own(new BindingSource());
             var rows = window.Own(new CommittedRowsBinding<Item>(vm, rowSource));
@@ -115,20 +137,39 @@ public static class AppEntry
             var toolbar = window.Own(new DataNavigatorBar<Item>(vm, fields.ReadControls, fields.WriteControls) { Dock = DockStyle.Top });
             toolbar.Navigator.AttachValidation(validation);
             form.Controls.Add(toolbar);
+            if (capture)
+            {
+                // Diagnostic host layout only. The actual controls and their implementation are unchanged.
+                toolbar.Dock = DockStyle.None; toolbar.SetBounds(12, 12, 1140, 84);
+                editor.Dock = DockStyle.None; editor.SetBounds(12, 106, 1140, 56);
+                grid.Dock = DockStyle.None; grid.SetBounds(12, 170, 1140, 390);
+            }
             var nav = toolbar.Navigator;
             await window.RunAsync(async ct =>
             {
                 await vm.LoadAsync(ct: ct);
-                Require(vm.Count == 1 && vm.ModelItem!.Id == 1 && rowSource.Count == 1 && description.Text == "F17 initial", "row scope and committed binding");
+                Require(vm.Count == expectedRows && vm.ModelItem!.Id == 1 && rowSource.Count == expectedRows && description.Text == "F17 initial", "row scope and committed binding");
                 Require(!nav.CanExecute(NavigationAction.Delete), "deny delete");
+                await CaptureAsync("Capture 01 - loaded", ct);
+                if (capture)
+                {
+                    await nav.ExecuteWithResultAsync(NavigationAction.Next, ct);
+                    Require(vm.ModelItem!.Id == 3, "next row");
+                    await CaptureAsync("Capture 02 - next record", ct);
+                    await nav.ExecuteWithResultAsync(NavigationAction.First, ct);
+                    Require(vm.ModelItem!.Id == 1, "first row");
+                }
                 idBox.Text = "bad"; description.Text = "F17 saved"; nav.MarkEditorPending();
+                await CaptureAsync("Capture 03 - pending edit", ct);
                 var invalid = await nav.ExecuteWithResultAsync(NavigationAction.Save, ct);
                 Require(invalid.Error is FormatException && validation.HasConversionErrors && error.Text.Length > 0 &&
                     vm.ModelItem!.Description == "F17 initial", "native editor conversion");
+                await CaptureAsync("Capture 04 - validation error", ct);
                 idBox.Text = "1";
                 var saved = await nav.ExecuteWithResultAsync(NavigationAction.Save, ct);
-                Require(saved.Outcome == OperationOutcome.Committed && !validation.HasErrors && rowSource.Count == 1 &&
+                Require(saved.Outcome == OperationOutcome.Committed && !validation.HasErrors && rowSource.Count == expectedRows &&
                     vm.ModelItem!.Description == "F17 saved", "corrected save");
+                await CaptureAsync("Capture 05 - saved", ct);
                 var query = QbeQuery<Item>.ForEntity(fields:
                     [QbeField<Item>.Create(nameof(Item.Description), i => i.Description)]);
                 var qbe = new QbeSession<Item>(query, vm.Repository, vm, nav.FlushEditors, () => !nav.HasPendingEditor);
