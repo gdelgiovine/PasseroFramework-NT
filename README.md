@@ -70,6 +70,12 @@ The automatic F17 Wisej integration workflow uses two isolated Chromium browser 
 
 ## Version history
 
+### 0.30.0 — F20.1 allocation optimization
+
+- Share private committed shadow storage, retain detached public and editable clones; atomically stage a single list on load/SQL load.
+- New `GetModelItem(position)` avoids singleton snapshot arrays; shared UI binding avoids redundant reset/replace buffers. Reduce observer invocation and empty error query allocations without changing notifications.
+- Same-run comparison against 0.29.3, deterministic clone-count and isolation tests, binding snapshots through 100,000 rows. CI pending. No claim of database/UI latency improvement or process-level peak memory validation. See [F20.1 performance](docs/F20.1-Allocations.md).
+
 ### 0.29.3 — F18.2 Dev compatibility audit
 
 - DataNavigator layout follows Dev command order and position indicator, with native Wisej icons and optional host-owned Find/Print/Close actions guarded against pending edits. NT recovery commands remain. The Pubs Find action is integrated into the toolbar.

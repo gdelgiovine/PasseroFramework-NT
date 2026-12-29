@@ -30,7 +30,9 @@ public sealed class CommittedRowsBinding<T> : IDisposable where T : class, new()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ObjectDisposedException.ThrowIf(_vm.IsDisposed, _vm);
-        var next = new OwnedBindingList<T>(_vm.GetModelItems(0, _vm.Count).ToList(), editable: false);
+        var snapshots = new List<T>(_vm.Count);
+        for (int i = 0; i < _vm.Count; i++) snapshots.Add(_vm.GetModelItem(i));
+        var next = new OwnedBindingList<T>(snapshots, editable: false);
         var old = _list;
         _source.DataSource = next;
         _list = next;
@@ -53,14 +55,19 @@ public sealed class CommittedRowsBinding<T> : IDisposable where T : class, new()
         if (e.Kind == RowsChangeKind.Insert && list.Count + 1 == e.Count && e.Positions.Count == 1)
         {
             int index = e.Positions[0];
-            list.InsertRow(index, _vm.GetModelItems(index, 1)[0]);
+            list.InsertRow(index, _vm.GetModelItem(index));
         }
         else if (e.Kind == RowsChangeKind.Remove && list.Count - 1 == e.Count && e.Positions.Count == 1)
             list.RemoveRow(e.Positions[0]);
         else if (e.Kind == RowsChangeKind.Replace && list.Count == e.Count)
         {
             // Batch notifications are published only after the entire persistence operation commits.
-            var replacements = e.Positions.Select(i => (Index: i, Row: _vm.GetModelItems(i, 1)[0])).ToArray();
+            var replacements = new (int Index, T Row)[e.Positions.Count];
+            for (int i = 0; i < replacements.Length; i++)
+            {
+                int position = e.Positions[i];
+                replacements[i] = (position, _vm.GetModelItem(position));
+            }
             list.ReplaceRows(replacements);
         }
         else { Refresh(); return; }

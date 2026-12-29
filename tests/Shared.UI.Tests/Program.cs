@@ -96,6 +96,9 @@ Reject<NotSupportedException>(() => ((System.Collections.IList)editSource.DataSo
 Reject<NotSupportedException>(() => ((System.Collections.IList)rowsSource.DataSource!).Clear());
 await vm.ReloadAsync();
 Check(!ReferenceEquals(rowList, rowsSource.DataSource) && ((Row)((System.Collections.IList)rowsSource.DataSource!)[0]!).Name == "A", "reload reset");
+var detached = vm.GetModelItem(0);
+detached.Name = "local single only";
+Check(((Row)((System.Collections.IList)rowsSource.DataSource!)[0]!).Name == "A" && vm.GetModelItem(0).Name == "A", "F20.1 direct snapshot isolation after reset");
 edit.Dispose(); rows.Dispose(); direct.Dispose();
 Check(editSource.DataSource is null && rowsSource.DataSource is null, "detach sources");
 var previousText = text;

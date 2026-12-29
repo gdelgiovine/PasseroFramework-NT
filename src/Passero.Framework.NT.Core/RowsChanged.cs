@@ -7,12 +7,13 @@ public enum RowsChangeKind { Reset, Insert, Replace, Remove }
 /// No row objects are exposed. Re-read the necessary window using GetModelItems.</summary>
 public sealed class RowsChangedEventArgs : EventArgs
 {
-    internal RowsChangedEventArgs(RowsChangeKind kind, long revision, int count, IReadOnlyList<int> positions)
+    internal RowsChangedEventArgs(RowsChangeKind kind, long revision, int count, int[] ownedPositions)
     {
         Kind = kind;
         Revision = revision;
         Count = count;
-        Positions = Array.AsReadOnly(positions.ToArray());
+        // The internal publisher transfers ownership of a fresh array.
+        Positions = Array.AsReadOnly(ownedPositions);
     }
     public RowsChangeKind Kind { get; }
     public long Revision { get; }
