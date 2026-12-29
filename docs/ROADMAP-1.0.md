@@ -6,7 +6,7 @@ Baseline 0.29.1: F18.1 and F19 integrated with functional CI passing. Execute ea
 | --- | --- | --- |
 | F19.1 | Pubs demo reporting and integrated regression | Validated (9/9 workflows, 10/10 reporting jobs) |
 | F18.2 | Functional and visual compatibility audit against PasseroFramework.Dev | Runtime validated (9/9 workflows); live visual comparison pending |
-| F20.1 | Performance, allocations and large datasets | In progress |
+| F20.1 | Performance, allocations and large datasets | Validated (9/9 workflows, comparative allocation gates passed) |
 | F21.1 | NuGet package and dependency validation | Planned |
 | F21.2 | Native AOT, trimming and actual WebAssembly execution audit | Planned |
 | F21.3 | API documentation, examples and migration guidance | Planned |
