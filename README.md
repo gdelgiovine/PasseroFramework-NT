@@ -8,7 +8,7 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 The shared [Pubs demonstration](docs/F19-Pubs-demo.md) provides real Wisej.NET and WinForms-NT hosts, with Dapper/EF Core, a three-level SQLite catalogue, CRUD, QBE, validation, and an optional report. Verified at `ceac73b`: all eight CI workflows passed, including [F19 Wisej runtime](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52481308187) on Windows and Ubuntu 24.04 with both Dapper and EF Core, and F18 headless runtime. The original F19 report was not tested at that commit.
 
-F19.1 (0.29.2) adds a separate report-enabled Pubs runtime matrix for both ORMs: scope and QBE criteria, typed values, HTML/PDF rendering and native preview. Existing report-free CI is retained. The integrated CI result is pending. See [F19 Pubs demo](docs/F19-Pubs-demo.md) and [roadmap to 1.0](docs/ROADMAP-1.0.md).
+F19.1 (0.29.2) adds a separate report-enabled Pubs runtime matrix for both ORMs: scope and QBE criteria, typed values, HTML/PDF rendering and native preview. Existing report-free CI is retained. Integrated CI: nine workflows passed, including all ten report-enabled runtime jobs. See [F19 Pubs demo](docs/F19-Pubs-demo.md) and [roadmap to 1.0](docs/ROADMAP-1.0.md).
 
 ## Purpose
 
@@ -74,7 +74,7 @@ The automatic F17 Wisej integration workflow uses two isolated Chromium browser 
 
 - Compile and exercise the optional title RDLC in the existing hosts against the pinned report engine.
 - Dedicated runtime regression matrix: WinForms-NT Linux/Windows/macOS and Wisej Linux/Windows, Dapper and EF Core. Report-free smoke still runs. No change to Core or report engine, no video capture.
-- Integrated CI pending; physical printing and visual parity are outside the automated checks.
+- Verified on [2c75c5b](https://github.com/gdelgiovine/PasseroFramework-NT/commit/2c75c5bb4dcf99fc3ff52a8cc3ec5df15e0ec4a3): all nine workflows passed ([F21 NuGet packages and consumers](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52486572224), [F04.1 deployment and benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52486572057), [F12 ReportViewerCore-NT source build](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52486572004), [F17 Wisej runtime integration](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52486572039), [F19 Pubs Wisej runtime](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52486572053), [LIVE database integration](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52486572064), [.NET 10 CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52486572213), [F19.1 Pubs reporting integration](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52486572117), [F18 WinForms-NT runtime integration](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52486572168)); F19.1 reporting 10/10 jobs passed (six WinForms-NT, four Wisej). Physical printing and visual parity are outside the automated checks.
 
 ### 0.29.1 — F18.1 QBEForm legacy UI alignment
 
