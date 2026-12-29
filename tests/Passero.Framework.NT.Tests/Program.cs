@@ -30,6 +30,7 @@ await LifecycleTests.RunBoundaryAsync();
 await BatchUpdateTests.RunPublicationAsync();
 await UnitOfWorkTests.RunStateTestsAsync();
 await SessionTests.RunAsync();
+await MvvmContractTests.RunAsync();
 await PerformanceTests.RunAsync();
 
 if (args.Length != 0)

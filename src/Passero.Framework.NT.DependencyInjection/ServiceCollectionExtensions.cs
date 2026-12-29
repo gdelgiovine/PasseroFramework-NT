@@ -38,4 +38,17 @@ public static class ServiceCollectionExtensions
         services.AddTransient(sp => sp.GetRequiredService<PasseroSession>().CreateViewModel<T>());
         return services;
     }
+    /// <summary>Register a specialized editor with a session-owned repository and explicit constructor factory.</summary>
+    public static IServiceCollection AddPasseroViewModel<T, TViewModel>(this IServiceCollection services,
+        Func<IServiceProvider, IPasseroRepository<T>, TViewModel> create)
+        where T : class, new() where TViewModel : ViewModel<T>
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(create);
+        if (services.Any(d => d.ServiceType == typeof(TViewModel)))
+            throw new InvalidOperationException("ViewModel already registered.");
+        services.AddTransient(sp => sp.GetRequiredService<PasseroSession>()
+            .CreateViewModel<T, TViewModel>(repository => create(sp, repository)));
+        return services;
+    }
 }

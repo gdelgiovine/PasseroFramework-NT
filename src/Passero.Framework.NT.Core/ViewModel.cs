@@ -13,6 +13,7 @@ public enum ViewModelCommand { First, Last, Next, Previous, AddNew, Edit, Save, 
 public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INotifyDataErrorInfo, IAsyncDisposable, ISessionEditLifetime, IViewModel where T : class, new()
 {
     private readonly IEntityRuntime<T> _map;
+    internal IEntityRuntime<T> Runtime => _map;
     public ViewModel(IPasseroRepository<T> repository) : this(repository, EntityRuntime<T>.Resolve()) { }
     public ViewModel(IPasseroRepository<T> repository, IEntityRuntime<T> metadata)
     {
@@ -56,6 +57,8 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     /// <summary>Opt-in committed collection deltas; legacy property notifications remain unchanged.</summary>
     public event EventHandler<RowsChangedEventArgs>? RowsChanged;
     public long RowsRevision { get; private set; }
+    /// <summary>Trusted initialization of the staged New buffer before publication. Throwing aborts AddNew.</summary>
+    public event Action<T>? InitializingNewItem;
     public event EventHandler<TransitionRequestEventArgs>? TransitionRequested;
     public event EventHandler<TransitionFinishedEventArgs>? TransitionFinished;
     public event EventHandler? ValidationStarted;
@@ -118,6 +121,34 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         if (!HasCurrent) throw new InvalidOperationException("No current row.");
         if (_isNew || _editing) { NoOp(); return; }
         RunLocal(ViewModelTransition.Edit, () => { _editing = true; EditStateChanged(); });
+    }
+
+    /// <summary>Atomically stage a multi-member application edit, for example a lookup result.
+    /// The caller supplies the buffer identity captured when the selection opened and resolves
+    /// any deferred UI editor values before calling. No repository write occurs.</summary>
+    public void EditCurrent(T expectedItem, Action<T> edit)
+    {
+        ArgumentNullException.ThrowIfNull(expectedItem);
+        ArgumentNullException.ThrowIfNull(edit);
+        CheckIdle();
+        CheckWritable();
+        if (!ReferenceEquals(_current, expectedItem))
+            throw new InvalidOperationException("The selected edit buffer is stale.");
+        if (!CanAccess(_isNew ? DataOperation.Insert : DataOperation.Update))
+            throw new PasseroAuthorizationException();
+        RunLocal(ViewModelTransition.Edit, () =>
+        {
+            var candidate = _map.Clone(expectedItem);
+            edit(candidate);
+            Publish(ValidationStarted, h => h(this, EventArgs.Empty));
+            var errors = _map.ValidateModel(candidate);
+            NotifyChanging(nameof(ModelItem));
+            _current = candidate;
+            if (!_isNew) _editing = true;
+            SetErrors(errors);
+            Publish(ValidationCompleted, h => h(this, EventArgs.Empty));
+            StateChanged();
+        });
     }
 
     public void CancelEdit() => Undo();
@@ -312,6 +343,25 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         if (index < 0 || index >= Count) { NoOp(); return; }
         RunLocal(ViewModelTransition.Move, () => LoadPosition(index), index);
     }
+    /// <summary>Clear the loaded buffers without issuing a database query or changing the query scope.
+    /// Pending edits and uncertain commits must be resolved first.</summary>
+    public void ClearLoadedRows()
+    {
+        CheckClean();
+        if (RequiresReconciliation) throw new InvalidOperationException("Reconcile before clearing loaded rows.");
+        RunLocal(ViewModelTransition.Clear, () =>
+        {
+            NotifyChanging(nameof(ModelItem));
+            _items = [];
+            _current = _shadow = null;
+            _index = _previousIndex = -1;
+            _isNew = _editing = false;
+            SetErrors([]);
+            StateChanged();
+            PublishRows(RowsChangeKind.Reset);
+        });
+    }
+
     public void MoveFirst() => MoveAt(0);
     public void MoveLast() => MoveAt(Count - 1);
     public void MoveNext() => MoveAt(Position + 1);
@@ -323,6 +373,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         RunLocal(ViewModelTransition.AddNew, () =>
         {
             var current = new T();
+            InitializingNewItem?.Invoke(current);
             NotifyChanging(nameof(ModelItem));
             _previousIndex = _index;
             _index = -1;
@@ -716,6 +767,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         ErrorsChanged = null;
         CommandsChanged = null;
         RowsChanged = null;
+        InitializingNewItem = null;
         TransitionRequested = null;
         TransitionFinished = null;
         ValidationStarted = null;

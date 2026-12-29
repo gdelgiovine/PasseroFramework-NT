@@ -230,6 +230,9 @@ public sealed class QbeQuery<T> where T : class, new()
     }
 }
 
+/// <summary>Explicit row acceptance is distinct from applying a filter to a ViewModel.</summary>
+public enum QbeSelectionMode { Single, Multiple }
+
 /// <summary>One UI-context search session; preview does not modify the target ViewModel.</summary>
 public sealed class QbeSession<T> where T : class, new()
 {
@@ -241,6 +244,7 @@ public sealed class QbeSession<T> where T : class, new()
     private readonly Action? _flush;
     private readonly Func<bool>? _canApply;
     private CancellationTokenSource? _operation;
+    private WeakReference<IReadOnlyList<T>>? _latestPreview;
     public QbeQuery<T> Definition { get; }
     public bool IsBusy => _operation is not null;
     public bool HasTarget => _target is not null;
@@ -272,6 +276,7 @@ public sealed class QbeSession<T> where T : class, new()
     {
         ArgumentNullException.ThrowIfNull(query);
         using var operation = Begin(ct);
+        _latestPreview = null;
         try
         {
             CheckAuthorization();
@@ -280,9 +285,31 @@ public sealed class QbeSession<T> where T : class, new()
                 ? await _repository!.QueryAsync(query, operation.Token)
                 : await _sqlRepository!.QuerySqlAsync(Definition.Compose(_source, query, _provider), operation.Token);
             operation.Token.ThrowIfCancellationRequested();
-            return Array.AsReadOnly(items.ToArray());
+            var preview = Array.AsReadOnly(items.ToArray());
+            _latestPreview = new(preview);
+            return preview;
         }
         finally { _operation = null; }
+    }
+
+    /// <summary>Accept rows from the latest successful preview only, in preview order.
+    /// No persistence, target VM mutation or second query occurs.</summary>
+    public IReadOnlyList<T> SelectRows(IReadOnlyList<T> preview, IEnumerable<int> positions, QbeSelectionMode mode)
+    {
+        ArgumentNullException.ThrowIfNull(preview);
+        ArgumentNullException.ThrowIfNull(positions);
+        if (IsBusy) throw new InvalidOperationException("Search already running.");
+        if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
+        CheckAuthorization();
+        if (_latestPreview is null || !_latestPreview.TryGetTarget(out var latest) || !ReferenceEquals(preview, latest))
+            throw new InvalidOperationException("Selection is not from the latest preview.");
+        var indices = positions.ToArray();
+        if (indices.Length == 0 || mode == QbeSelectionMode.Single && indices.Length != 1)
+            throw new ArgumentException("Select the required number of rows.", nameof(positions));
+        if (indices.Any(i => i < 0 || i >= preview.Count) || indices.Distinct().Count() != indices.Length)
+            throw new ArgumentException("Invalid or duplicate preview row.", nameof(positions));
+        Array.Sort(indices);
+        return Array.AsReadOnly(indices.Select(i => preview[i]).ToArray());
     }
 
     public async Task<OperationOutcome> ApplyAsync(QuerySpec query, CancellationToken ct = default)
