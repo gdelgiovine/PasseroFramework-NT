@@ -29,10 +29,33 @@ try {
   page.on('pageerror', error => console.error(error));
   await page.goto(url);
   const engine = process.env.PASSERO_PUBS_ORM === 'EF' ? 'EntityFrameworkCore' : 'Dapper';
-  await page.getByText('Ready F19 ' + engine, { exact: true }).waitFor({ timeout: 90000 });
-  await page.getByRole('button', { name: 'Run F19 test', exact: true }).click();
-  await page.getByText('PASS F19 ' + engine, { exact: true }).waitFor({ timeout: 90000 });
-  console.log('PASS F19 Wisej ' + engine + ' ' + process.platform);
+  const run = page.getByRole('button', { name: 'Run F19 test', exact: true });
+  const readyLabel = page.getByText('Ready F19 ' + engine, { exact: true }).filter({ visible: true });
+  const passed = page.getByText('PASS F19 ' + engine, { exact: true }).filter({ visible: true });
+  const failed = page.getByText(/^Error: /).filter({ visible: true });
+  try {
+    await readyLabel.waitFor({ timeout: 90000 });
+    // Normal pointer interaction: an overlay must not be bypassed.
+    await run.click({ timeout: 45000 });
+    await passed.or(failed).first().waitFor({ timeout: 90000 });
+    if (await failed.count() || !(await passed.count()))
+      throw new Error('F19 runtime failed: ' + (await failed.allTextContents()).join(' | '));
+    console.log('PASS F19 Wisej ' + engine + ' ' + process.platform);
+  } catch (error) {
+    // Print the actual visible message if the runtime blocks interaction.
+    const messages = await page.locator('[name="message"]').filter({ visible: true }).allTextContents();
+    console.error('Visible Wisej messages:', JSON.stringify(messages));
+    const box = await run.boundingBox().catch(() => null);
+    if (box) {
+      const hit = await page.evaluate(({x,y}) => {
+        const element = document.elementFromPoint(x,y);
+        return element && { tag: element.tagName, name: element.getAttribute('name'),
+          role: element.getAttribute('role'), text: (element.textContent || '').slice(0, 500) };
+      }, { x: box.x + box.width / 2, y: box.y + box.height / 2 }).catch(() => null);
+      console.error('Run F19 pointer target:', JSON.stringify(hit));
+    }
+    throw error;
+  }
 } finally {
   try {
     await browser?.close();

@@ -37,6 +37,16 @@ public sealed class PubsForm : Form
         _db = db; _engine = engine; _readOnly = readOnly;
         Text = "PasseroFramework-NT | Pubs | " + engine + (readOnly ? " | Reader" : " | Editor");
         Width = 1120; Height = 740;
+#if WISEJ
+        // Keep the entire fixture below the Wisej startup notification area,
+        // following the already validated F17 real-browser host layout.
+        if (smoke)
+        {
+            StartPosition = FormStartPosition.Manual;
+            Location = new System.Drawing.Point(30, 145);
+            Height = 700;
+        }
+#endif
         _window = EditSession.OpenAuthenticated(DemoPolicy.Principal(readOnly), new DemoPolicy(), a => db.Factory(engine, a));
         _publishers = new(_window, PubsQueries.Publishers, readOnly, ShowQbe, SetStatus);
         _titles = new(_window, PubsQueries.Titles, readOnly, ShowQbe, SetStatus);
@@ -76,9 +86,16 @@ public sealed class PubsForm : Form
 #if F19_RDL
         ButtonAction("Titles report", () => { OpenDialog(CreateReport()); return Task.CompletedTask; });
 #endif
-        if (smoke) ButtonAction("Run F19 test", RunSmokeAsync);
-        _actions.Controls.Add(_status);
         Controls.Add(_tabs); Controls.Add(_actions);
+        if (smoke)
+        {
+            // Reserve a distinct footer for the actual test action and result.
+            var testActions = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 52 };
+            AddAction(testActions, "Run F19 test", RunSmokeAsync);
+            testActions.Controls.Add(_status);
+            Controls.Add(testActions);
+        }
+        else _actions.Controls.Add(_status);
         FormClosing += Closing;
     }
 
@@ -88,11 +105,12 @@ public sealed class PubsForm : Form
         _tabs.TabPages.Add(page);
     }
     private void SetStatus(string text) => _status.Text = text;
-    private void ButtonAction(string caption, Func<Task> work)
+    private void ButtonAction(string caption, Func<Task> work) => AddAction(_actions, caption, work);
+    private void AddAction(FlowLayoutPanel panel, string caption, Func<Task> work)
     {
         var b = new Button { Text = caption, AutoSize = true };
         b.Click += async (_, _) => await RunAsync(work);
-        _actions.Controls.Add(b);
+        panel.Controls.Add(b);
     }
     private bool Clean => _publishers.Clean && _titles.Clean && _sales.Clean;
     private async Task RunAsync(Func<Task> action)
