@@ -1,3 +1,4 @@
+using System.Drawing;
 namespace Passero.Framework.NT.Pubs.WisejHost
 {
     partial class PubsInitializationFailedForm

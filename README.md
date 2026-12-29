@@ -70,6 +70,11 @@ The automatic F17 Wisej integration workflow uses two isolated Chromium browser 
 
 ## Version history
 
+### 0.31.0 — Wisej drawing namespace hotfix
+
+- Explicit `using System.Drawing;` in the local Wisej Pubs and F17 designer files so `Point` and `Size` emitted by Visual Studio resolve for the portable target as well as the Windows designer target. No framework, layout or dependency changes.
+- Windows CI explicitly builds both `net10.0` and `net10.0-windows` with `PasseroWisejDesigner=true` for Pubs and F17. Verified on hotfix commit [7225a8f](https://github.com/gdelgiovine/PasseroFramework-NT/commit/7225a8f38417ed6040b80d13d753abcd3cc3d7b7): all 9 workflows and 38 jobs passed, including all four explicit Wisej target builds in [.NET 10 CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52563047233). Interactive Visual Studio designer validation remains pending.
+
 ### 0.31.0 — Visual Studio designer compatibility follow-up
 
 - Pubs now has physical platform-specific form and designer files in each host, with explicit platform imports and no conditional compilation in either file. Only the non-form EntityPage binding helper and report definition remain linked; optional reporting lives in separately included local partial classes.
