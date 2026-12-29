@@ -98,6 +98,28 @@ public sealed class PasseroSession : IAsyncDisposable
         }
     }
 
+    /// <summary>Create a fresh specialized ViewModel with the exact repository owned by this
+    /// session. The trusted factory may compose services but must not run or close the session.</summary>
+    public TViewModel CreateViewModel<T, TViewModel>(Func<IPasseroRepository<T>, TViewModel> create)
+        where T : class, new() where TViewModel : ViewModel<T>
+    {
+        ArgumentNullException.ThrowIfNull(create);
+        lock (_gate)
+        {
+            CheckOpen();
+            var repository = OwnRepository(_factory.Create<T>());
+            var vm = create(repository) ?? throw new InvalidOperationException("ViewModel factory returned null.");
+            CheckOpen();
+            if (!ReferenceEquals(vm.Repository, repository))
+                throw new InvalidOperationException("ViewModel must use the supplied session repository.");
+            if (vm.IsDisposed || vm.IsBusy || vm.HasCurrent || vm.Count != 0 || vm.RequiresReconciliation || vm.SessionContext is not null)
+                throw new InvalidOperationException("ViewModel factory must return a fresh idle editor.");
+            vm.AttachSession(Context, _token);
+            _editors.Add(vm);
+            return vm;
+        }
+    }
+
     public UnitOfWork CreateUnitOfWork()
     {
         lock (_gate)

@@ -31,7 +31,10 @@ foreach (var prop in new[] { nameof(QBEForm<Row>.FilterCulture), nameof(QBEForm<
 var reportProps = TypeDescriptor.GetProperties(typeof(QBEReport<Row>));
 Check(reportProps[nameof(QBEReport<Row>.PreviewFormat)] is { IsBrowsable: false, SerializationVisibility: DesignerSerializationVisibility.Hidden }, "runtime preview format must not serialize");
 Check(TypeDescriptor.GetProperties(typeof(QBEReportManager))[nameof(QBEReportManager.DefaultReport)]!.Attributes[typeof(DefaultValueAttribute)] is DefaultValueAttribute { Value: null }, "report manager designer default");
-Console.WriteLine("PASS QBE/QBEReport designer serialization metadata");
+var navigatorProps = TypeDescriptor.GetProperties(typeof(DataNavigatorBar));
+Check(navigatorProps[nameof(DataNavigatorBar.Navigator)] is { IsBrowsable: false, SerializationVisibility: DesignerSerializationVisibility.Hidden }, "runtime navigator must not serialize");
+Check(qbeProps[nameof(QBEForm<Row>.AcceptedSelection)] is { IsBrowsable: false, SerializationVisibility: DesignerSerializationVisibility.Hidden }, "runtime selection must not serialize");
+Console.WriteLine("PASS QBE/QBEReport and navigator designer serialization metadata");
 
 var repo = new MemoryRepository();
 await using var vm = new ViewModel<Row>(repo);

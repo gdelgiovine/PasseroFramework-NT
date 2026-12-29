@@ -12,6 +12,7 @@ namespace Passero.Framework.NT.WinFormsNT;
 public class QBEForm<T> : Form where T : class, new()
 {
     private readonly QbeSession<T> _session;
+    private readonly QbeSelectionMode? _selectionMode;
     private readonly List<Editor> _editors = [];
     public DataGridView QueryGrid { get; } = new()
     {
@@ -77,9 +78,21 @@ public class QBEForm<T> : Form where T : class, new()
     public OperationOutcome LastApplyOutcome { get; private set; }
     public Exception? LastError { get; private set; }
 
-    public QBEForm(QbeSession<T> session)
+    /// <summary>The explicitly accepted rows, or null until selection succeeds. Closing cancels.</summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public IReadOnlyList<T>? AcceptedSelection { get; private set; }
+
+    public QBEForm(QbeSession<T> session) : this(session, null) { }
+
+    public QBEForm(QbeSession<T> session, QbeSelectionMode selectionMode) : this(session, (QbeSelectionMode?)selectionMode) { }
+
+    private QBEForm(QbeSession<T> session, QbeSelectionMode? selectionMode)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
+        if (selectionMode.HasValue && !Enum.IsDefined(selectionMode.Value)) throw new ArgumentOutOfRangeException(nameof(selectionMode));
+        _selectionMode = selectionMode;
+        if (selectionMode == QbeSelectionMode.Single) ResultGrid.MultiSelect = false;
         Text = "Find";
         Width = 940;
         Height = 680;
@@ -119,7 +132,8 @@ public class QBEForm<T> : Form where T : class, new()
         };
         var autoSize = new Button { Text = "Autosize", AutoSize = true };
         autoSize.Click += (_, _) => ResultGrid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCells;
-        resultHeader.Controls.Add(selectAll);
+        if (selectionMode != QbeSelectionMode.Single) resultHeader.Controls.Add(selectAll);
+        else selectAll.Dispose();
         resultHeader.Controls.Add(autoSize);
         _split.Panel1.Controls.Add(ResultGrid);
         _split.Panel1.Controls.Add(resultHeader);
@@ -171,9 +185,17 @@ public class QBEForm<T> : Form where T : class, new()
         Controls.Add(_split);
         Controls.Add(_toolbar);
         UpdatePosition();
-        _apply.Enabled = session.HasTarget;
+        _apply.Enabled = session.HasTarget || selectionMode.HasValue;
         _search.Click += async (_, _) => await RunFromUi(false);
-        _apply.Click += async (_, _) => await RunFromUi(true);
+        _apply.Click += async (_, _) =>
+        {
+            if (_selectionMode is null) await RunFromUi(true);
+            else
+            {
+                try { AcceptSelection(); Close(); }
+                catch (Exception ex) { LastError = ex; _status.Text = "Select valid preview rows."; }
+            }
+        };
         _clear.Click += (_, _) => ClearFilters();
         _cancel.Click += (_, _) => CancelActiveOperation();
         FormClosing += (_, e) =>
@@ -323,6 +345,7 @@ public class QBEForm<T> : Form where T : class, new()
     {
         EnsureIdle();
         var query = BuildQuery();
+        AcceptedSelection = null;
         SetRunning(true);
         try
         {
@@ -341,9 +364,24 @@ public class QBEForm<T> : Form where T : class, new()
         finally { if (!_disposed) SetRunning(false); else _running = false; }
     }
 
+    /// <summary>Accept the displayed selection without applying a query or touching a target editor.</summary>
+    public IReadOnlyList<T> AcceptSelection()
+    {
+        EnsureIdle();
+        var mode = _selectionMode ?? throw new InvalidOperationException("This form applies queries, not selected rows.");
+        AcceptedSelection = null;
+        if (ResultGrid.Rows.Count != Results.Count)
+            throw new InvalidOperationException("Result grid no longer matches the preview.");
+        var positions = ResultGrid.SelectedRows.Cast<DataGridViewRow>().Select(row => row.Index);
+        AcceptedSelection = _session.SelectRows(Results, positions, mode);
+        LastError = null;
+        return AcceptedSelection;
+    }
+
     public async Task<OperationOutcome> ApplyAsync(CancellationToken ct = default)
     {
         EnsureIdle();
+        if (_selectionMode.HasValue) throw new InvalidOperationException("This form accepts selected rows.");
         var query = BuildQuery();
         SetRunning(true);
         LastApplyOutcome = OperationOutcome.None;
@@ -384,7 +422,7 @@ public class QBEForm<T> : Form where T : class, new()
         UpdatePosition();
         _any.Enabled = !running && !UseQueryBuilder;
         _search.Enabled = _clear.Enabled = !running;
-        _apply.Enabled = !running && _session.HasTarget;
+        _apply.Enabled = !running && (_session.HasTarget || _selectionMode.HasValue);
         _cancel.Enabled = running;
         if (running) _status.Text = "Searching…";
         OnRunningChanged(running);

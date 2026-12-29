@@ -10,6 +10,14 @@ The shared [Pubs demonstration](docs/F19-Pubs-demo.md) provides real Wisej.NET a
 
 F19.1 (0.29.2) adds a separate report-enabled Pubs runtime matrix for both ORMs: scope and QBE criteria, typed values, HTML/PDF rendering and native preview. Existing report-free CI is retained. Integrated CI: nine workflows passed, including all ten report-enabled runtime jobs. See [F19 Pubs demo](docs/F19-Pubs-demo.md) and [roadmap to 1.0](docs/ROADMAP-1.0.md).
 
+## F19.2.2 — MVVM contract consolidation (0.31.0 development baseline)
+
+Additive portable contracts for exact record lookup, explicit single/multiple QBE row selection, staged multi-member edit mapping, committed-key master/detail coordination with stale/dirty guards and staged New foreign-key initialization, and session-owned specialized ViewModels. Existing QBE apply, standard CRUD, both ORMs, Pubs fixtures and multi-ViewModel DataNavigator are retained. The non-generic toolbar's runtime-only properties are hidden from designer serialization. See [F19.2.2 contracts, tests and remaining integration](docs/F19.2.2-MVVM-contracts.md). New local build/runtime tests have not run (no .NET SDK in the authoring environment); CI validation and actual designer/runtime integration remain pending. No version or package dependency changes, no Dev changes; F19.2.3 and F21.2 not started.
+
+## F19.2.1 — MVVM and PasseroDemo audit (0.31.0)
+
+The [source audit and functional gap register](docs/F19.2.1-MVVM-PasseroDemo-Audit.md) establishes PasseroFramework.Dev's PasseroDemo as the functional/RAD reference for the future official NT demonstration on Wisej.NET 4.1 and WinForms-NT. Preserve the portable Core, edit isolation, existing Pubs regression hosts and both ORMs. Priorities include designer-friendly binding, shared multi-ViewModel navigation, portable master/detail coordination, lookup and QBE selected-result mapping. Documentation-only; no runtime, package or version changes. New CI, runtime and interactive designer tests have not been executed for this audit; F19.2.2 and F21.2 are not started.
+
 ## Purpose
 
 PasseroFramework-NT is designed to let developers build and modernize business applications while keeping the Model and ViewModel independent of the presentation technology, ORM and database provider.

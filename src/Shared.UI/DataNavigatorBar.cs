@@ -1,3 +1,4 @@
+using System.ComponentModel;
 #if WISEJ
 using Wisej.Web;
 namespace Passero.Framework.NT.Wisej;
@@ -11,8 +12,10 @@ namespace Passero.Framework.NT.WinFormsNT;
 public sealed class DataNavigatorBar<T> : UserControl where T : class, new()
 {
     private readonly Label _status = new() { AutoSize = true };
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public DataNavigator<T> Navigator { get; }
     private readonly NavigatorBarLayout _layout;
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Exception? LastHostActionError => _layout.LastHostActionError;
 
     public void ConfigureHostActions(Action? find = null, Action? print = null, Action? close = null)
@@ -60,8 +63,10 @@ public sealed class DataNavigatorBar<T> : UserControl where T : class, new()
 public sealed class DataNavigatorBar : UserControl
 {
     private readonly Label _status = new() { AutoSize = true };
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public DataNavigator Navigator { get; } = new();
     private readonly NavigatorBarLayout _layout;
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Exception? LastHostActionError => _layout.LastHostActionError;
 
     public void ConfigureHostActions(Action? find = null, Action? print = null, Action? close = null)
