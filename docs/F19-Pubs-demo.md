@@ -21,4 +21,4 @@ Open http://127.0.0.1:5189/Default.html. For Wisej use environment variables `PA
 - Optional title report builds with `-p:EnableRdl=true -p:ReportViewerCoreRoot=/absolute/path/to/ReportViewerCore-NT` using the existing report adapters. The RDLC template is adapted from the ReportViewerCore-NT sample at commit 391bf9a74f7ccfa4f1d5c9fd1add16461cf49de4 (MIT). Without the optional dependency, report controls are omitted.
 - Smoke tests: real WinForms-NT headless controls on Linux, Windows and macOS, and Wisej with Playwright on Windows and Ubuntu 24.04, both ORMs. No video capture.
 
-CI results are pending for the initial F19 PR. The framework Core is unchanged.
+Verified at `ceac73b`: 8/8 workflows passed; all four F19 Wisej browser jobs passed with normal pointer interaction. The optional F19 report remains untested. The framework Core is unchanged.
