@@ -31,16 +31,16 @@ try {
   const engine = process.env.PASSERO_PUBS_ORM === 'EF' ? 'EntityFrameworkCore' : 'Dapper';
   const run = page.getByRole('button', { name: 'Run F19 test', exact: true });
   const readyLabel = page.getByText('Ready F19 ' + engine, { exact: true }).filter({ visible: true });
-  const passed = page.getByText('PASS F19 ' + engine, { exact: true }).filter({ visible: true });
+  const passed = page.getByText((process.env.PASSERO_PUBS_REPORT === '1' ? 'PASS F19 RDL ' : 'PASS F19 ') + engine, { exact: true }).filter({ visible: true });
   const failed = page.getByText(/^Error: /).filter({ visible: true });
   try {
     await readyLabel.waitFor({ timeout: 90000 });
     // Normal pointer interaction: an overlay must not be bypassed.
     await run.click({ timeout: 45000 });
-    await passed.or(failed).first().waitFor({ timeout: 90000 });
+    await passed.or(failed).first().waitFor({ timeout: process.env.PASSERO_PUBS_REPORT === '1' ? 180000 : 90000 });
     if (await failed.count() || !(await passed.count()))
       throw new Error('F19 runtime failed: ' + (await failed.allTextContents()).join(' | '));
-    console.log('PASS F19 Wisej ' + engine + ' ' + process.platform);
+    console.log('PASS F19 Wisej ' + engine + ' ' + process.platform + (process.env.PASSERO_PUBS_REPORT === '1' ? ' RDL' : ''));
   } catch (error) {
     // Print the actual visible message if the runtime blocks interaction.
     const messages = await page.locator('[name="message"]').filter({ visible: true }).allTextContents();

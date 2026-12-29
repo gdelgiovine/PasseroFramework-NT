@@ -6,7 +6,9 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 ## F19 — Pubs demonstration (0.29.0)
 
-The shared [Pubs demonstration](docs/F19-Pubs-demo.md) provides real Wisej.NET and WinForms-NT hosts, with Dapper/EF Core, a three-level SQLite catalogue, CRUD, QBE, validation, and an optional report. Verified at `ceac73b`: all eight CI workflows passed, including [F19 Wisej runtime](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52481308187) on Windows and Ubuntu 24.04 with both Dapper and EF Core, and F18 headless runtime. The optional F19 report remains untested.
+The shared [Pubs demonstration](docs/F19-Pubs-demo.md) provides real Wisej.NET and WinForms-NT hosts, with Dapper/EF Core, a three-level SQLite catalogue, CRUD, QBE, validation, and an optional report. Verified at `ceac73b`: all eight CI workflows passed, including [F19 Wisej runtime](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52481308187) on Windows and Ubuntu 24.04 with both Dapper and EF Core, and F18 headless runtime. The original F19 report was not tested at that commit.
+
+F19.1 (0.29.2) adds a separate report-enabled Pubs runtime matrix for both ORMs: scope and QBE criteria, typed values, HTML/PDF rendering and native preview. Existing report-free CI is retained. The integrated CI result is pending. See [F19 Pubs demo](docs/F19-Pubs-demo.md) and [roadmap to 1.0](docs/ROADMAP-1.0.md).
 
 ## Purpose
 
@@ -67,6 +69,12 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
 The automatic F17 Wisej integration workflow uses two isolated Chromium browser sessions per ORM and PNG screenshots, without video recording. The six headless F18 WinForms-NT runtime jobs remain automatic across Linux, Windows and macOS. Optional real desktop screenshot/MP4 acquisition is available only through manual dispatch of the separate X11 workflow; it is not part of PR or push CI. No mockups or changes to the Core. See [UI diagnostic instructions](docs/UI-Diagnostics.md).
 
 ## Version history
+
+### 0.29.2 — F19.1 Pubs reporting
+
+- Compile and exercise the optional title RDLC in the existing hosts against the pinned report engine.
+- Dedicated runtime regression matrix: WinForms-NT Linux/Windows/macOS and Wisej Linux/Windows, Dapper and EF Core. Report-free smoke still runs. No change to Core or report engine, no video capture.
+- Integrated CI pending; physical printing and visual parity are outside the automated checks.
 
 ### 0.29.1 — F18.1 QBEForm legacy UI alignment
 

@@ -21,4 +21,8 @@ Open http://127.0.0.1:5189/Default.html. For Wisej use environment variables `PA
 - Optional title report builds with `-p:EnableRdl=true -p:ReportViewerCoreRoot=/absolute/path/to/ReportViewerCore-NT` using the existing report adapters. The RDLC template is adapted from the ReportViewerCore-NT sample at commit 391bf9a74f7ccfa4f1d5c9fd1add16461cf49de4 (MIT). Without the optional dependency, report controls are omitted.
 - Smoke tests: real WinForms-NT headless controls on Linux, Windows and macOS, and Wisej with Playwright on Windows and Ubuntu 24.04, both ORMs. No video capture.
 
-Verified at `ceac73b`: 8/8 workflows passed; all four F19 Wisej browser jobs passed with normal pointer interaction. The optional F19 report remains untested. The framework Core is unchanged.
+Verified at `ceac73b`: 8/8 workflows passed; all four F19 Wisej browser jobs passed with normal pointer interaction. The original F19 report was not exercised at that commit. The framework Core is unchanged.
+
+## F19.1 — reporting regression
+
+The separate `F19.1 Pubs reporting integration` workflow builds the optional RDL feature from the existing pinned ReportViewerCore-NT source. Both ORMs exercise the actual Pubs title report: publisher scope, additional QBE filtering, typed computed values, HTML and PDF, and native preview controls. WinForms-NT additionally waits for native report rendering and checks page count. Six desktop jobs on Linux/Windows/macOS and four Wisej browser jobs on Linux/Windows are configured. The original report-free smoke jobs remain unchanged. No video or physical printing. The integrated CI result is pending.

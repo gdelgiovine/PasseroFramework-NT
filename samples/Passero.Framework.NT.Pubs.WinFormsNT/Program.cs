@@ -12,6 +12,9 @@ internal static class Program
     public static void Main(string[] args)
     {
         bool smoke = args.Contains("--smoke"), readOnly = args.Contains("--reader");
+#if !F19_RDL
+        if (args.Contains("--require-report")) throw new InvalidOperationException("Build with EnableRdl=true for report smoke.");
+#endif
         var engine = args.Contains("--ef") ? OrmEngine.EntityFrameworkCore : OrmEngine.Dapper;
         if (!OperatingSystem.IsWindows()) AppContext.SetSwitch("ReportViewerCore.NT.ManagedTextLayout", true);
         if (smoke) Application.SetPlatform(new HeadlessPlatform(new Size(1200, 800)));
