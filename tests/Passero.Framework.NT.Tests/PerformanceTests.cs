@@ -32,7 +32,9 @@ internal static class PerformanceTests
             var commands = 0;
             vm.RowsChanged += (_, e) => events.Add(e);
             vm.CommandsChanged += (_, _) => commands++;
+            runtime.Clones = 0;
             await vm.LoadAsync();
+            Check(runtime.Clones == size + 1, "one committed clone per row plus one editable clone");
             Check(events.Count == 1 && events[0].Kind == RowsChangeKind.Reset && events[0].Count == size && vm.RowsRevision == 1, "reset");
             runtime.Clones = 0;
             var window = vm.GetModelItems(size - 10, 10);
@@ -46,8 +48,35 @@ internal static class PerformanceTests
             Check(runtime.Clones == size, "legacy full snapshot remains detached");
             await Expect<ArgumentOutOfRangeException>(() => Task.FromResult(vm.GetModelItems(size - 1, 2)));
             Check(vm.GetModelItems(size, 0).Count == 0, "empty end window");
+            runtime.Clones = 0;
+            var single = vm.GetModelItem(0);
+            Check(runtime.Clones == 1 && single.Id == 1, "single detached row clone");
+            single.Bytes[0] = 81;
+            var currentShadow = vm.ModelItemShadow!;
+            currentShadow.Bytes[0] = 83;
+            Check(vm.GetModelItem(0).Bytes[0] == 1 && vm.ModelItemShadow!.Bytes[0] == 1 && !vm.IsDirty, "single and shadow snapshots isolated");
+            await Expect<ArgumentOutOfRangeException>(() => Task.FromResult(vm.GetModelItem(-1)));
+            await Expect<ArgumentOutOfRangeException>(() => Task.FromResult(vm.GetModelItem(size)));
 
+            var oldCurrent = vm.ModelItem;
+            runtime.FailAtClone = runtime.Clones + 2;
+            await Expect<InvalidOperationException>(() => vm.ReloadAsync());
+            runtime.FailAtClone = -1;
+            Check(ReferenceEquals(oldCurrent, vm.ModelItem) && vm.Count == size && vm.RowsRevision == 1 && events.Count == 1, "clone failure preserves published collection");
+            using (var midLoad = new CancellationTokenSource())
+            {
+                runtime.OnClone = midLoad.Cancel;
+                await Expect<OperationCanceledException>(() => vm.ReloadAsync(midLoad.Token));
+                Check(ReferenceEquals(oldCurrent, vm.ModelItem) && vm.Count == size && vm.RowsRevision == 1 && events.Count == 1, "cancellation during clone preserves published collection");
+            }
+
+            runtime.Clones = 0;
             vm.MoveNext();
+            Check(runtime.Clones == 1, "movement clones only editable buffer");
+            vm.ModelItem!.Bytes[0] = 91;
+            Check(vm.IsDirty && vm.GetModelItem(1).Bytes[0] == 1 && vm.ModelItemShadow!.Bytes[0] == 1, "current binary edit isolated from committed shadow");
+            vm.Undo();
+            Check(!vm.IsDirty && vm.ModelItem!.Bytes[0] == 1, "undo restores independently cloned committed row");
             vm.AddNew();
             vm.Undo();
             Check(events.Count == 1 && vm.RowsRevision == 1, "movement and unsaved buffers are not committed deltas");
@@ -55,7 +84,9 @@ internal static class PerformanceTests
             commands = 0;
             vm.NotifyEdited();
             Check(commands == 1, "one command notification per explicit edit");
+            runtime.Clones = 0;
             await vm.SaveAsync();
+            Check(runtime.Clones == 4 && !vm.IsDirty, "save clones submission, original, committed row and editable buffer only");
             Check(events.Count == 2 && events[^1].Kind == RowsChangeKind.Replace && events[^1].Positions.SequenceEqual([1]), "replace delta");
             var a = vm.CreateBatchEdit(0);
             var b = vm.CreateBatchEdit(size - 1);
@@ -85,17 +116,25 @@ internal static class PerformanceTests
             Check(vm.LastOutcome == OperationOutcome.Committed && vm.LastObserverError is not null && vm.RowsRevision == revision + 1, "delta observer isolated");
         }
         Console.WriteLine("PASS F20 bounded cloning, deltas, notification coalescing, cancellation and observer isolation");
+        Console.WriteLine("PASS F20.1 single-row/shadow isolation, exact clone counts and atomic reload staging");
     }
 
     private sealed class CountingRuntime(IEntityRuntime<PerfRow> inner) : IEntityRuntime<PerfRow>
     {
         public int Clones;
+        public int FailAtClone = -1;
+        public Action? OnClone;
         public string Table => inner.Table;
         public string? Schema => inner.Schema;
         public IReadOnlyList<IEntityMember<PerfRow>> Members => inner.Members;
         public IReadOnlyList<IEntityMember<PerfRow>> KeyMembers => inner.KeyMembers;
         public IEntityMember<PerfRow> Member(string name) => inner.Member(name);
-        public PerfRow Clone(PerfRow row) { Clones++; return inner.Clone(row); }
+        public PerfRow Clone(PerfRow row)
+        {
+            if (++Clones == FailAtClone) throw new InvalidOperationException("synthetic clone failure");
+            var callback = OnClone; OnClone = null; callback?.Invoke();
+            return inner.Clone(row);
+        }
         public bool Equal(PerfRow a, PerfRow b) => inner.Equal(a,b);
         public IReadOnlyList<string> ChangedMembers(PerfRow a, PerfRow b) => inner.ChangedMembers(a,b);
         public IReadOnlyList<ValidationResult> ValidateModel(PerfRow model) => inner.ValidateModel(model);

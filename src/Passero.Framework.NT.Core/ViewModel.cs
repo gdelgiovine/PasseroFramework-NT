@@ -19,8 +19,10 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         Repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _map = metadata ?? throw new ArgumentNullException(nameof(metadata));
     }
-    private readonly List<T> _items = [];
+    private List<T> _items = [];
     private T? _current;
+    // Private reference to the current committed row in _items. Never expose it
+    // directly or pass it to repository writes; public shadows remain clones.
     private T? _shadow;
     private int _index = -1;
     private bool _isNew;
@@ -138,6 +140,13 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         for (int i = 0; i < count; i++) result[i] = _map.Clone(_items[offset + i]);
         return result;
     }
+    /// <summary>One detached committed row, without allocating a one-element snapshot array.</summary>
+    public T GetModelItem(int position)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(position);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(position, Count);
+        return _map.Clone(_items[position]);
+    }
     public IReadOnlyList<T> GetModelItemsShadow(int offset, int count) => GetModelItems(offset, count);
     public T? ModelItem => _current;
     /// <summary>Independent copy of the current committed snapshot; null for an unsaved new row.</summary>
@@ -165,9 +174,9 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         _publishing = true;
         try
         {
-            foreach (var handler in handlers.GetInvocationList())
+            foreach (var handler in Delegate.EnumerateInvocationList(handlers))
             {
-                try { invoke((THandler)handler); }
+                try { invoke(handler); }
                 catch (Exception ex) { LastObserverError ??= ex; }
             }
         }
@@ -267,7 +276,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         foreach (var property in StateProperties) Notify(property);
         EditStateChanged();
     }
-    private void PublishRows(RowsChangeKind kind, int position = -1, IReadOnlyList<int>? positions = null)
+    private void PublishRows(RowsChangeKind kind, int position = -1, int[]? positions = null)
     {
         RowsRevision = unchecked(RowsRevision + 1);
         if (RowsChanged is not { } handlers) return;
@@ -286,8 +295,8 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     }
     private void LoadPosition(int index)
     {
-        var current = index >= 0 ? _map.Clone(_items[index]) : null;
-        var shadow = current is null ? null : _map.Clone(current);
+        var shadow = index >= 0 ? _items[index] : null;
+        var current = shadow is null ? null : _map.Clone(shadow);
         NotifyChanging(nameof(ModelItem));
         _index = index;
         _isNew = false;
@@ -332,7 +341,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         RunLocal(ViewModelTransition.Undo, () => LoadPosition(_isNew ? _previousIndex : _index));
     }
     public IEnumerable GetErrors(string? propertyName) =>
-        string.IsNullOrEmpty(propertyName)
+        _errors.Count == 0 ? Array.Empty<string>() : string.IsNullOrEmpty(propertyName)
             ? _errors.Values.SelectMany(x => x).Distinct().ToArray()
             : _errors.TryGetValue(propertyName, out var errors) ? errors.ToArray() : Array.Empty<string>();
 
@@ -461,6 +470,20 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     public Task LoadAsync(QuerySpec? query = null, CancellationToken ct = default) =>
         LoadCoreAsync(query, ct, ViewModelOperation.Load);
 
+    // Stage a single exactly-sized committed list before changing observable state.
+    // Failure or cancellation while cloning cannot replace the previous collection.
+    private List<T> CloneRows(IReadOnlyList<T> rows, CancellationToken token)
+    {
+        var copies = new List<T>(rows.Count);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if ((i & 255) == 0) token.ThrowIfCancellationRequested();
+            copies.Add(_map.Clone(rows[i]));
+        }
+        token.ThrowIfCancellationRequested();
+        return copies;
+    }
+
     private Task LoadCoreAsync(QuerySpec? query, CancellationToken ct, ViewModelOperation operation, bool reconcile = false)
     {
         if (reconcile) CheckIdle(); else CheckClean();
@@ -471,15 +494,15 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         {
             var result = await Repository.QueryAsync(spec, token);
             token.ThrowIfCancellationRequested();
-            var copies = result.Select(_map.Clone).ToArray();
-            var current = copies.Length == 0 ? null : _map.Clone(copies[0]);
-            var shadow = current is null ? null : _map.Clone(current);
+            var copies = CloneRows(result, token);
+            var shadow = copies.Count == 0 ? null : copies[0];
+            var current = shadow is null ? null : _map.Clone(shadow);
+            token.ThrowIfCancellationRequested();
             NotifyChanging(nameof(ModelItem));
-            _items.Clear();
-            _items.AddRange(copies);
+            _items = copies;
             CurrentQuery = spec;
             CurrentSqlQuery = null;
-            _index = copies.Length == 0 ? -1 : 0;
+            _index = copies.Count == 0 ? -1 : 0;
             _current = current;
             _shadow = shadow;
             _isNew = false;
@@ -507,14 +530,14 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         {
             var result = await sql.QuerySqlAsync(query, token);
             token.ThrowIfCancellationRequested();
-            var copies = result.Select(_map.Clone).ToArray();
-            var current = copies.Length == 0 ? null : _map.Clone(copies[0]);
-            var shadow = current is null ? null : _map.Clone(current);
+            var copies = CloneRows(result, token);
+            var shadow = copies.Count == 0 ? null : copies[0];
+            var current = shadow is null ? null : _map.Clone(shadow);
+            token.ThrowIfCancellationRequested();
             NotifyChanging(nameof(ModelItem));
-            _items.Clear();
-            _items.AddRange(copies);
+            _items = copies;
             CurrentSqlQuery = query;
-            _index = copies.Length == 0 ? -1 : 0;
+            _index = copies.Count == 0 ? -1 : 0;
             _current = current;
             _shadow = shadow;
             _isNew = false;
@@ -555,7 +578,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
             {
                 item = _map.Clone(persisted.Single());
                 var current = _map.Clone(item);
-                var shadow = _map.Clone(item);
+                var shadow = item;
                 NotifyChanging(nameof(ModelItem));
                 if (inserting) { _items.Add(item); _index = Count - 1; }
                 else _items[_index] = item;
@@ -620,7 +643,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
                 if (currentAt >= 0)
                 {
                     var current = _map.Clone(copies[currentAt]);
-                    var shadow = _map.Clone(current);
+                    var shadow = copies[currentAt];
                     NotifyChanging(nameof(ModelItem));
                     for (int i = 0; i < pending.Count; i++) _items[pending[i].Position] = copies[i];
                     _current = current;
@@ -651,8 +674,8 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
             PublishCommitted(() =>
             {
                 int next = Math.Min(_index, Count - 2);
-                var current = next < 0 ? null : _map.Clone(_items[next >= _index ? next + 1 : next]);
-                var shadow = current is null ? null : _map.Clone(current);
+                var shadow = next < 0 ? null : _items[next >= _index ? next + 1 : next];
+                var current = shadow is null ? null : _map.Clone(shadow);
                 NotifyChanging(nameof(ModelItem));
                 var removed = _index;
                 _items.RemoveAt(_index);

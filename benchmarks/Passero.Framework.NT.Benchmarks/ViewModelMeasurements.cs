@@ -57,6 +57,42 @@ internal static class ViewModelMeasurements
             vm.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
         Console.WriteLine("PASS F20 measurement harness");
+        RunBindingMeasurements();
+    }
+
+    // Same-runtime comparison of the previous binding snapshot paths and their
+    // replacements. Includes 100k loaded rows, without rendering a UI grid.
+    private static void RunBindingMeasurements()
+    {
+        Console.WriteLine("F201CSV,rows,operation,iterations,ns_per_op,bytes_per_op");
+        foreach (int size in new[] { 100, 1000, 10000, 100000 })
+        {
+            var vm = new ViewModel<BenchModel>(new MemoryRepo(size), EntityRuntime<BenchModel>.GetGenerated());
+            vm.LoadAsync().GetAwaiter().GetResult();
+            int position = size / 2;
+            void Measure(string name, Action operation, int iterations)
+            {
+                for (int i = 0; i < 3; i++) operation();
+                long bytes = GC.GetAllocatedBytesForCurrentThread();
+                long start = Stopwatch.GetTimestamp();
+                for (int i = 0; i < iterations; i++) operation();
+                double ns = Stopwatch.GetElapsedTime(start).TotalNanoseconds / iterations;
+                double alloc = (GC.GetAllocatedBytesForCurrentThread() - bytes) / (double)iterations;
+                Console.WriteLine(FormattableString.Invariant($"F201CSV,{size},{name},{iterations},{ns:F0},{alloc:F0}"));
+            }
+            Measure("SingleLegacy", () => GC.KeepAlive(vm.GetModelItems(position, 1)[0]), 1000);
+            Measure("SingleDirect", () => GC.KeepAlive(vm.GetModelItem(position)), 1000);
+            int resets = size >= 100000 ? 5 : 20;
+            Measure("ResetLegacy", () => GC.KeepAlive(vm.GetModelItems(0, vm.Count).ToList()), resets);
+            Measure("ResetDirect", () =>
+            {
+                var snapshots = new List<BenchModel>(vm.Count);
+                for (int i = 0; i < vm.Count; i++) snapshots.Add(vm.GetModelItem(i));
+                GC.KeepAlive(snapshots);
+            }, resets);
+            vm.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+        Console.WriteLine("PASS F20.1 binding snapshot measurement harness");
     }
 
     private sealed class MemoryRepo(int size) : IPartialUpdateRepository<BenchModel>
