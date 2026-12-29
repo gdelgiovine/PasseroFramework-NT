@@ -75,7 +75,7 @@ The automatic F17 Wisej integration workflow uses two isolated Chromium browser 
 - Pubs now has physical platform-specific form and designer files in each host, with explicit platform imports and no conditional compilation in either file. Only the non-form EntityPage binding helper and report definition remain linked; optional reporting lives in separately included local partial classes.
 - Wisej Pubs, F17 runtime and the Wisej visual adapter expose `net10.0-windows;net10.0` inside Visual Studio or with `-p:PasseroWisejDesigner=true`, following the [Wisej .NET Core designer requirements](https://docs.wisej.com/docs/welcome/releases/whats-new-in-4.0/net-core-designer/). Normal CLI builds, NuGet packaging and deployment keep the portable `net10.0` target. Windows CI additionally builds both Wisej hosts with the designer TFM; it does not automate the Visual Studio design surface.
 - Both Wisej hosts reference Wisej-4 directly and include Project launch profiles for their existing localhost ports. Reopen the solution, rebuild the Windows target and open the form (not the Designer.cs file) with View Designer.
-- Validation: CI and interactive Visual Studio designer validation pending.
+- Initial CI: eight of nine workflows passed. Windows designer compilation in [.NET 10 CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52555683591) detected seven WFO1000 serialization diagnostics in QBEForm/QBEReport. Configure explicit defaults for stable scalar settings and hide runtime-only culture, page limit and preview format from serialization; cover metadata in shared binding tests. Revalidation and interactive Visual Studio designer validation pending.
 
 ### 0.31.0 — Demo and tester designer convention (UI-only follow-up)
 

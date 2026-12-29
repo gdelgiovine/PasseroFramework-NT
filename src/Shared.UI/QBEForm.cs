@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 #if WISEJ
 using Wisej.Web;
@@ -37,6 +38,7 @@ public class QBEForm<T> : Form where T : class, new()
     private readonly TabPage _builderPage = new() { Text = "Query Builder" };
     public QbeQueryBuilder<T> QueryBuilder { get; }
     private bool _builderSelected;
+    [DefaultValue(false)]
     public bool UseQueryBuilder
     {
         get => _builderSelected;
@@ -54,12 +56,16 @@ public class QBEForm<T> : Form where T : class, new()
     protected Label StatusLabel => _status;
     private readonly Label _status = new() { AutoSize = true };
     private bool _disposed, _running;
+    [DefaultValue(true)]
     public bool UseContainsOperator { get => _contains.Checked; set { EnsureIdle(); _contains.Checked = value; } }
     private bool _showFilterPresetButtons;
+    [DefaultValue(false)]
     public bool ShowFilterPresetButtons { get => _showFilterPresetButtons; set { _showFilterPresetButtons = value; _saveFilters.Visible = _loadFilters.Visible = value; } }
     public event EventHandler<QbeGridPresetEventArgs>? QueryGridSaving;
     public event EventHandler<QbeGridPresetEventArgs>? QueryGridLoading;
 
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public CultureInfo FilterCulture { get; set; } = CultureInfo.CurrentCulture;
     public DataGridView ResultGrid { get; } = new()
     {
@@ -269,6 +275,9 @@ public class QBEForm<T> : Form where T : class, new()
         _sortLabel.Visible = false;
     }
 
+    // The limit is supplied at runtime (QBEReport has a different initial limit).
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int PageLimit
     {
         get => int.Parse(_limit.Text, NumberStyles.Integer, CultureInfo.InvariantCulture);

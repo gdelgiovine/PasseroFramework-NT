@@ -1,3 +1,4 @@
+using System.ComponentModel;
 #if WISEJ
 using Wisej.Web;
 namespace Passero.Framework.NT.Wisej;
@@ -41,6 +42,9 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
     private readonly ComboBox _previewFormats = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 120 };
     private IReadOnlyList<QbeReportFormat> _previewChoices = [];
     private QbeReportFormat _previewFormat = QbeReportFormat.Pdf;
+    // Renderer capabilities and platform determine the runtime preview format.
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public QbeReportFormat PreviewFormat
     {
         get => _previewFormat;
@@ -257,6 +261,7 @@ public sealed class QBEReportManager : Form
     private readonly List<(string Name, Func<Form> Factory)> _reports = [];
     private readonly ComboBox _list = new() { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly Button _open = new() { Dock = DockStyle.Top, Text = "Open report" };
+    [DefaultValue(null)]
     public string? DefaultReport { get; set; }
     public QBEReportManager()
     {

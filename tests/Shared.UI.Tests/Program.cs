@@ -21,6 +21,18 @@ static void Reject<TException>(Action action) where TException : Exception
     throw new Exception("F09: expected " + typeof(TException).Name);
 }
 
+// Check serialization metadata without constructing runtime-bound generic forms.
+var qbeProps = TypeDescriptor.GetProperties(typeof(QBEForm<Row>));
+Check(qbeProps[nameof(QBEForm<Row>.UseQueryBuilder)]!.Attributes[typeof(DefaultValueAttribute)] is DefaultValueAttribute { Value: false }, "QBE query builder designer default");
+Check(qbeProps[nameof(QBEForm<Row>.UseContainsOperator)]!.Attributes[typeof(DefaultValueAttribute)] is DefaultValueAttribute { Value: true }, "QBE contains designer default");
+Check(qbeProps[nameof(QBEForm<Row>.ShowFilterPresetButtons)]!.Attributes[typeof(DefaultValueAttribute)] is DefaultValueAttribute { Value: false }, "QBE preset button designer default");
+foreach (var prop in new[] { nameof(QBEForm<Row>.FilterCulture), nameof(QBEForm<Row>.PageLimit) })
+    Check(qbeProps[prop] is { IsBrowsable: false, SerializationVisibility: DesignerSerializationVisibility.Hidden }, $"QBE runtime property {prop} must not serialize");
+var reportProps = TypeDescriptor.GetProperties(typeof(QBEReport<Row>));
+Check(reportProps[nameof(QBEReport<Row>.PreviewFormat)] is { IsBrowsable: false, SerializationVisibility: DesignerSerializationVisibility.Hidden }, "runtime preview format must not serialize");
+Check(TypeDescriptor.GetProperties(typeof(QBEReportManager))[nameof(QBEReportManager.DefaultReport)]!.Attributes[typeof(DefaultValueAttribute)] is DefaultValueAttribute { Value: null }, "report manager designer default");
+Console.WriteLine("PASS QBE/QBEReport designer serialization metadata");
+
 var repo = new MemoryRepository();
 await using var vm = new ViewModel<Row>(repo);
 using var editSource = new BindingSource();
