@@ -70,6 +70,12 @@ The automatic F17 Wisej integration workflow uses two isolated Chromium browser 
 
 ## Version history
 
+### 0.31.0 — F21.1 NuGet and dependency audit
+
+- Audit the resolved solution and isolated package consumers for direct/transitive vulnerabilities; fail on missing advisory data, high or critical findings. Inventory resolved versions and third-party license metadata.
+- Report same-major/minor patch candidates, preserve compatibility and central version governance. Verify all seven distributable archives, exact dependency boundaries and version floors; retain all external consumer tests.
+- See [F21.1 dependency audit](docs/F21.1-NuGet-audit.md). CI verification pending; no public NuGet push or F21.2 work.
+
 ### 0.30.0 — F20.1 allocation optimization
 
 - Share private committed shadow storage, retain detached public and editable clones; atomically stage a single list on load/SQL load.
