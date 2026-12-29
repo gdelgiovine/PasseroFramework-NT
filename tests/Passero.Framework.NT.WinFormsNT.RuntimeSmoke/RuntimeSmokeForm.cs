@@ -1,8 +1,12 @@
 using System.Windows.Forms;
 
-namespace Passero.Framework.NT.WinFormsNT.RuntimeSmoke;
-
-internal sealed partial class RuntimeSmokeForm : Form
+namespace Passero.Framework.NT.WinFormsNT.RuntimeSmoke
 {
-    public RuntimeSmokeForm() => InitializeComponent();
+    public partial class RuntimeSmokeForm : Form
+    {
+        public RuntimeSmokeForm()
+        {
+            InitializeComponent();
+        }
+    }
 }
