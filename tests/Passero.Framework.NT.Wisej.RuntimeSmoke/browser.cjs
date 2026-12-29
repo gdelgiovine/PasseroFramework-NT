@@ -8,10 +8,7 @@ const path = require('node:path');
     // Separate cookie jars and application instances; both run the full integration probe.
     const viewport = { width: 1440, height: 900 };
     for (let i = 0; i < 2; i++) {
-      const options = { viewport };
-      if (i === 0 && process.env.PASSERO_SMOKE_CAPTURE === '1')
-        options.recordVideo = { dir: path.join(process.env.RUNNER_TEMP || '.', 'f17-video'), size: viewport };
-      contexts.push(await browser.newContext(options));
+      contexts.push(await browser.newContext({ viewport }));
     }
     const pages = await Promise.all(contexts.map(c => c.newPage()));
     await Promise.all(pages.map(async (page, i) => {

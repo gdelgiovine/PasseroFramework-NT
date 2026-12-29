@@ -69,6 +69,5 @@ jobs:
           path: |
             ${{ runner.temp }}/f17-server.log
             ${{ runner.temp }}/f17-*.png
-            ${{ runner.temp }}/f17-video/*.webm
           if-no-files-found: warn
           retention-days: 14

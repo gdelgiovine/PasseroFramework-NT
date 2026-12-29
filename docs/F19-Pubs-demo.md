@@ -1,0 +1,24 @@
+# F19 — Pubs demonstration application
+
+Two actual presentation hosts share the same source for the form, models, typed binding, validation, master/detail queries and transactions. The SQLite database is temporary and seeded per edit window; it is a small Pubs-inspired teaching subset, not the original SQL Server Pubs database. Local fixture identities are not a production authentication solution.
+
+## Run
+
+```sh
+dotnet run --project samples/Passero.Framework.NT.Pubs.WinFormsNT
+dotnet run --project samples/Passero.Framework.NT.Pubs.WinFormsNT -- --ef
+dotnet run --project samples/Passero.Framework.NT.Pubs.WinFormsNT -- --reader
+dotnet run --project samples/Passero.Framework.NT.Pubs.Wisej
+```
+
+Open http://127.0.0.1:5189/Default.html. For Wisej use environment variables `PASSERO_PUBS_ORM=EF` and/or `PASSERO_PUBS_READER=1` before starting the process. The host listens only on loopback. A fresh database is created for each form.
+
+- Three tabs: publishers, titles, sales; explicit master/detail buttons scope the next tab to the selected parent.
+- Real DataNavigator toolbar, editable form, committed-row grid (double-click to select), DataAnnotations validation and typed parsing.
+- QBE searches preserve the current parent scope; All records removes the scope.
+- Add catalogue commits publisher, title and sale in one Unit of Work with dependent keys.
+- Reader mode has no mutation grants; editors must save or undo before switching scope.
+- Optional title report builds with `-p:EnableRdl=true -p:ReportViewerCoreRoot=/absolute/path/to/ReportViewerCore-NT` using the existing report adapters. The RDLC template is adapted from the ReportViewerCore-NT sample at commit 391bf9a74f7ccfa4f1d5c9fd1add16461cf49de4 (MIT). Without the optional dependency, report controls are omitted.
+- Smoke tests: real WinForms-NT headless controls on Linux, Windows and macOS, and Wisej with Playwright on Windows and Ubuntu 24.04, both ORMs. No video capture.
+
+Verified at `ceac73b`: 8/8 workflows passed; all four F19 Wisej browser jobs passed with normal pointer interaction. The optional F19 report remains untested. The framework Core is unchanged.

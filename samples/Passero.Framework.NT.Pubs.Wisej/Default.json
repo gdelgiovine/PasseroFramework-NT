@@ -1,0 +1,5 @@
+{
+  "url": "Default.html",
+  "startup": "Passero.Framework.NT.Pubs.WisejHost.AppEntry.Main, Passero.Framework.NT.Pubs.Wisej",
+  "debug": false
+}

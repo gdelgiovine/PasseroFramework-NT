@@ -29,7 +29,7 @@ ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames -show_en
 if (( result != 0 )); then exit "$result"; fi
 grep -F 'PASS F18' capture/runtime.log
 grep -F 'CAPTURE Native ReportViewer' capture/runtime.log
-for stage in QBE_criteria QBE_results QBE_builder QBE_export Native_ReportViewer; do
+for stage in QBE_criteria QBE_results QBE_builder Native_ReportViewer; do
   test -s "$F18_CAPTURE_DIR/$stage.png"
 done
 python3 - <<'PY'

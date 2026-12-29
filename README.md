@@ -4,6 +4,10 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F19 — Pubs demonstration (0.29.0)
+
+The shared [Pubs demonstration](docs/F19-Pubs-demo.md) provides real Wisej.NET and WinForms-NT hosts, with Dapper/EF Core, a three-level SQLite catalogue, CRUD, QBE, validation, and an optional report. Verified at `ceac73b`: all eight CI workflows passed, including [F19 Wisej runtime](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52481308187) on Windows and Ubuntu 24.04 with both Dapper and EF Core, and F18 headless runtime. The optional F19 report remains untested.
+
 ## Purpose
 
 PasseroFramework-NT is designed to let developers build and modernize business applications while keeping the Model and ViewModel independent of the presentation technology, ORM and database provider.
@@ -60,16 +64,17 @@ PasseroFramework-NT's own source code is released under the **MIT License**. See
 
 ## UI runtime diagnostics
 
-The repository includes reusable screenshot and video acquisition from the **actual** Wisej.NET and WinForms-NT runtime smoke applications with both Dapper and EF Core. The Wisej workflow uses isolated Chromium browser sessions (PNG/WebM). The desktop workflow uses native Linux X11 on a virtual display (PNG/MP4), separately from the six headless F18 runtime jobs. Both workflows exercise DataNavigator, QBE criteria, results and Query Builder; desktop capture also includes the native ReportViewer. Artifacts are available in the corresponding Actions run for 14 days. The desktop visual diagnostic runs on presentation-related changes and manual dispatch; no mockups, production data or changes to the Core. See [UI diagnostic instructions](docs/UI-Diagnostics.md). Integration CI pending; the earlier F17 and F18 diagnostic branches passed independently.
+The automatic F17 Wisej integration workflow uses two isolated Chromium browser sessions per ORM and PNG screenshots, without video recording. The six headless F18 WinForms-NT runtime jobs remain automatic across Linux, Windows and macOS. Optional real desktop screenshot/MP4 acquisition is available only through manual dispatch of the separate X11 workflow; it is not part of PR or push CI. No mockups or changes to the Core. See [UI diagnostic instructions](docs/UI-Diagnostics.md).
 
 ## Version history
 
-### 0.28.1 — F18.1 QBEForm legacy UI alignment
+### 0.29.1 — F18.1 QBEForm legacy UI alignment
 
 - Shared QBEForm layout follows PasseroFramework.Dev: results above a horizontal splitter, Query Manager below, two-column Column / Value/Condition grid, Query Builder and Export tabs, and bottom navigation/refresh/reset/select toolbar.
 - Textual criteria are translated into validated typed QBE inputs; no legacy SQL or Core changes. Existing SetFilter, QueryBuilder, authorization, page limit, and apply-to-ViewModel contracts are preserved.
 - Export uses only the authorized preview; CSV/XML/JSON/XLSX display values, with literal spreadsheet strings. Filter preset hooks remain host-controlled. Report preview/print remains in QBEReport.
-- Runtime CI pending. Renderer-specific styling and full legacy expression semantics are not claimed. See [F18.1 UI alignment](docs/F18.1-QBEForm.md).
+- F19 Pubs demonstration and its Windows/Linux Wisej and three-platform WinForms-NT functional tests are retained.
+- PR23 code commit [88d999b](https://github.com/gdelgiovine/PasseroFramework-NT/commit/88d999b0f65ba2c804e5152c3687fb630bf90240): seven functional workflows passed (including F17 Wisej and F18 WinForms-NT). The separate X11 recording workflow failed during dependency installation; it is now manual-only, and automatic Wisej recording is removed. Integrated F18.1/F19 CI pending. Renderer-specific styling and full legacy expression semantics are not claimed. See [F18.1 UI alignment](docs/F18.1-QBEForm.md).
 
 ### 0.28.0 — F18 WinForms-NT desktop integration (2026-12-28)
 
