@@ -10,9 +10,9 @@ The shared [Pubs demonstration](docs/F19-Pubs-demo.md) provides real Wisej.NET a
 
 F19.1 (0.29.2) adds a separate report-enabled Pubs runtime matrix for both ORMs: scope and QBE criteria, typed values, HTML/PDF rendering and native preview. Existing report-free CI is retained. Integrated CI: nine workflows passed, including all ten report-enabled runtime jobs. See [F19 Pubs demo](docs/F19-Pubs-demo.md) and [roadmap to 1.0](docs/ROADMAP-1.0.md).
 
-## F19.2.4 — PasseroDemo simple CRUD (partial, 0.31.0 development baseline)
+## F19.2.4 — PasseroDemo simple CRUD (0.31.0 development baseline)
 
-Separate Wisej.NET Publisher and Author designer-backed forms with all persisted fields, native BindingSource editing, the existing DataNavigatorBar, validation and committed-grid separation. Launcher uses disposable SQLite fixtures and Dapper or EF Core; editor/reader browser matrix and Windows designer-target build added. See [F19.2.4 implementation and current limitations](docs/F19.2.4-PasseroDemo-CRUD.md). CI pending; no local .NET SDK or interactive designer verification. WinForms-NT designer MCP unavailable, so its physical forms remain pending. Existing Pubs regression hosts unchanged; no version change and no F19.2.5/F21.2 work.
+Independent Wisej.NET and WinForms-NT Publisher and Author designer-backed forms with all persisted fields, native BindingSource editing, the existing DataNavigatorBar, validation and committed-grid separation. Both launchers use disposable SQLite fixtures and Dapper or EF Core. Added Wisej browser and WinForms-NT headless runtime matrices for both ORMs and reader/editor roles, plus Wisej Windows design-target compilation. See [F19.2.4 implementation and current limitations](docs/F19.2.4-PasseroDemo-CRUD.md). Initial PR #36 commit `2c9fb45`: ten existing workflows passed; [Wisej CRUD run](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52582180752) failed at Publisher editor closure after passing Publisher smoke in all eight jobs. Close fix and new WinForms-NT runtime matrix pending CI. Layouts authored directly with user approval for WinForms-NT; interactive designer verification unavailable. Existing Pubs regression hosts unchanged; no version change and no F19.2.5/F21.2 work.
 
 ## F19.2.3 — Shared PasseroDemo application (0.31.0 development baseline)
 

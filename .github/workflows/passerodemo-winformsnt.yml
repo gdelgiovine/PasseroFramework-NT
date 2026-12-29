@@ -1,0 +1,40 @@
+name: PasseroDemo WinForms-NT CRUD
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - 'samples/**'
+      - 'src/**'
+      - '.github/workflows/passerodemo-winformsnt.yml'
+      - 'Directory.*.props'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        orm: [Dapper, EF]
+        reader: ['0', '1']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run actual designer controls in headless mode
+        shell: pwsh
+        env:
+          WINFORMS_NT_PLATFORM: headless
+          PASSERO_DEMO_ORM: ${{ matrix.orm }}
+          PASSERO_DEMO_READER: ${{ matrix.reader }}
+        run: |
+          $smokeArgs = @('--smoke')
+          if ($env:PASSERO_DEMO_ORM -eq 'EF') { $smokeArgs += '--ef' }
+          if ($env:PASSERO_DEMO_READER -eq '1') { $smokeArgs += '--reader' }
+          dotnet run --project samples/Passero.Framework.NT.PasseroDemo.WinFormsNT -c Release -- @smokeArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

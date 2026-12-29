@@ -76,16 +76,26 @@ public partial class PublisherForm : Form
         finally { _testing = false; smokeButton.Enabled = true; navigatorBar.Enabled = grid.Enabled = closeButton.Enabled = true; Application.Update(this); }
     }
 
-    private void CloseClick(object? sender, EventArgs e) => Close();
+    private async void CloseClick(object? sender, EventArgs e) => await RequestCloseAsync(false);
 
     private async void Closing(object? sender, FormClosingEventArgs e)
     {
         if (_closing) return;
         e.Cancel = true;
-        if (_initializing || _testing || _shuttingDown || _page?.Clean == false)
+        // A close initiated by the title bar must return from FormClosing before
+        // issuing the second Close, even when database disposal completes synchronously.
+        await RequestCloseAsync(true);
+    }
+
+    internal async Task RequestCloseAsync(bool defer)
+    {
+        if (_closing || _shuttingDown) return;
+        if (_initializing || _testing || _page?.Clean == false)
         { status.Text = "Wait for completion or save/undo edits before closing."; return; }
+        _shuttingDown = true;
+        if (defer) await Task.Yield();
         try { await ShutdownAsync(); Close(); }
-        catch (Exception ex) { status.Text = "Error: " + ex.Message; }
+        catch (Exception ex) { status.Text = "Error: " + ex.Message; Console.Error.WriteLine(ex); }
     }
 
     private async Task ShutdownAsync()

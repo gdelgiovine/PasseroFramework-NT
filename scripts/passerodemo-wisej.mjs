@@ -38,7 +38,14 @@ try {
     if (await failed.count() || !(await pass.count()))
       throw new Error(entity + ' failed: ' + (await failed.allTextContents()).join(' | '));
     await page.getByRole('button', { name: 'Close editor', exact: true }).click();
-    await pass.waitFor({ state: 'hidden', timeout: 30000 });
+    try {
+      await pass.waitFor({ state: 'hidden', timeout: 30000 });
+      // A closed editor must release the launcher, not merely hide the status.
+      await page.getByRole('button', { name: entity, exact: true }).click({ trial: true, timeout: 30000 });
+    } catch (error) {
+      console.error('Close diagnostics:', await page.locator('[name="status"]').filter({ visible: true }).allTextContents());
+      throw error;
+    }
   }
   console.log('PASS PasseroDemo Wisej ' + process.env.PASSERO_DEMO_ORM + ' reader=' + process.env.PASSERO_DEMO_READER);
 } finally {
