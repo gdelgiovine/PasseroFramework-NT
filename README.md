@@ -70,6 +70,13 @@ The automatic F17 Wisej integration workflow uses two isolated Chromium browser 
 
 ## Version history
 
+### 0.31.0 — F21.1 NuGet and dependency audit
+
+- Audit the resolved solution and isolated package consumers for direct/transitive vulnerabilities; fail on missing advisory data, high or critical findings. Inventory resolved versions and third-party license metadata.
+- Report same-major/minor patch candidates, preserve compatibility and central version governance. Verify all seven distributable archives, exact dependency boundaries and version floors; retain all external consumer tests.
+- Six verified patch upgrades: SqlClient 7.1.2, Npgsql and Npgsql EF 10.0.4, Oracle driver 23.26.401 and EF 10.23.26400, Wisej 4.1.10. WinForms-NT preview.27 unchanged.
+- Verified at [7a5c47e](https://github.com/gdelgiovine/PasseroFramework-NT/commit/7a5c47ea1abdcd50148cdaef572b7e0f502724f1): nine of nine workflows passed ([.NET 10 CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52502300285), [F21 NuGet packages and consumers](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52502300150), [LIVE database integration](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52502300254), [F17 Wisej runtime integration](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52502300247), [F12 ReportViewerCore-NT source build](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52502300272), [F18 WinForms-NT runtime integration](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52502300107), [F19 Pubs Wisej runtime](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52502300383), [F04.1 deployment and benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52502300120), [F19.1 Pubs reporting integration](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52502300072)). Solution: 20 projects, 644 graph entries, 170 distinct package/version pairs, zero known vulnerabilities reported; seven packages and five isolated consumers passed. One missing third-party license metadata entry (Managed.System.Drawing 4.1.9.1) requires review; no blanket redistribution or vulnerability-free certification. See [F21.1 dependency audit](docs/F21.1-NuGet-audit.md). No public NuGet push or F21.2 work.
+
 ### 0.30.0 — F20.1 allocation optimization
 
 - Share private committed shadow storage, retain detached public and editable clones; atomically stage a single list on load/SQL load.

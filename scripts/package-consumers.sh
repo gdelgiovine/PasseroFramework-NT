@@ -3,6 +3,8 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 feed="$(realpath "$1")"
 version="$2"
+audit="${3:-}"
+if [[ -n "$audit" ]]; then mkdir -p "$audit"; audit="$(realpath "$audit")"; fi
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 # External projects: no repository Directory.Build.props, central package versions,
@@ -12,11 +14,19 @@ cat > "$work/NuGet.Config" <<EOF
 <configuration><packageSources><clear/>
 <add key="passero-local" value="$feed"/>
 <add key="nuget.org" value="https://api.nuget.org/v3/index.json"/>
-</packageSources><packageSourceMapping>
+</packageSources><auditSources><clear/><add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></auditSources><packageSourceMapping>
 <packageSource key="passero-local"><package pattern="Passero.Framework.NT.*"/></packageSource>
 <packageSource key="nuget.org"><package pattern="*"/></packageSource>
 </packageSourceMapping></configuration>
 EOF
+audit_consumer() {
+    local name="$1"
+    shift
+    if [[ -z "$audit" ]]; then return; fi
+    local project="$work/$name/$name.csproj"
+    dotnet restore "$project" --force-evaluate "$@" -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low -warnaserror:NU1900,NU1903,NU1904,NU1905 2>&1 | tee "$audit/$name.restore.log"
+    python3 "$root/scripts/audit-nuget.py" inventory --projects "$project" --output "$audit/$name.inventory.json"
+}
 consumer() {
     local name="$1"; shift
     mkdir -p "$work/$name"
@@ -34,6 +44,7 @@ consumer() {
 }
 consumer CoreSmoke Core SourceGenerators
 cp "$root/tests/Passero.Framework.NT.AotSmoke/Program.cs" "$work/CoreSmoke/"
+audit_consumer CoreSmoke
 dotnet run --project "$work/CoreSmoke" -c Release
 dotnet publish "$work/CoreSmoke" -c Release -r linux-x64 --self-contained -p:PublishTrimmed=true -p:TrimmerSingleWarn=false -o "$work/trimmed"
 "$work/trimmed/CoreSmoke"
@@ -51,6 +62,7 @@ for target in d["targets"].values():
 PY
 consumer OrmSmoke Dapper EntityFramework SourceGenerators
 cp "$root/samples/Passero.Framework.NT.Sample/"*.cs "$work/OrmSmoke/"
+audit_consumer OrmSmoke
 dotnet run --project "$work/OrmSmoke" -c Release | tee "$work/dapper.log"
 grep -F 'Dapper: Sample customer (1 rows)' "$work/dapper.log"
 dotnet run --project "$work/OrmSmoke" -c Release --no-build -- --ef | tee "$work/ef.log"
@@ -63,6 +75,7 @@ for suffix in DependencyInjection Wisej WinFormsNT; do
     else
         echo "Console.WriteLine(typeof(Passero.Framework.NT.$suffix.DataNavigator<>).FullName);" > "$work/$suffix/Program.cs"
     fi
+    audit_consumer "$suffix"
     dotnet build "$work/$suffix" -c Release
 done
 echo 'PASS F21 external package consumers'

@@ -12,6 +12,28 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: F21.1 audit resolved solution dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/nuget-audit"
+          audit="$RUNNER_TEMP/nuget-audit"
+          cat > "$audit/NuGet.Config" <<'EOF'
+          <configuration>
+            <packageSources><clear/><add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></packageSources>
+            <auditSources><clear/><add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></auditSources>
+          </configuration>
+          EOF
+          # Missing advisory data, high and critical findings fail the gate.
+          # Capture reports before enforcing the restore result.
+          status=0
+          dotnet restore PasseroFramework-NT.slnx --configfile "$audit/NuGet.Config" --force-evaluate -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low -warnaserror:NU1900,NU1903,NU1904,NU1905 2>&1 | tee "$audit/restore.log" || status=$?
+          if [[ "$status" != 0 ]]; then exit "$status"; fi
+          dotnet package list --project PasseroFramework-NT.slnx --no-restore --vulnerable --include-transitive --format json --output-version 1 > "$audit/vulnerable.json"
+          python3 scripts/audit-nuget.py report vulnerable "$audit/vulnerable.json"
+          dotnet package list --project PasseroFramework-NT.slnx --no-restore --outdated --highest-patch --config "$audit/NuGet.Config" --format json --output-version 1 > "$audit/patch-candidates.json" || { cat "$audit/patch-candidates.json"; exit 1; }
+          python3 scripts/audit-nuget.py report outdated "$audit/patch-candidates.json"
+          python3 scripts/audit-nuget.py inventory --solution PasseroFramework-NT.slnx --output "$audit/solution-inventory.json"
       - name: Build and pack the seven separate libraries
         shell: bash
         run: |
@@ -25,7 +47,13 @@ jobs:
           python3 scripts/verify-packages.py /tmp/passero-packages "$version"
           echo "PASSERO_PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
       - name: Build and execute external NuGet-only consumers
-        run: bash scripts/package-consumers.sh /tmp/passero-packages "$PASSERO_PACKAGE_VERSION"
+        run: bash scripts/package-consumers.sh /tmp/passero-packages "$PASSERO_PACKAGE_VERSION" "$RUNNER_TEMP/nuget-audit"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: passero-nuget-audit
+          path: ${{ runner.temp }}/nuget-audit
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: passero-nuget-packages

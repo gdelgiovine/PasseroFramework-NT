@@ -6,6 +6,8 @@ import sys
 
 feed, version = Path(sys.argv[1]), sys.argv[2]
 prefix = "Passero.Framework.NT."
+central = {p.attrib["Include"]: p.attrib["Version"] for p in
+           ET.parse(Path(__file__).resolve().parents[1] / "Directory.Packages.props").findall(".//PackageVersion")}
 expected = {
     "Core": {"Microsoft.EntityFrameworkCore.Abstractions"},
     "SourceGenerators": set(),
@@ -37,6 +39,8 @@ for suffix, dependencies in expected.items():
         for name, dependency_version in deps.items():
             if name.startswith(prefix):
                 assert dependency_version == version, (name, dependency_version)
+            else:
+                assert dependency_version == central[name], (name, dependency_version, central[name])
         # One assembly, no bundled provider binaries or Roslyn assemblies.
         dlls = [n for n in names if n.lower().endswith(".dll")]
         target = ("analyzers/dotnet/cs/" if suffix == "SourceGenerators" else "lib/net10.0/") + package_id + ".dll"

@@ -1,13 +1,13 @@
 # Roadmap to 1.0.0
 
-Baseline 0.29.1: F18.1 and F19 integrated with functional CI passing. Execute each phase on a separate branch with regression checks before merge; retain both ORM implementations and both UI adapters. ReportViewerCore-NT remains independent. No automatic video tests.
+Baseline 0.30.0: F18.1, F19 and F20.1 integrated with functional CI passing. Execute each phase on a separate branch with regression checks before merge; retain both ORM implementations and both UI adapters. ReportViewerCore-NT remains independent. No automatic video tests.
 
 | Phase | Scope | Status |
 | --- | --- | --- |
 | F19.1 | Pubs demo reporting and integrated regression | Validated (9/9 workflows, 10/10 reporting jobs) |
 | F18.2 | Functional and visual compatibility audit against PasseroFramework.Dev | Runtime validated (9/9 workflows); live visual comparison pending |
 | F20.1 | Performance, allocations and large datasets | Validated (9/9 workflows, comparative allocation gates passed) |
-| F21.1 | NuGet package and dependency validation | Planned |
+| F21.1 | NuGet package and dependency validation | Validated (9/9 workflows, 7 packages, 5 consumers; license metadata review pending) |
 | F21.2 | Native AOT, trimming and actual WebAssembly execution audit | Planned |
 | F21.3 | API documentation, examples and migration guidance | Planned |
 | F21.4 | Full regression, limitations and release candidate | Planned |
