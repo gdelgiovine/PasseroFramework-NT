@@ -53,8 +53,6 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
     public QbeReportOutput? LastOutput { get; private set; }
     public QbeReportRequest? LastNativePreview { get; private set; }
     public Exception? LastRenderError { get; private set; }
-    public event EventHandler<QbeGridPresetEventArgs>? QueryGridSaving;
-    public event EventHandler<QbeGridPresetEventArgs>? QueryGridLoading;
 
     public QBEReport(QbeReport<T> report, IQbeReportPresenter presenter)
         : base((report ?? throw new ArgumentNullException(nameof(report))).Session)
@@ -64,6 +62,7 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
         Text = report.Name;
         PageLimit = 500;
         HideSingleSort();
+        ShowFilterPresetButtons = true;
         Height = 740;
         foreach (var field in report.Session.Definition.Fields) _fields.Items.Add(field.Caption);
         _fields.SelectedIndex = 0;
@@ -88,13 +87,6 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
         });
         AddButton("Up", () => MoveSort(-1));
         AddButton("Down", () => MoveSort(1));
-        AddButton("Save grid", () => QueryGridSaving?.Invoke(this, new(SaveGridRules())));
-        AddButton("Load grid", () =>
-        {
-            var args = new QbeGridPresetEventArgs();
-            QueryGridLoading?.Invoke(this, args);
-            if (!args.Cancel && args.Json is not null) LoadGridRules(args.Json);
-        });
         _reportActions.Controls.Add(_format);
         var preview = new Button { Text = "Preview / Print", AutoSize = true };
         preview.Click += async (_, _) => await RunFromUi(false);

@@ -173,9 +173,22 @@ internal static class Program
                 var qbe = new QbeSession<Item>(query, vm.Repository, vm, nav.FlushEditors, () => !nav.HasPendingEditor);
                 using (var dialog = new QBEForm<Item>(qbe))
                 {
-                    dialog.SetFilter(nameof(Item.Description), FilterOperator.StartsWith, "F18");
+                    Require(dialog.QueryGrid.Columns.Count == 2 &&
+                        dialog.QueryGrid.Columns[0].HeaderText == "Column" &&
+                        dialog.QueryGrid.Columns[1].HeaderText == "Value/Condition", "legacy QBE grid layout");
+                    dialog.SetCondition(nameof(Item.Description), "F18*");
                     if (Recording) dialog.Show();
                     await StageAsync(dialog, "QBE criteria", ct);
+                    await dialog.SearchAsync(ct);
+                    Require(dialog.Results.Count == 1 && dialog.Results[0].Id == 1, "legacy condition and authorized preview");
+                    var csv = System.Text.Encoding.UTF8.GetString(dialog.ExportResults(QbeExportFormat.CSV));
+                    Require(csv.Contains("F18 saved") && !csv.Contains("F18 hidden"), "export authorized preview");
+                    var workbook = dialog.ExportResults(QbeExportFormat.Excel);
+                    Require(workbook.Length > 100 && workbook.AsSpan().StartsWith("PK"u8), "XLSX preview export");
+                    dialog.SetFilter(nameof(Item.Description), FilterOperator.StartsWith, "F18");
+                    var preset = dialog.SaveGridRules();
+                    dialog.ClearFilters();
+                    dialog.LoadGridRules(preset);
                     await dialog.SearchAsync(ct);
                     Require(dialog.Results.Count == 1 && dialog.Results[0].Id == 1, "QBE scoped preview");
                     await StageAsync(dialog, "QBE results", ct);
@@ -183,6 +196,8 @@ internal static class Program
                     {
                         dialog.UseQueryBuilder = true;
                         await StageAsync(dialog, "QBE builder", ct);
+                        Require(SelectExportTab(dialog), "QBE Export tab");
+                        await StageAsync(dialog, "QBE export", ct);
                         dialog.UseQueryBuilder = false;
                     }
                     var outcome = await dialog.ApplyAsync(ct);
@@ -221,6 +236,16 @@ internal static class Program
             catch (OperationCanceledException) { }
         }
         finally { File.Delete(db); }
+    }
+
+    private static bool SelectExportTab(Control root)
+    {
+        if (root is TabControl tabs)
+            for (int i = 0; i < tabs.TabPages.Count; i++)
+                if (tabs.TabPages[i].Text == "Export") { tabs.SelectedIndex = i; return true; }
+        foreach (Control child in root.Controls)
+            if (SelectExportTab(child)) return true;
+        return false;
     }
 
     private static IRepositoryFactory Factory(OrmEngine engine, DatabaseOptions options)

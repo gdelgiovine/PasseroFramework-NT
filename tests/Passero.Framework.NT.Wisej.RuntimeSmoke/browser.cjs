@@ -8,10 +8,7 @@ const path = require('node:path');
     // Separate cookie jars and application instances; both run the full integration probe.
     const viewport = { width: 1440, height: 900 };
     for (let i = 0; i < 2; i++) {
-      const options = { viewport };
-      if (i === 0 && process.env.PASSERO_SMOKE_CAPTURE === '1')
-        options.recordVideo = { dir: path.join(process.env.RUNNER_TEMP || '.', 'f17-video'), size: viewport };
-      contexts.push(await browser.newContext(options));
+      contexts.push(await browser.newContext({ viewport }));
     }
     const pages = await Promise.all(contexts.map(c => c.newPage()));
     await Promise.all(pages.map(async (page, i) => {
@@ -20,7 +17,7 @@ const path = require('node:path');
         await page.goto('http://127.0.0.1:5187/Default.html');
         await page.getByRole('button', { name: 'Run F17', exact: true }).click({ timeout: 90000 });
         if (process.env.PASSERO_SMOKE_CAPTURE === '1') {
-          const stages = ['loaded', 'next record', 'pending edit', 'validation error', 'saved', 'QBE criteria', 'QBE results', 'QBE builder'];
+          const stages = ['loaded', 'next record', 'pending edit', 'validation error', 'saved', 'QBE criteria', 'QBE results', 'QBE builder', 'QBE export'];
           for (let n = 0; n < stages.length; n++) {
             const index = String(n + 1).padStart(2, '0');
             await page.getByText('Capture ' + index + ' - ' + stages[n], { exact: true })

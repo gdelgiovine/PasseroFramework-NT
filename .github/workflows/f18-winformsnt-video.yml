@@ -1,22 +1,5 @@
 name: WinForms-NT UI diagnostics (screenshots and video)
 on:
-  pull_request:
-    paths:
-      - 'src/Shared.UI/**'
-      - 'src/Passero.Framework.NT.WinFormsNT/**'
-      - 'tests/Passero.Framework.NT.WinFormsNT.RuntimeSmoke/**'
-      - '.github/workflows/f18-winformsnt-video.yml'
-      - 'scripts/f18-record-video.sh'
-      - 'Directory.Packages.props'
-  push:
-    branches: [main]
-    paths:
-      - 'src/Shared.UI/**'
-      - 'src/Passero.Framework.NT.WinFormsNT/**'
-      - 'tests/Passero.Framework.NT.WinFormsNT.RuntimeSmoke/**'
-      - '.github/workflows/f18-winformsnt-video.yml'
-      - 'scripts/f18-record-video.sh'
-      - 'Directory.Packages.props'
   workflow_dispatch:
 permissions:
   contents: read
