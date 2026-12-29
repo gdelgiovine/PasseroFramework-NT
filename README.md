@@ -70,6 +70,12 @@ The automatic F17 Wisej integration workflow uses two isolated Chromium browser 
 
 ## Version history
 
+### 0.29.3 — F18.2 Dev compatibility audit
+
+- DataNavigator layout follows Dev command order and position indicator, with native Wisej icons and optional host-owned Find/Print/Close actions guarded against pending edits. NT recovery commands remain. The Pubs Find action is integrated into the toolbar.
+- QBEReport separates Sort and report Export tabs from the criteria and the native Preview/Print action. Core, ORM and report engine unchanged.
+- See [compatibility audit and deliberate differences](docs/F18.2-Dev-compatibility.md). Verified on [7d5f7b3](https://github.com/gdelgiovine/PasseroFramework-NT/commit/7d5f7b3ff9ba932b036071a9878fa4f511a8cd6d): all nine workflows passed ([F19 Pubs Wisej runtime](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52488482260), [F21 NuGet packages and consumers](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52488481134), [F12 ReportViewerCore-NT source build](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52488480670), [.NET 10 CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52488480923), [LIVE database integration](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52488480823), [F18 WinForms-NT runtime integration](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52488480684), [F17 Wisej runtime integration](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52488480730), [F04.1 deployment and benchmarks](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52488480662), [F19.1 Pubs reporting integration](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52488480822)); F17 2/2, F18 6/6 and F19.1 10/10 jobs passed. No claim of pixel parity, keyboard shortcut compatibility or embedded viewer equivalence.
+
 ### 0.29.2 — F19.1 Pubs reporting
 
 - Compile and exercise the optional title RDLC in the existing hosts against the pinned report engine.

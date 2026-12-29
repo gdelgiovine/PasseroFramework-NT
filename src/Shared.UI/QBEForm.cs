@@ -30,6 +30,7 @@ public class QBEForm<T> : Form where T : class, new()
     private readonly Button _loadFilters = new() { Text = "Load Filters", AutoSize = true, Visible = false };
     private readonly Label _sortLabel = new() { Text = "Sort", AutoSize = true };
     private readonly TabPage _exportPage = new() { Text = "Export" };
+    private readonly FlowLayoutPanel _previewExportActions = new() { Dock = DockStyle.Top, Height = 48 };
     private readonly ComboBox _exportFormat = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 120 };
     private readonly Button _export = new() { Text = "Export", AutoSize = true, Enabled = false };
     private readonly TabPage _queryGridPage = new() { Text = "Query Criteria" };
@@ -120,7 +121,7 @@ public class QBEForm<T> : Form where T : class, new()
         _split.Panel2.Controls.Add(actions);
         _split.Panel2.Controls.Add(new Label { Text = "Query Manager", Dock = DockStyle.Top, Height = 24 });
 
-        var exportActions = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48 };
+        var exportActions = _previewExportActions;
         foreach (var format in Enum.GetNames<QbeExportFormat>()) _exportFormat.Items.Add(format);
         _exportFormat.SelectedIndex = 0;
         exportActions.Controls.Add(_exportFormat);
@@ -248,6 +249,19 @@ public class QBEForm<T> : Form where T : class, new()
 
     protected virtual IReadOnlyList<Sort>? GetSorts() => _sort.SelectedIndex > 0
         ? [new Sort(_editors[_sort.SelectedIndex - 1].Field.Property, _descending.Checked)] : null;
+
+    /// <summary>Report mode keeps typed criteria and builder, with separate report sort and document export.</summary>
+    protected void ConfigureReportTabs(Control sortControls, Control exportControls)
+    {
+        _apply.Visible = false;
+        _previewExportActions.Visible = false;
+        var sortPage = new TabPage { Text = "Sort" };
+        sortPage.Controls.Add(sortControls);
+        _modes.TabPages.Remove(_exportPage);
+        _modes.TabPages.Add(sortPage);
+        _modes.TabPages.Add(_exportPage);
+        _exportPage.Controls.Add(exportControls);
+    }
 
     protected void HideSingleSort()
     {

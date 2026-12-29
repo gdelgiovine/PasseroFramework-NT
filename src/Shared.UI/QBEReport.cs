@@ -34,7 +34,9 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
     private readonly ComboBox _selectedSort = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 170 };
     private readonly ComboBox _format = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 120 };
     private readonly CheckBox _desc = new() { Text = "Descending", AutoSize = true };
-    private readonly FlowLayoutPanel _reportActions = new() { Dock = DockStyle.Top, Height = 110, WrapContents = true, AutoScroll = true };
+    private readonly FlowLayoutPanel _sortActions = new() { Name = "ReportSortActions", Dock = DockStyle.Fill, WrapContents = true, AutoScroll = true };
+    private readonly FlowLayoutPanel _reportActions = new() { Name = "ReportPreviewActions", Dock = DockStyle.Top, Height = 42, WrapContents = true, AutoScroll = true };
+    private readonly FlowLayoutPanel _exportActions = new() { Name = "ReportExportActions", Dock = DockStyle.Top, Height = 48, WrapContents = true };
     private CancellationTokenSource? _render;
     private readonly ComboBox _previewFormats = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 120 };
     private IReadOnlyList<QbeReportFormat> _previewChoices = [];
@@ -70,8 +72,8 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
         var pdf = report.Formats.ToList().FindIndex(f => f.Name.Equals("PDF", StringComparison.OrdinalIgnoreCase));
         _format.SelectedIndex = Math.Max(0, pdf);
         _reportActions.Controls.Add(new Label { Text = report.Description, AutoSize = true });
-        _reportActions.Controls.Add(_fields);
-        _reportActions.Controls.Add(_desc);
+        _sortActions.Controls.Add(_fields);
+        _sortActions.Controls.Add(_desc);
         AddButton("Add sort", () =>
         {
             if (_fields.SelectedIndex < 0) return;
@@ -79,7 +81,7 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
             if (!_sorts.Any(s => s.Property == property))
                 SetSorts(_sorts.Append(new Sort(property, _desc.Checked)));
         });
-        _reportActions.Controls.Add(_selectedSort);
+        _sortActions.Controls.Add(_selectedSort);
         AddButton("Remove", () =>
         {
             if (_selectedSort.SelectedIndex < 0) return;
@@ -87,7 +89,7 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
         });
         AddButton("Up", () => MoveSort(-1));
         AddButton("Down", () => MoveSort(1));
-        _reportActions.Controls.Add(_format);
+        _exportActions.Controls.Add(_format);
         var preview = new Button { Text = "Preview / Print", AutoSize = true };
         preview.Click += async (_, _) => await RunFromUi(false);
         _previewChoices = report.Formats.Where(f => f.MediaType is "application/pdf" or "text/html").ToArray();
@@ -111,7 +113,8 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
         var export = new Button { Text = "Export", AutoSize = true };
         export.Click += async (_, _) => await RunFromUi(true);
         _reportActions.Controls.Add(preview);
-        _reportActions.Controls.Add(export);
+        _exportActions.Controls.Add(export);
+        ConfigureReportTabs(_sortActions, _exportActions);
         Controls.Add(_reportActions);
     }
 
@@ -123,7 +126,7 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
             try { action(); }
             catch (Exception ex) { LastRenderError = ex; StatusLabel.Text = "Report settings are invalid."; }
         };
-        _reportActions.Controls.Add(b);
+        _sortActions.Controls.Add(b);
     }
 
     public IReadOnlyList<Sort> Sorts => Array.AsReadOnly(_sorts.ToArray());

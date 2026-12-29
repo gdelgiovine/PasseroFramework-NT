@@ -144,11 +144,28 @@ internal static class Program
                 grid.SetBounds(8, 182, 1060, 445);
             }
             var nav = toolbar.Navigator;
+            int hostFind = 0, hostPrint = 0, hostClose = 0;
+            toolbar.ConfigureHostActions(() => hostFind++, () => hostPrint++, () => hostClose++);
+            var layout = toolbar.Controls[0].Controls;
+            var order = layout.Cast<Control>().Select(c => c.Name).ToArray();
+            Require(order.SequenceEqual(new[] { "NavigatorFirst", "NavigatorPrevious", "NavigatorRecordStatus",
+                "NavigatorNext", "NavigatorLast", "NavigatorRefresh", "NavigatorNew", "NavigatorDelete",
+                "NavigatorFind", "NavigatorPrint", "NavigatorUndo", "NavigatorSave", "NavigatorClose",
+                "NavigatorEdit", "NavigatorCancelOperation", "NavigatorReconcile" }), "Dev toolbar order and NT recovery");
             await window.RunAsync(async ct =>
             {
                 await vm.LoadAsync(ct: ct);
                 Require(vm.Count == 2 && vm.ModelItem!.Id == 1 && rowSource.Count == 2 && description.Text == "F18 initial", "row scope and committed binding");
                 Require(!nav.CanExecute(NavigationAction.Delete) && !nav.CanExecute(NavigationAction.New), "deny delete and add");
+                Require(toolbar.TryInvokeHostAction(NavigatorHostAction.Find) && hostFind == 1 &&
+                    toolbar.TryInvokeHostAction(NavigatorHostAction.Print) && hostPrint == 1 &&
+                    toolbar.TryInvokeHostAction(NavigatorHostAction.Close) && hostClose == 1, "host actions route on clean state");
+                using (var multi = new DataNavigatorBar())
+                {
+                    multi.ConfigureHostActions(find: () => hostFind++);
+                    Require(!multi.TryInvokeHostAction(NavigatorHostAction.Find) && hostFind == 1, "no active multi-VM host action");
+                }
+
                 await StageAsync(form, "Loaded / " + engine, ct);
                 await nav.ExecuteWithResultAsync(NavigationAction.Next, ct);
                 Require(vm.ModelItem!.Id == 3 && description.Text == "Other item", "navigate next");
@@ -156,6 +173,11 @@ internal static class Program
                 await nav.ExecuteWithResultAsync(NavigationAction.First, ct);
                 Require(vm.ModelItem!.Id == 1 && description.Text == "F18 initial", "navigate first");
                 idBox.Text = "bad"; description.Text = "F18 saved"; nav.MarkEditorPending();
+                Require(!toolbar.TryInvokeHostAction(NavigatorHostAction.Find) &&
+                    !toolbar.TryInvokeHostAction(NavigatorHostAction.Print) &&
+                    !toolbar.TryInvokeHostAction(NavigatorHostAction.Close) &&
+                    hostFind == 1 && hostPrint == 1 && hostClose == 1, "pending editor blocks host actions");
+
                 await StageAsync(form, "Pending edit", ct);
                 var invalid = await nav.ExecuteWithResultAsync(NavigationAction.Save, ct);
                 Require(invalid.Error is FormatException && validation.HasConversionErrors && error.Text.Length > 0 &&
@@ -212,6 +234,12 @@ internal static class Program
                     parameters: new Dictionary<string, IReadOnlyList<string>> { ["Title"] = new[] { "F18 smoke" } });
                 var presenter = new PreviewProbe();
                 using var reportForm = new QBEReport<Item>(report, presenter);
+                var reportTabs = reportForm.Controls.OfType<SplitContainer>().Single().Panel2.Controls.OfType<TabControl>().Single();
+                Require(reportTabs.TabPages.Cast<TabPage>().Select(t => t.Text)
+                    .SequenceEqual(new[] { "Query Criteria", "Query Builder", "Sort", "Export" }), "report criteria/sort/export tabs");
+                Require(reportTabs.TabPages[2].Controls.Cast<Control>().Any(c => c.Name == "ReportSortActions") &&
+                    reportTabs.TabPages[3].Controls.Cast<Control>().Any(c => c.Name == "ReportExportActions"), "report-specific tab content");
+
                 if (Recording) reportForm.Show();
                 reportForm.SetFilter(nameof(Item.Description), FilterOperator.StartsWith, "F18");
                 await StageAsync(reportForm, "QBE report criteria", ct);
