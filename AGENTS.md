@@ -7,3 +7,4 @@
 
 
 - Demo and tester forms must use partial classes, a paired `*.Designer.cs`, a parameterless constructor calling `InitializeComponent()`, and explicit form/designer project metadata. Keep static controls/layout in the designer; keep runtime data access, binding and event logic in code-behind. Only controls requiring live model/report instances are created at runtime.
+- Designer-backed forms must be physical files in their owning UI project, with explicit platform imports and no platform preprocessor directives in either the form or its designer. Do not link Form/Designer.cs files across projects. Wisej visual projects must expose a Windows designer TFM in Visual Studio while preserving the portable deployment and package target.

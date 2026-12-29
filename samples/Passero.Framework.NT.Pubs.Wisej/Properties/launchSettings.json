@@ -1,0 +1,13 @@
+{
+  "profiles": {
+    "Pubs Wisej": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "launchUrl": "Default.html",
+      "applicationUrl": "http://127.0.0.1:5189",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}

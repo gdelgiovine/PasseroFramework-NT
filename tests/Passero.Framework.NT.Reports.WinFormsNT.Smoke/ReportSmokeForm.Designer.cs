@@ -1,17 +1,18 @@
 using System.Windows.Forms;
 
-namespace Passero.Framework.NT.Reports.WinFormsNT.Smoke;
-
-internal sealed partial class ReportSmokeForm
+namespace Passero.Framework.NT.Reports.WinFormsNT.Smoke
 {
-
-
-    private void InitializeComponent()
+    partial class ReportSmokeForm
     {
-        SuspendLayout();
-        Name = "ReportSmokeForm";
-        Width = 800;
-        Height = 500;
-        ResumeLayout(false);
+
+
+        private void InitializeComponent()
+        {
+            SuspendLayout();
+            Name = "ReportSmokeForm";
+            Width = 800;
+            Height = 500;
+            ResumeLayout(false);
+        }
     }
 }

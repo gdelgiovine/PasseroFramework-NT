@@ -1,14 +1,15 @@
-namespace Passero.Framework.NT.Pubs.WisejHost;
-
-internal sealed partial class PubsInitializationFailedForm
+namespace Passero.Framework.NT.Pubs.WisejHost
 {
-    private void InitializeComponent()
+    partial class PubsInitializationFailedForm
     {
-        SuspendLayout();
-        Name = "PubsInitializationFailedForm";
-        Text = "Pubs initialization failed";
-        Width = 480;
-        Height = 140;
-        ResumeLayout(false);
+        private void InitializeComponent()
+        {
+            SuspendLayout();
+            Name = "PubsInitializationFailedForm";
+            Text = "Pubs initialization failed";
+            Width = 480;
+            Height = 140;
+            ResumeLayout(false);
+        }
     }
 }

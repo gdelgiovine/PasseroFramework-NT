@@ -8,12 +8,13 @@
     <ProjectReference Include="../Passero.Framework.NT.Pubs/Passero.Framework.NT.Pubs.csproj" />
     <ProjectReference Include="../../src/Passero.Framework.NT.WinFormsNT/Passero.Framework.NT.WinFormsNT.csproj" />
     <ProjectReference Condition="'$(EnableRdl)' == 'true'" Include="../../src/Passero.Framework.NT.Reports.WinFormsNT/Passero.Framework.NT.Reports.WinFormsNT.csproj" />
-    <Compile Include="../Shared.Pubs.UI/PubsForm.cs" Link="PubsForm.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="../Shared.Pubs.UI/PubsForm.Designer.cs" Link="PubsForm.Designer.cs" DependentUpon="PubsForm.cs" />
-    <Compile Include="../Shared.Pubs.UI/ReportPreviewForm.cs" Link="ReportPreviewForm.cs" SubType="Form" />
-    <Compile Include="../Shared.Pubs.UI/ReportPreviewForm.Designer.cs" Link="ReportPreviewForm.Designer.cs" DependentUpon="ReportPreviewForm.cs" />
+    <Compile Update="PubsForm.cs" SubType="Form" />
+    <Compile Update="PubsForm.Designer.cs" DependentUpon="PubsForm.cs" />
+    <Compile Update="PubsForm.Reporting.cs" DependentUpon="PubsForm.cs" />
+    <Compile Remove="PubsForm.Reporting.cs" Condition="'$(EnableRdl)' != 'true'" />
+    <Compile Include="../Shared.Pubs.UI/EntityPage.cs" Link="EntityPage.cs" />
+    <Compile Update="ReportPreviewForm.cs" SubType="Form" />
+    <Compile Update="ReportPreviewForm.Designer.cs" DependentUpon="ReportPreviewForm.cs" />
     <None Include="../Shared.Pubs.UI/PubsTitles.rdlc" Link="PubsTitles.rdlc" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     
   </ItemGroup>

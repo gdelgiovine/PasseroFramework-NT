@@ -1,17 +1,18 @@
 using System.Windows.Forms;
 
-namespace Passero.Framework.NT.WinFormsNT.RuntimeSmoke;
-
-internal sealed partial class ReportPreviewForm
+namespace Passero.Framework.NT.WinFormsNT.RuntimeSmoke
 {
-
-
-    private void InitializeComponent()
+    partial class ReportPreviewForm
     {
-        SuspendLayout();
-        Name = "ReportPreviewForm";
-        Width = 900;
-        Height = 600;
-        ResumeLayout(false);
+
+
+        private void InitializeComponent()
+        {
+            SuspendLayout();
+            Name = "ReportPreviewForm";
+            Width = 900;
+            Height = 600;
+            ResumeLayout(false);
+        }
     }
 }

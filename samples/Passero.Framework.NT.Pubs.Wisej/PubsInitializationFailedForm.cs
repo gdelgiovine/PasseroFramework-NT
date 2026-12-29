@@ -1,8 +1,12 @@
 using Wisej.Web;
 
-namespace Passero.Framework.NT.Pubs.WisejHost;
-
-internal sealed partial class PubsInitializationFailedForm : Form
+namespace Passero.Framework.NT.Pubs.WisejHost
 {
-    public PubsInitializationFailedForm() => InitializeComponent();
+    public partial class PubsInitializationFailedForm : Form
+    {
+        public PubsInitializationFailedForm()
+        {
+            InitializeComponent();
+        }
+    }
 }

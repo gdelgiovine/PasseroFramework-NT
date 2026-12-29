@@ -1,8 +1,12 @@
 using System.Windows.Forms;
 
-namespace Passero.Framework.NT.Reports.WinFormsNT.Smoke;
-
-internal sealed partial class ReportSmokeForm : Form
+namespace Passero.Framework.NT.Reports.WinFormsNT.Smoke
 {
-    public ReportSmokeForm() => InitializeComponent();
+    public partial class ReportSmokeForm : Form
+    {
+        public ReportSmokeForm()
+        {
+            InitializeComponent();
+        }
+    }
 }

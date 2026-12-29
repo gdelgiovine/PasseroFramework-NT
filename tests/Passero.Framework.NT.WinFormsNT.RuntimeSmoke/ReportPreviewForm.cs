@@ -1,8 +1,12 @@
 using System.Windows.Forms;
 
-namespace Passero.Framework.NT.WinFormsNT.RuntimeSmoke;
-
-internal sealed partial class ReportPreviewForm : Form
+namespace Passero.Framework.NT.WinFormsNT.RuntimeSmoke
 {
-    public ReportPreviewForm() => InitializeComponent();
+    public partial class ReportPreviewForm : Form
+    {
+        public ReportPreviewForm()
+        {
+            InitializeComponent();
+        }
+    }
 }
