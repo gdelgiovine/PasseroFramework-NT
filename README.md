@@ -70,6 +70,12 @@ The automatic F17 Wisej integration workflow uses two isolated Chromium browser 
 
 ## Version history
 
+### 0.29.3 — F18.2 Dev compatibility audit
+
+- DataNavigator layout follows Dev command order and position indicator, with native Wisej icons and optional host-owned Find/Print/Close actions guarded against pending edits. NT recovery commands remain. The Pubs Find action is integrated into the toolbar.
+- QBEReport separates Sort and report Export tabs from the criteria and the native Preview/Print action. Core, ORM and report engine unchanged.
+- See [compatibility audit and deliberate differences](docs/F18.2-Dev-compatibility.md). CI pending; no claim of pixel parity, keyboard shortcut compatibility or embedded viewer equivalence.
+
 ### 0.29.2 — F19.1 Pubs reporting
 
 - Compile and exercise the optional title RDLC in the existing hosts against the pinned report engine.

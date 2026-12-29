@@ -156,11 +156,28 @@ public static class AppEntry
                 grid.Dock = DockStyle.None; grid.SetBounds(12, 170, 1140, 390);
             }
             var nav = toolbar.Navigator;
+            int hostFind = 0, hostPrint = 0, hostClose = 0;
+            toolbar.ConfigureHostActions(() => hostFind++, () => hostPrint++, () => hostClose++);
+            var layout = toolbar.Controls[0].Controls;
+            var order = layout.Cast<Control>().Select(c => c.Name).ToArray();
+            Require(order.SequenceEqual(new[] { "NavigatorFirst", "NavigatorPrevious", "NavigatorRecordStatus",
+                "NavigatorNext", "NavigatorLast", "NavigatorRefresh", "NavigatorNew", "NavigatorDelete",
+                "NavigatorFind", "NavigatorPrint", "NavigatorUndo", "NavigatorSave", "NavigatorClose",
+                "NavigatorEdit", "NavigatorCancelOperation", "NavigatorReconcile" }), "Dev toolbar order and NT recovery");
             await window.RunAsync(async ct =>
             {
                 await vm.LoadAsync(ct: ct);
                 Require(vm.Count == expectedRows && vm.ModelItem!.Id == 1 && rowSource.Count == expectedRows && description.Text == "F17 initial", "row scope and committed binding");
                 Require(!nav.CanExecute(NavigationAction.Delete), "deny delete");
+                Require(toolbar.TryInvokeHostAction(NavigatorHostAction.Find) && hostFind == 1 &&
+                    toolbar.TryInvokeHostAction(NavigatorHostAction.Print) && hostPrint == 1 &&
+                    toolbar.TryInvokeHostAction(NavigatorHostAction.Close) && hostClose == 1, "host actions route on clean state");
+                using (var multi = new DataNavigatorBar())
+                {
+                    multi.ConfigureHostActions(find: () => hostFind++);
+                    Require(!multi.TryInvokeHostAction(NavigatorHostAction.Find) && hostFind == 1, "no active multi-VM host action");
+                }
+
                 await CaptureAsync("Capture 01 - loaded", ct);
                 if (capture)
                 {
@@ -171,6 +188,11 @@ public static class AppEntry
                     Require(vm.ModelItem!.Id == 1, "first row");
                 }
                 idBox.Text = "bad"; description.Text = "F17 saved"; nav.MarkEditorPending();
+                Require(!toolbar.TryInvokeHostAction(NavigatorHostAction.Find) &&
+                    !toolbar.TryInvokeHostAction(NavigatorHostAction.Print) &&
+                    !toolbar.TryInvokeHostAction(NavigatorHostAction.Close) &&
+                    hostFind == 1 && hostPrint == 1 && hostClose == 1, "pending editor blocks host actions");
+
                 await CaptureAsync("Capture 03 - pending edit", ct);
                 var invalid = await nav.ExecuteWithResultAsync(NavigationAction.Save, ct);
                 Require(invalid.Error is FormatException && validation.HasConversionErrors && error.Text.Length > 0 &&
@@ -227,6 +249,12 @@ public static class AppEntry
                     parameters: new Dictionary<string, IReadOnlyList<string>> { ["Title"] = new[] { "F17 smoke" } });
                 var presenter = new PreviewProbe();
                 using var reportForm = new QBEReport<Item>(report, presenter);
+                var reportTabs = reportForm.Controls.OfType<SplitContainer>().Single().Panel2.Controls.OfType<TabControl>().Single();
+                Require(reportTabs.TabPages.Cast<TabPage>().Select(t => t.Text)
+                    .SequenceEqual(new[] { "Query Criteria", "Query Builder", "Sort", "Export" }), "report criteria/sort/export tabs");
+                Require(reportTabs.TabPages[2].Controls.Cast<Control>().Any(c => c.Name == "ReportSortActions") &&
+                    reportTabs.TabPages[3].Controls.Cast<Control>().Any(c => c.Name == "ReportExportActions"), "report-specific tab content");
+
                 reportForm.SetFilter(nameof(Item.Description), FilterOperator.StartsWith, "F17");
                 var html = await reportForm.RenderAsync(renderer.Formats.Single(f => f.Name == "HTML5"), ct: ct);
                 var content = Encoding.UTF8.GetString(html.Bytes);

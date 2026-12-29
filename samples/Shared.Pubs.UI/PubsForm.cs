@@ -359,9 +359,8 @@ internal sealed class EntityPage<T> : UserControl where T : class, new()
         {
             if (e.RowIndex >= 0) await Nav.SelectPositionAsync(e.RowIndex, _rows.Revision);
         };
-        var qbe = new Button { Text = "QBE search", Dock = DockStyle.Top, Height = 32 };
-        qbe.Click += (_, _) => showQuery(CreateQbe());
-        Controls.Add(grid); Controls.Add(error); Controls.Add(_editor); Controls.Add(qbe); Controls.Add(toolbar);
+        toolbar.ConfigureHostActions(find: () => showQuery(CreateQbe()));
+        Controls.Add(grid); Controls.Add(error); Controls.Add(_editor); Controls.Add(toolbar);
     }
     private TextBox Field(string caption)
     {
