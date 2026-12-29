@@ -9,8 +9,10 @@ using Passero.Framework.NT.WinFormsNT;
 using EditSession = Passero.Framework.NT.WinFormsNT.WinFormsNtEditSession;
 #endif
 #if F19_RDL
+using System.Text;
+#if WISEJ
 using Passero.Framework.NT.Reports;
-#if !WISEJ
+#else
 using Passero.Framework.NT.Reports.WinFormsNT;
 #endif
 #endif
@@ -146,7 +148,7 @@ public sealed class PubsForm : Form
         dialog.Show();
     }
 #if F19_RDL
-    private QBEReport<Title> CreateReport()
+    private QBEReport<Title> CreateReport(IQbeReportPresenter? presenter = null)
     {
         var template = Path.Combine(AppContext.BaseDirectory, "PubsTitles.rdlc");
         var query = QbeQuery<Title>.ForEntity(fields: PubsQueries.Titles, fixedQuery: _titles.Scope);
@@ -154,9 +156,9 @@ public sealed class PubsForm : Form
             new QbeSession<Title>(query, _titles.Vm.Repository), new SsrsReportRenderer(),
             parameters: new Dictionary<string, IReadOnlyList<string>> { ["Title"] = new[] { "Pubs titles catalogue" } });
 #if WISEJ
-        return new QBEReport<Title>(report, new WisejReportPresenter());
+        return new QBEReport<Title>(report, presenter ?? new WisejReportPresenter());
 #else
-        return new QBEReport<Title>(report, new SsrsReportPresenter());
+        return new QBEReport<Title>(report, presenter ?? new SsrsReportPresenter());
 #endif
     }
 #endif
@@ -173,6 +175,9 @@ public sealed class PubsForm : Form
         }
         await _titles.LoadAsync(PubsQueries.ForPublisher("0736"));
         Require(_titles.Vm.Count == 2, "publisher detail");
+#if F19_RDL
+        await ExerciseReportAsync();
+#endif
         await _sales.LoadAsync(PubsQueries.ForTitle("BU1032"));
         Require(_sales.Vm.Count == 2, "sale detail");
         await _publishers.Nav.ExecuteAsync(NavigationAction.New);
@@ -199,8 +204,106 @@ public sealed class PubsForm : Form
         await readVm.LoadAsync();
         Require(readVm.Count == 4 && !readVm.CanExecute(ViewModelCommand.AddNew) && !readVm.CanAccess(DataOperation.Delete), "reader policy");
         await LoadAllAsync();
-        SetStatus("PASS F19 " + _engine); Console.WriteLine(_status.Text);
+#if F19_RDL
+        SetStatus("PASS F19 RDL " + _engine);
+#else
+        SetStatus("PASS F19 " + _engine);
+#endif
+        Console.WriteLine(_status.Text);
     }
+#if F19_RDL
+    private async Task ExerciseReportAsync()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var ct = timeout.Token;
+        var renderer = new SsrsReportRenderer();
+        var presenter = new ReportProbe();
+        using var report = CreateReport(presenter);
+        var htmlFormat = renderer.Formats.Single(f => f.Name == "HTML5");
+        var scoped = await report.RenderAsync(htmlFormat, ct: ct);
+        var scopedText = Encoding.UTF8.GetString(scoped.Bytes);
+        Require(scoped.Request.DataSets["Items"].Count == 2 &&
+            scopedText.Contains("Business data essentials") &&
+            scopedText.Contains("Practical database design") &&
+            !scopedText.Contains("Modern application architecture") &&
+            !scopedText.Contains("Understanding organizations"), "report publisher scope");
+        report.SetFilter(nameof(Title.title_id), FilterOperator.Equal, "BU1032");
+        var html = await report.RenderAsync(htmlFormat, ct: ct);
+        var text = Encoding.UTF8.GetString(html.Bytes);
+        Require(html.Request.DataSets["Items"].Count == 1 &&
+            text.Contains("Business data essentials") &&
+            !text.Contains("Practical database design") &&
+            !text.Contains("Modern application architecture"), "report QBE scope");
+        var rows = (IReadOnlyList<Title>)html.Request.DataSets["Items"].Rows;
+        Require(rows.Single().title_id == "BU1032" && rows[0].Qty == 120 &&
+            rows[0].Total == 2398.80m, "report typed computed values");
+        var pdf = await report.RenderAsync(QbeReportFormat.Pdf, ct: ct);
+        Require(pdf.Bytes.AsSpan().StartsWith("%PDF-"u8) &&
+            pdf.Request.DataSets["Items"].Count == 1, "report PDF");
+#if WISEJ
+        Require(presenter.Count == 3, "Wisej native HTML/PDF preview controls");
+#else
+        await report.PreviewAsync(ct);
+        Require(report.LastNativePreview?.DataSets["Items"].Count == 1 &&
+            report.LastOutput is null && presenter.NativeCount == 1 &&
+            presenter.Count == 3, "WinForms-NT native report preview");
+#endif
+        Require(_titles.Vm.Count == 2, "report must not change target ViewModel");
+        Console.WriteLine("PASS F19 reporting scope, HTML, PDF and native preview " + _engine);
+    }
+
+#if WISEJ
+    private sealed class ReportProbe : IQbeReportPresenter
+    {
+        public int Count { get; private set; }
+        public Task PresentAsync(QbeReportOutput output, bool export, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            using var preview = new WisejReportPresenter().CreatePreview(output);
+            Require(!export && preview.Controls.Count == 1 &&
+                (output.Request.Format == QbeReportFormat.Pdf ? preview.Controls[0] is PdfViewer : preview.Controls[0] is HtmlPanel),
+                "Wisej report preview control");
+            preview.Show();
+            preview.Close();
+            Count++;
+            return Task.CompletedTask;
+        }
+    }
+#else
+    private sealed class ReportProbe : IQbeNativeReportPresenter
+    {
+        public int Count { get; private set; }
+        public int NativeCount { get; private set; }
+        public Task PresentAsync(QbeReportOutput output, bool export, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            Require(!export, "report preview probe");
+            Count++;
+            return Task.CompletedTask;
+        }
+
+        public async Task PresentNativeAsync(QbeReportRequest request, CancellationToken ct)
+        {
+            Require(request.DataSets["Items"].Count == 1, "native report dataset");
+            using var preview = new Form { Text = request.Name, Width = 900, Height = 600 };
+            using var viewer = SsrsReportPresenter.CreateViewer(request, ct);
+            Exception? error = null;
+            var rendered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            viewer.RenderingComplete += (_, e) => { error = e.Exception; rendered.TrySetResult(); };
+            viewer.ReportError += (_, e) => { error = e.Exception; e.Handled = true; rendered.TrySetResult(); };
+            preview.Controls.Add(viewer);
+            preview.Show();
+            viewer.RefreshReport();
+            await rendered.Task.WaitAsync(TimeSpan.FromSeconds(60), ct);
+            ct.ThrowIfCancellationRequested();
+            if (error is not null) throw new InvalidOperationException("Native Pubs report rendering failed.", error);
+            Require(viewer.GetTotalPages() > 0, "native report pages");
+            preview.Close();
+            NativeCount++;
+        }
+    }
+#endif
+#endif
     private static void Require(bool ok, string step) { if (!ok) throw new InvalidOperationException("F19: " + step); }
     private async void Closing(object? sender, FormClosingEventArgs e)
     {

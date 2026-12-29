@@ -1,0 +1,92 @@
+name: F19.1 Pubs reporting integration
+on:
+  pull_request:
+    paths:
+      - 'samples/**'
+      - 'src/**'
+      - 'scripts/f19-pubs-wisej.mjs'
+      - '.github/workflows/f19-pubs-report.yml'
+      - 'Directory.*.props'
+  push:
+    branches: [main]
+    paths:
+      - 'samples/**'
+      - 'src/**'
+      - 'scripts/f19-pubs-wisej.mjs'
+      - '.github/workflows/f19-pubs-report.yml'
+      - 'Directory.*.props'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        orm: [Dapper, EF]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/checkout@v4
+        with:
+          repository: gdelgiovine/ReportViewerCore-NT
+          ref: 391bf9a74f7ccfa4f1d5c9fd1add16461cf49de4
+          path: .external-reportviewer
+          persist-credentials: false
+      - name: Isolate upstream MSBuild configuration
+        shell: pwsh
+        run: Move-Item .external-reportviewer "$env:RUNNER_TEMP/ReportViewerCore-NT"
+      - name: Exercise Pubs with native WinForms-NT reporting
+        shell: pwsh
+        env:
+          WINFORMS_NT_PLATFORM: headless
+          PASSERO_PUBS_ORM: ${{ matrix.orm }}
+        run: |
+          $smokeArgs = @('--smoke', '--require-report')
+          if ($env:PASSERO_PUBS_ORM -eq 'EF') { $smokeArgs += '--ef' }
+          dotnet run --project samples/Passero.Framework.NT.Pubs.WinFormsNT -c Release -p:EnableRdl=true "-p:ReportViewerCoreRoot=$env:RUNNER_TEMP/ReportViewerCore-NT" -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false -- @smokeArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+        orm: [Dapper, EF]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      PASSERO_PUBS_ORM: ${{ matrix.orm }}
+      PASSERO_PUBS_SMOKE: '1'
+      PASSERO_PUBS_REPORT: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/checkout@v4
+        with:
+          repository: gdelgiovine/ReportViewerCore-NT
+          ref: 391bf9a74f7ccfa4f1d5c9fd1add16461cf49de4
+          path: .external-reportviewer
+          persist-credentials: false
+      - name: Isolate upstream MSBuild configuration
+        shell: pwsh
+        run: Move-Item .external-reportviewer "$env:RUNNER_TEMP/ReportViewerCore-NT"
+      - name: Build Pubs Wisej with RDL
+        shell: pwsh
+        run: |
+          dotnet build samples/Passero.Framework.NT.Pubs.Wisej -c Release -p:EnableRdl=true "-p:ReportViewerCoreRoot=$env:RUNNER_TEMP/ReportViewerCore-NT" -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - run: |
+          npm install --no-save playwright@1.58.2
+          npx playwright install chromium
+      - name: Exercise actual Wisej runtime with reporting
+        run: node scripts/f19-pubs-wisej.mjs
