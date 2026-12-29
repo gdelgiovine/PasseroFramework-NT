@@ -31,7 +31,7 @@ jobs:
           if [[ "$status" != 0 ]]; then exit "$status"; fi
           dotnet package list --project PasseroFramework-NT.slnx --no-restore --vulnerable --include-transitive --format json --output-version 1 > "$audit/vulnerable.json"
           python3 scripts/audit-nuget.py report vulnerable "$audit/vulnerable.json"
-          dotnet package list --project PasseroFramework-NT.slnx --no-restore --outdated --highest-patch --include-transitive --format json --output-version 1 > "$audit/patch-candidates.json"
+          dotnet package list --project PasseroFramework-NT.slnx --no-restore --outdated --highest-patch --config "$audit/NuGet.Config" --format json --output-version 1 > "$audit/patch-candidates.json" || { cat "$audit/patch-candidates.json"; exit 1; }
           python3 scripts/audit-nuget.py report outdated "$audit/patch-candidates.json"
           python3 scripts/audit-nuget.py inventory --solution PasseroFramework-NT.slnx --output "$audit/solution-inventory.json"
       - name: Build and pack the seven separate libraries
