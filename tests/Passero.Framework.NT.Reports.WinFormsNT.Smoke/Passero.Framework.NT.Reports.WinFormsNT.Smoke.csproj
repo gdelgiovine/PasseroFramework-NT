@@ -1,6 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><IsPackable>false</IsPackable></PropertyGroup>
   <ItemGroup>
+    <Compile Update="ReportSmokeForm.cs" SubType="Form" />
+    <Compile Update="ReportSmokeForm.Designer.cs" DependentUpon="ReportSmokeForm.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Passero.Framework.NT.Reports.WinFormsNT/Passero.Framework.NT.Reports.WinFormsNT.csproj" />
   </ItemGroup>
 </Project>
+

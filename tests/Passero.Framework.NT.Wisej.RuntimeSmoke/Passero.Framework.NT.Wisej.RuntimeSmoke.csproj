@@ -5,6 +5,10 @@
     <DefineConstants Condition="'$(EnableRdl)' == 'true'">$(DefineConstants);F17_RDL</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Update="RuntimeSmokeForm.cs" SubType="Form" />
+    <Compile Update="RuntimeSmokeForm.Designer.cs" DependentUpon="RuntimeSmokeForm.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Passero.Framework.NT.Wisej/Passero.Framework.NT.Wisej.csproj" />
     <ProjectReference Include="../../src/Passero.Framework.NT.Dapper/Passero.Framework.NT.Dapper.csproj" />
     <ProjectReference Include="../../src/Passero.Framework.NT.EntityFramework/Passero.Framework.NT.EntityFramework.csproj" />

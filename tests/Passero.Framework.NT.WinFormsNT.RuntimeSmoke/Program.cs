@@ -54,7 +54,9 @@ internal static class Program
             AppContext.SetSwitch("ReportViewerCore.NT.ManagedTextLayout", true);
 #endif
         if (!Recording) Application.SetPlatform(new HeadlessPlatform(new Size(1200, 800)));
-        using var form = new Form { Text = "F18 WinForms-NT runtime", Width = 1100, Height = 700, StartPosition = FormStartPosition.CenterScreen };
+        using var form = new RuntimeSmokeForm();
+        form.Editor.Visible = false;
+        form.Grid.Visible = false;
         form.Show();
         var previous = SynchronizationContext.Current;
         // The fixture pumps continuations on the same thread that owns the controls.
@@ -88,7 +90,7 @@ internal static class Program
         }
     }
 
-    private static async Task ExerciseAsync(Form form, OrmEngine engine)
+    private static async Task ExerciseAsync(RuntimeSmokeForm form, OrmEngine engine)
     {
         var db = Path.Combine(Path.GetTempPath(), $"passero-f18-{Guid.NewGuid():N}.db");
         var options = new DatabaseOptions(DatabaseProvider.Sqlite, $"Data Source={db};Pooling=False");
@@ -112,17 +114,17 @@ internal static class Program
             await using var window = WinFormsNtEditSession.OpenAuthenticated(principal, new ScopePolicy(),
                 authorization => Factory(engine, options with { Authorization = authorization }), tenantClaimType: "tenant");
             var vm = window.Session.CreateViewModel<Item>();
-            var idBox = new TextBox { Width = 120 };
-            var description = new TextBox { Width = 260 };
-            var error = new Label { AutoSize = true };
-            var editor = window.Own(new FlowLayoutPanel { Dock = DockStyle.Top, Height = 64 });
-            editor.Controls.Add(idBox); editor.Controls.Add(description); editor.Controls.Add(error);
-            form.Controls.Add(editor);
+            var idBox = form.IdBox;
+            var description = form.DescriptionBox;
+            var error = form.ErrorLabel;
+            var editor = form.Editor;
+            error.Text = "";
+            editor.Visible = true;
             var rowSource = window.Own(new BindingSource());
             var rows = window.Own(new CommittedRowsBinding<Item>(vm, rowSource));
-            var grid = window.Own(new DataGridView { Dock = DockStyle.Fill, ReadOnly = true, AutoGenerateColumns = true });
+            var grid = form.Grid;
             grid.DataSource = rowSource;
-            form.Controls.Add(grid);
+            grid.Visible = true;
             var validation = window.Own(new ValidationAdapter<Item>(vm));
             validation.BindSummary(message => error.Text = message);
             var fields = window.Own(new DirectBindingAdapter<Item>(vm));
@@ -253,6 +255,7 @@ internal static class Program
                 Require(pdf.Bytes.AsSpan().StartsWith("%PDF-"u8) && presenter.Exports == 2, "scoped report PDF");
 #endif
             });
+            grid.DataSource = null;
             await window.DisposeAsync();
             Require(vm.IsDisposed && window.IsClosing, "window teardown");
             await using var second = WinFormsNtEditSession.OpenAuthenticated(principal, new ScopePolicy(),
@@ -263,7 +266,13 @@ internal static class Program
             try { await pending; throw new InvalidOperationException("F18 missing close cancellation"); }
             catch (OperationCanceledException) { }
         }
-        finally { File.Delete(db); }
+        finally
+        {
+            form.Grid.DataSource = null;
+            form.Grid.Visible = false;
+            form.Editor.Visible = false;
+            File.Delete(db);
+        }
     }
 
     private static bool SelectExportTab(Control root)
@@ -301,7 +310,7 @@ internal static class Program
         public async Task PresentNativeAsync(QbeReportRequest request, CancellationToken ct)
         {
             Require(request.DataSets["Items"].Count == 1, "native viewer scoped dataset");
-            using var preview = new Form { Text = request.Name, Width = 900, Height = 600 };
+            using var preview = new ReportPreviewForm() { Text = request.Name };
             using var viewer = SsrsReportPresenter.CreateViewer(request, ct);
             Exception? error = null;
             var rendered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -339,3 +348,4 @@ internal sealed class ScopePolicy : IDataAuthorizationPolicy
         => identity.TenantId == "7" && model == typeof(Item) && operation is DataOperation.Read or DataOperation.Update
             ? new(false, [new RowScope(nameof(Item.TenantId), 7)]) : null;
 }
+
