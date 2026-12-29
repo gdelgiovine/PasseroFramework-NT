@@ -1,0 +1,67 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Drawing;
+using System.Windows.Forms;
+using System.Windows.Forms.Platform.Headless;
+
+namespace Passero.Framework.NT.PasseroDemo.WinFormsNTHost;
+
+internal static class Program
+{
+    [STAThread]
+    public static void Main(string[] args)
+    {
+        bool smoke = args.Contains("--smoke"), reader = args.Contains("--reader");
+        var engine = args.Contains("--ef") ? OrmEngine.EntityFrameworkCore : OrmEngine.Dapper;
+        if (smoke) Application.SetPlatform(new HeadlessPlatform(new Size(1400, 900)));
+        using var launcher = new LauncherForm(engine, reader, smoke);
+        if (!smoke) { Application.Run(launcher); return; }
+
+        launcher.Show();
+        var previous = SynchronizationContext.Current;
+        var pump = new PumpContext();
+        SynchronizationContext.SetSynchronizationContext(pump);
+        try
+        {
+            var task = ExerciseAsync(engine, reader);
+            var timer = Stopwatch.StartNew();
+            while (!task.IsCompleted && timer.Elapsed < TimeSpan.FromMinutes(3))
+            {
+                Application.DoEvents(); pump.Drain(); Thread.Sleep(10);
+            }
+            if (!task.IsCompleted) throw new TimeoutException("PasseroDemo runtime smoke timed out.");
+            task.GetAwaiter().GetResult();
+        }
+        finally { SynchronizationContext.SetSynchronizationContext(previous); launcher.Close(); }
+    }
+
+    private static async Task ExerciseAsync(OrmEngine engine, bool reader)
+    {
+        using (var form = await PublisherForm.OpenAsync(engine, reader, true))
+        {
+            bool closed = false;
+            form.FormClosed += (_, _) => closed = true;
+            await form.RunSmokeAsync();
+            await form.RequestCloseAsync(false);
+            if (!closed) throw new InvalidOperationException("Publisher editor did not close.");
+            Console.WriteLine("PASS Publishers");
+        }
+        using (var form = await AuthorForm.OpenAsync(engine, reader, true))
+        {
+            bool closed = false;
+            form.FormClosed += (_, _) => closed = true;
+            await form.RunSmokeAsync();
+            await form.RequestCloseAsync(false);
+            if (!closed) throw new InvalidOperationException("Author editor did not close.");
+            Console.WriteLine("PASS Authors");
+        }
+        Console.WriteLine($"PASS PasseroDemo WinForms-NT {engine} reader={reader}");
+    }
+
+    private sealed class PumpContext : SynchronizationContext
+    {
+        private readonly ConcurrentQueue<(SendOrPostCallback Callback, object? State)> _queue = new();
+        public override void Post(SendOrPostCallback callback, object? state) => _queue.Enqueue((callback, state));
+        public void Drain() { while (_queue.TryDequeue(out var work)) work.Callback(work.State); }
+    }
+}

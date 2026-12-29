@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Passero.Framework.NT.PasseroDemo.Fixtures/Passero.Framework.NT.PasseroDemo.Fixtures.csproj" />
+    <ProjectReference Include="../../src/Passero.Framework.NT.WinFormsNT/Passero.Framework.NT.WinFormsNT.csproj" />
+    <Compile Include="../Shared.PasseroDemo.UI/CrudPage.cs" Link="CrudPage.cs" />
+    <Compile Update="LauncherForm.cs" SubType="Form" />
+    <Compile Update="LauncherForm.Designer.cs" DependentUpon="LauncherForm.cs" />
+    <Compile Update="PublisherForm.cs" SubType="Form" />
+    <Compile Update="PublisherForm.Designer.cs" DependentUpon="PublisherForm.cs" />
+    <Compile Update="AuthorForm.cs" SubType="Form" />
+    <Compile Update="AuthorForm.Designer.cs" DependentUpon="AuthorForm.cs" />
+  </ItemGroup>
+</Project>

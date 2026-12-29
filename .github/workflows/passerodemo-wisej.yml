@@ -1,0 +1,49 @@
+name: PasseroDemo Wisej CRUD
+on:
+  pull_request:
+    paths:
+      - 'samples/**'
+      - 'src/**'
+      - '.github/workflows/passerodemo-wisej.yml'
+      - 'Directory.*.props'
+  push:
+    branches: [main]
+    paths:
+      - 'samples/**'
+      - 'src/**'
+      - '.github/workflows/passerodemo-wisej.yml'
+      - 'Directory.*.props'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+        orm: [Dapper, EF]
+        reader: ['0', '1']
+    env:
+      PASSERO_DEMO_ORM: ${{ matrix.orm }}
+      PASSERO_DEMO_SMOKE: '1'
+      PASSERO_DEMO_READER: ${{ matrix.reader }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: dotnet build samples/Passero.Framework.NT.PasseroDemo.Wisej -c Release
+      - run: |
+          npm install --no-save playwright@1.58.2
+          npx playwright install chromium
+      - name: Compile Windows designer target
+        if: runner.os == 'Windows'
+        run: dotnet build samples/Passero.Framework.NT.PasseroDemo.Wisej -c Release -p:PasseroWisejDesigner=true -f net10.0-windows
+      - name: Exercise actual Wisej runtime
+        run: node scripts/passerodemo-wisej.mjs

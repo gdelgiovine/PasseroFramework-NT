@@ -1,0 +1,42 @@
+using System.Windows.Forms;
+
+namespace Passero.Framework.NT.PasseroDemo.WinFormsNTHost;
+
+public partial class LauncherForm : Form
+{
+    private OrmEngine _engine;
+    private bool _reader, _smoke, _opening;
+    private Form? _child;
+
+    public LauncherForm() => InitializeComponent();
+
+    public LauncherForm(OrmEngine engine, bool reader, bool smoke) : this()
+    {
+        _engine = engine; _reader = reader; _smoke = smoke;
+        Text = "PasseroDemo | " + engine + (reader ? " | Reader" : " | Editor");
+        FormClosing += (_, e) => { if (_opening || _child is not null) e.Cancel = true; };
+    }
+
+    private async void PublishersClick(object? sender, EventArgs e)
+        => await OpenAsync(() => PublisherForm.OpenAsync(_engine, _reader, _smoke));
+
+    private async void AuthorsClick(object? sender, EventArgs e)
+        => await OpenAsync(() => AuthorForm.OpenAsync(_engine, _reader, _smoke));
+
+    private async Task OpenAsync<TForm>(Func<Task<TForm>> open) where TForm : Form
+    {
+        if (_opening || _child is not null) return;
+        _opening = true;
+        status.Text = "";
+        SetButtons(false);
+        try
+        {
+            _child = await open();
+            _child.FormClosed += (_, _) => { _child = null; SetButtons(true); };
+        }
+        catch (Exception ex) { status.Text = "Error: " + ex.Message; Console.Error.WriteLine(ex); SetButtons(true); }
+        finally { _opening = false; }
+    }
+
+    private void SetButtons(bool enabled) => publishersButton.Enabled = authorsButton.Enabled = enabled;
+}
