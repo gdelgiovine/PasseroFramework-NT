@@ -70,6 +70,12 @@ The automatic F17 Wisej integration workflow uses two isolated Chromium browser 
 
 ## Version history
 
+### 0.31.0 — Demo and tester designer convention (UI-only follow-up)
+
+- Pubs (Wisej.NET and WinForms-NT), F17/F18 runtime testers and the native ReportViewer smoke/preview shells use partial forms, parameterless constructors and paired `*.Designer.cs` files with `InitializeComponent()`. The linked Pubs designer is shared across both hosts. Static controls, columns and layout are declared in the designer; ORM/session initialization, binding, validation, event logic and runtime-only generic navigator/report viewer creation remain in code-behind.
+- Visual Studio project metadata explicitly associates each designer file with its form. No package version change or F21.2 work.
+- Validation: source structure checked locally; .NET/runtime CI and interactive Visual Studio designer validation pending.
+
 ### 0.31.0 — F21.1 NuGet and dependency audit
 
 - Audit the resolved solution and isolated package consumers for direct/transitive vulnerabilities; fail on missing advisory data, high or critical findings. Inventory resolved versions and third-party license metadata.
@@ -892,5 +898,6 @@ Use a new empty disposable database only. The suite creates tables and clears it
 own rows between engines; it is not intended for any production or shared database.
 No production credentials or external database services are required. The CI
 removes containers and volumes even after a failure.
+
 
 

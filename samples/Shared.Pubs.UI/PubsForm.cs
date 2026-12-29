@@ -19,26 +19,24 @@ using Passero.Framework.NT.Reports.WinFormsNT;
 
 namespace Passero.Framework.NT.Pubs;
 
-public sealed class PubsForm : Form
+public sealed partial class PubsForm : Form
 {
-    private readonly PubsDatabase _db;
-    private readonly EditSession _window;
+    private readonly PubsDatabase _db = null!;
+    private readonly EditSession _window = null!;
     private readonly OrmEngine _engine;
     private readonly bool _readOnly;
-    private readonly EntityPage<Publisher> _publishers;
-    private readonly EntityPage<Title> _titles;
-    private readonly EntityPage<Sale> _sales;
-    private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
-    private readonly Label _status = new() { AutoSize = true, Text = "Loading catalogue..." };
-    private readonly FlowLayoutPanel _actions = new() { Dock = DockStyle.Top, Height = 68 };
+    private readonly EntityPage<Publisher> _publishers = null!;
+    private readonly EntityPage<Title> _titles = null!;
+    private readonly EntityPage<Sale> _sales = null!;
     private Form? _dialog;
     private bool _ready, _busy, _closing;
 
-    public PubsForm(PubsDatabase db, OrmEngine engine, bool readOnly, bool smoke = false)
+    public PubsForm() => InitializeComponent();
+
+    public PubsForm(PubsDatabase db, OrmEngine engine, bool readOnly, bool smoke = false) : this()
     {
         _db = db; _engine = engine; _readOnly = readOnly;
         Text = "PasseroFramework-NT | Pubs | " + engine + (readOnly ? " | Reader" : " | Editor");
-        Width = 1120; Height = 740;
 #if WISEJ
         // Keep the entire fixture below the Wisej startup notification area,
         // following the already validated F17 real-browser host layout.
@@ -50,70 +48,69 @@ public sealed class PubsForm : Form
         }
 #endif
         _window = EditSession.OpenAuthenticated(DemoPolicy.Principal(readOnly), new DemoPolicy(), a => db.Factory(engine, a));
-        _publishers = new(_window, PubsQueries.Publishers, readOnly, ShowQbe, SetStatus);
-        _titles = new(_window, PubsQueries.Titles, readOnly, ShowQbe, SetStatus);
-        _sales = new(_window, PubsQueries.Sales, readOnly, ShowQbe, SetStatus);
-        _publishers.TextField("Publisher ID", p => p.pub_id, (p,v) => p.pub_id = v);
-        _publishers.TextField("Name", p => p.pub_name, (p,v) => p.pub_name = v);
-        _publishers.TextField("City", p => p.city, (p,v) => p.city = v);
-        _publishers.TextField("State", p => p.state, (p,v) => p.state = v);
-        _publishers.TextField("Country", p => p.country, (p,v) => p.country = v);
-        _titles.TextField("Title ID", p => p.title_id, (p,v) => p.title_id = v);
-        _titles.TextField("Title", p => p.title, (p,v) => p.title = v);
-        _titles.TextField("Publisher ID", p => p.pub_id, (p,v) => p.pub_id = v);
-        _titles.TextField("Category", p => p.type, (p,v) => p.type = v);
-        _titles.NumberField(nameof(Title.price), "Price", p => p.price, (p,v) => p.price = v, decimal.Parse);
-        _titles.NumberField(nameof(Title.ytd_sales), "YTD sales", p => p.ytd_sales, (p,v) => p.ytd_sales = v, int.Parse);
-        _sales.TextField("Store ID", p => p.stor_id, (p,v) => p.stor_id = v);
-        _sales.TextField("Order", p => p.ord_num, (p,v) => p.ord_num = v);
-        _sales.TextField("Title ID", p => p.title_id, (p,v) => p.title_id = v);
-        _sales.NumberField(nameof(Sale.qty), "Quantity", p => p.qty, (p,v) => p.qty = v, int.Parse);
-        _sales.TextField("Terms", p => p.payterms, (p,v) => p.payterms = v);
-        AddPage("Publishers", _publishers); AddPage("Titles", _titles); AddPage("Sales", _sales);
-        ButtonAction("Titles of publisher", async () =>
-        {
-            var id = _publishers.Vm.ModelItem?.pub_id ?? throw new InvalidOperationException("Select a publisher.");
-            await _titles.LoadAsync(PubsQueries.ForPublisher(id)); _tabs.SelectedIndex = 1;
-            SetStatus("Titles for publisher " + id);
-        });
-        ButtonAction("Sales of title", async () =>
-        {
-            var id = _titles.Vm.ModelItem?.title_id ?? throw new InvalidOperationException("Select a title.");
-            await _sales.LoadAsync(PubsQueries.ForTitle(id)); _tabs.SelectedIndex = 2;
-            SetStatus("Sales for title " + id);
-        });
-        ButtonAction("All records", async () => { await LoadAllAsync(); SetStatus("All records"); });
-        if (!readOnly)
-            ButtonAction("Add catalogue (transaction)", async () => { var id = await PubsQueries.AddCatalogAsync(_window.Session); await LoadAllAsync(); SetStatus("Committed publisher, title and sale: " + id); });
-#if F19_RDL
-        ButtonAction("Titles report", () => { OpenDialog(CreateReport()); return Task.CompletedTask; });
+        _publishers = new(_window, PubsQueries.Publishers, readOnly, ShowQbe, SetStatus, _publishersTab, _publishersGrid, _publishersError);
+        _titles = new(_window, PubsQueries.Titles, readOnly, ShowQbe, SetStatus, _titlesTab, _titlesGrid, _titlesError);
+        _sales = new(_window, PubsQueries.Sales, readOnly, ShowQbe, SetStatus, _salesTab, _salesGrid, _salesError);
+        _publishers.TextField(_publishersPublisherIdBox, "Publisher ID", p => p.pub_id, (p,v) => p.pub_id = v);
+        _publishers.TextField(_publishersNameBox, "Name", p => p.pub_name, (p,v) => p.pub_name = v);
+        _publishers.TextField(_publishersCityBox, "City", p => p.city, (p,v) => p.city = v);
+        _publishers.TextField(_publishersStateBox, "State", p => p.state, (p,v) => p.state = v);
+        _publishers.TextField(_publishersCountryBox, "Country", p => p.country, (p,v) => p.country = v);
+        _titles.TextField(_titlesTitleIdBox, "Title ID", p => p.title_id, (p,v) => p.title_id = v);
+        _titles.TextField(_titlesTitleBox, "Title", p => p.title, (p,v) => p.title = v);
+        _titles.TextField(_titlesPublisherIdBox, "Publisher ID", p => p.pub_id, (p,v) => p.pub_id = v);
+        _titles.TextField(_titlesCategoryBox, "Category", p => p.type, (p,v) => p.type = v);
+        _titles.NumberField(nameof(Title.price), _titlesPriceBox, "Price", p => p.price, (p,v) => p.price = v, decimal.Parse);
+        _titles.NumberField(nameof(Title.ytd_sales), _titlesYtdSalesBox, "YTD sales", p => p.ytd_sales, (p,v) => p.ytd_sales = v, int.Parse);
+        _sales.TextField(_salesStoreIdBox, "Store ID", p => p.stor_id, (p,v) => p.stor_id = v);
+        _sales.TextField(_salesOrderBox, "Order", p => p.ord_num, (p,v) => p.ord_num = v);
+        _sales.TextField(_salesTitleIdBox, "Title ID", p => p.title_id, (p,v) => p.title_id = v);
+        _sales.NumberField(nameof(Sale.qty), _salesQuantityBox, "Quantity", p => p.qty, (p,v) => p.qty = v, int.Parse);
+        _sales.TextField(_salesTermsBox, "Terms", p => p.payterms, (p,v) => p.payterms = v);
+        _addCatalogue.Visible = !readOnly;
+#if !F19_RDL
+        _titlesReport.Visible = false;
 #endif
-        Controls.Add(_tabs); Controls.Add(_actions);
-        if (smoke)
-        {
-            // Reserve a distinct footer for the actual test action and result.
-            var testActions = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 52 };
-            AddAction(testActions, "Run F19 test", RunSmokeAsync);
-            testActions.Controls.Add(_status);
-            Controls.Add(testActions);
-        }
-        else _actions.Controls.Add(_status);
+        _testActions.Visible = smoke;
+        _normalStatus.Visible = !smoke;
         FormClosing += Closing;
     }
 
-    private void AddPage(string caption, Control content)
+    private void SetStatus(string text)
     {
-        var page = new TabPage { Text = caption }; page.Controls.Add(content);
-        _tabs.TabPages.Add(page);
+        _status.Text = text;
+        _normalStatus.Text = text;
     }
-    private void SetStatus(string text) => _status.Text = text;
-    private void ButtonAction(string caption, Func<Task> work) => AddAction(_actions, caption, work);
-    private void AddAction(FlowLayoutPanel panel, string caption, Func<Task> work)
+
+    private async void TitlesOfPublisherClick(object? sender, EventArgs e) => await RunAsync(async () =>
     {
-        var b = new Button { Text = caption, AutoSize = true };
-        b.Click += async (_, _) => await RunAsync(work);
-        panel.Controls.Add(b);
+        var id = _publishers.Vm.ModelItem?.pub_id ?? throw new InvalidOperationException("Select a publisher.");
+        await _titles.LoadAsync(PubsQueries.ForPublisher(id)); _tabs.SelectedIndex = 1;
+        SetStatus("Titles for publisher " + id);
+    });
+
+    private async void SalesOfTitleClick(object? sender, EventArgs e) => await RunAsync(async () =>
+    {
+        var id = _titles.Vm.ModelItem?.title_id ?? throw new InvalidOperationException("Select a title.");
+        await _sales.LoadAsync(PubsQueries.ForTitle(id)); _tabs.SelectedIndex = 2;
+        SetStatus("Sales for title " + id);
+    });
+
+    private async void AllRecordsClick(object? sender, EventArgs e) =>
+        await RunAsync(async () => { await LoadAllAsync(); SetStatus("All records"); });
+
+    private async void AddCatalogueClick(object? sender, EventArgs e) =>
+        await RunAsync(async () => { var id = await PubsQueries.AddCatalogAsync(_window.Session); await LoadAllAsync(); SetStatus("Committed publisher, title and sale: " + id); });
+
+    private void TitlesReportClick(object? sender, EventArgs e)
+    {
+#if F19_RDL
+        _ = RunAsync(() => { OpenDialog(CreateReport()); return Task.CompletedTask; });
+#endif
     }
+
+    private async void RunSmokeClick(object? sender, EventArgs e) => await RunAsync(RunSmokeAsync);
+
     private bool Clean => _publishers.Clean && _titles.Clean && _sales.Clean;
     private async Task RunAsync(Func<Task> action)
     {
@@ -285,7 +282,7 @@ public sealed class PubsForm : Form
         public async Task PresentNativeAsync(QbeReportRequest request, CancellationToken ct)
         {
             Require(request.DataSets["Items"].Count == 1, "native report dataset");
-            using var preview = new Form { Text = request.Name, Width = 900, Height = 600 };
+            using var preview = new ReportPreviewForm() { Text = request.Name };
             using var viewer = SsrsReportPresenter.CreateViewer(request, ct);
             Exception? error = null;
             var rendered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -316,15 +313,17 @@ public sealed class PubsForm : Form
     public async Task ShutdownAsync()
     {
         if (_closing) return;
+        _publishersGrid.DataSource = null;
+        _titlesGrid.DataSource = null;
+        _salesGrid.DataSource = null;
         await _window.DisposeAsync();
         await _db.DisposeAsync();
         _closing = true;
     }
 }
 
-internal sealed class EntityPage<T> : UserControl where T : class, new()
+internal sealed class EntityPage<T> where T : class, new()
 {
-    private readonly FlowLayoutPanel _editor = new() { Dock = DockStyle.Top, Height = 108, AutoScroll = true };
     private readonly DirectBindingAdapter<T> _fields;
     private readonly ValidationAdapter<T> _validation;
     private readonly CommittedRowsBinding<T> _rows;
@@ -338,17 +337,14 @@ internal sealed class EntityPage<T> : UserControl where T : class, new()
     public Dictionary<string, TextBox> Boxes { get; } = new();
     public bool Clean => !Nav.IsBusy && !Nav.IsDirty && !Nav.HasPendingEditor && !Nav.RequiresReconciliation;
 
-    public EntityPage(EditSession window, QbeField<T>[] queryFields, bool readOnly, Action<Form> showQuery, Action<string> status)
+    public EntityPage(EditSession window, QbeField<T>[] queryFields, bool readOnly, Action<Form> showQuery, Action<string> status,
+        TabPage page, DataGridView grid, Label error)
     {
-        Dock = DockStyle.Fill; _readOnly = readOnly; _queryFields = queryFields;
+        _readOnly = readOnly; _queryFields = queryFields;
         Vm = window.Session.CreateViewModel<T>();
         var source = window.Own(new BindingSource());
         _rows = window.Own(new CommittedRowsBinding<T>(Vm, source));
-        var grid = window.Own(new DataGridView { Dock = DockStyle.Fill, ReadOnly = true, AutoGenerateColumns = false });
-        foreach (var field in queryFields)
-            grid.Columns.Add(new DataGridViewTextBoxColumn { DataPropertyName = field.Property, HeaderText = field.Caption, Width = 145, SortMode = DataGridViewColumnSortMode.NotSortable });
         grid.DataSource = source;
-        var error = new Label { Dock = DockStyle.Bottom, Height = 30 };
         _validation = window.Own(new ValidationAdapter<T>(Vm));
         _validation.BindSummary(message => error.Text = message);
         _fields = window.Own(new DirectBindingAdapter<T>(Vm));
@@ -360,12 +356,11 @@ internal sealed class EntityPage<T> : UserControl where T : class, new()
             if (e.RowIndex >= 0) await Nav.SelectPositionAsync(e.RowIndex, _rows.Revision);
         };
         toolbar.ConfigureHostActions(find: () => showQuery(CreateQbe()));
-        Controls.Add(grid); Controls.Add(error); Controls.Add(_editor); Controls.Add(toolbar);
+        page.Controls.Add(toolbar);
     }
-    private TextBox Field(string caption)
+    private TextBox Field(TextBox box, string caption)
     {
-        var box = new TextBox { Width = 150, ReadOnly = _readOnly };
-        _editor.Controls.Add(new Label { Text = caption, AutoSize = true }); _editor.Controls.Add(box);
+        box.ReadOnly = _readOnly;
         Boxes.Add(caption, box);
         box.TextChanged += (_, _) =>
         {
@@ -375,15 +370,15 @@ internal sealed class EntityPage<T> : UserControl where T : class, new()
     }
     private void Display(TextBox box, string value)
     { _writing = true; try { box.Text = value; } finally { _writing = false; } }
-    public void TextField(string caption, Func<T,string> read, Action<T,string> write)
+    public void TextField(TextBox control, string caption, Func<T,string> read, Action<T,string> write)
     {
-        var box = Field(caption);
+        var box = Field(control, caption);
         _fields.Bind(read, v => Display(box, v), () => box.Text, write, "");
     }
-    public void NumberField<TValue>(string member, string caption, Func<T,TValue> read, Action<T,TValue> write,
+    public void NumberField<TValue>(string member, TextBox control, string caption, Func<T,TValue> read, Action<T,TValue> write,
         Func<string, IFormatProvider, TValue> parse)
     {
-        var box = Field(caption);
+        var box = Field(control, caption);
         _fields.BindValidated(_validation, member, read, v => Display(box, Convert.ToString(v, CultureInfo.CurrentCulture) ?? ""),
             () => parse(box.Text, CultureInfo.CurrentCulture), write, errorMessage: "Enter a valid number.");
     }
@@ -396,3 +391,4 @@ internal sealed class EntityPage<T> : UserControl where T : class, new()
     }
     public QBEForm<T> CreateQbe() => new(new QbeSession<T>(QbeQuery<T>.ForEntity(fields: _queryFields, fixedQuery: Scope), Vm.Repository, Vm, Nav.FlushEditors, () => !Nav.HasPendingEditor));
 }
+

@@ -6,10 +6,15 @@
     <DefineConstants Condition="'$(EnableRdl)' == 'true'">$(DefineConstants);F19_RDL</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Update="PubsInitializationFailedForm.cs" SubType="Form" />
+    <Compile Update="PubsInitializationFailedForm.Designer.cs" DependentUpon="PubsInitializationFailedForm.cs" />
     <ProjectReference Include="../Passero.Framework.NT.Pubs/Passero.Framework.NT.Pubs.csproj" />
     <ProjectReference Include="../../src/Passero.Framework.NT.Wisej/Passero.Framework.NT.Wisej.csproj" />
     <ProjectReference Condition="'$(EnableRdl)' == 'true'" Include="../../src/Passero.Framework.NT.Reports.Wisej/Passero.Framework.NT.Reports.Wisej.csproj" />
-    <Compile Include="../Shared.Pubs.UI/PubsForm.cs" Link="PubsForm.cs" />
+    <Compile Include="../Shared.Pubs.UI/PubsForm.cs" Link="PubsForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="../Shared.Pubs.UI/PubsForm.Designer.cs" Link="PubsForm.Designer.cs" DependentUpon="PubsForm.cs" />
     <None Include="../Shared.Pubs.UI/PubsTitles.rdlc" Link="PubsTitles.rdlc" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Update="Default.json" CopyToPublishDirectory="Always" />
     <None Remove="Default.html" />
@@ -17,3 +22,4 @@
     <Content Include="Default.html" CopyToPublishDirectory="Always" />
   </ItemGroup>
 </Project>
+

@@ -3,6 +3,7 @@ using Passero.Framework.NT;
 using Passero.Framework.NT.Reports;
 #else
 using Passero.Framework.NT.Reports.WinFormsNT;
+using Passero.Framework.NT.Reports.WinFormsNT.Smoke;
 using System.Drawing;
 using System.Windows.Forms;
 using System.Windows.Forms.Platform.Headless;
@@ -26,7 +27,7 @@ var request = new QbeReportRequest("F12", args[0], format, data,
 if (args.Length == 2 && args[1] == "viewer")
 {
     Application.SetPlatform(new HeadlessPlatform(new Size(900, 600)));
-    using var form = new Form { Width = 800, Height = 500 };
+    using var form = new ReportSmokeForm();
     using var viewer = SsrsReportPresenter.CreateViewer(request);
     Exception? renderError = null;
     bool complete = false;
@@ -80,3 +81,4 @@ public sealed record ReportItem(string Description, decimal Price, int Qty)
 {
     public decimal Total => Price * Qty;
 }
+

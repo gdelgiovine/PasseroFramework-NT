@@ -42,7 +42,8 @@ public static class AppEntry
             Console.Error.WriteLine(ex);
             if (form is not null) { await form.ShutdownAsync(); form.Close(); }
             else if (db is not null) await db.DisposeAsync();
-            new Form { Text = "Pubs initialization failed", Width = 480, Height = 140 }.Show();
+            new PubsInitializationFailedForm().Show();
         }
     }
 }
+
