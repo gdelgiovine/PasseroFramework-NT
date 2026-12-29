@@ -1,0 +1,52 @@
+name: F19 Pubs Wisej runtime
+on:
+  pull_request:
+    paths:
+      - 'samples/**'
+      - 'src/**'
+      - '.github/workflows/f19-pubs-wisej.yml'
+      - 'Directory.*.props'
+  push:
+    branches: [main]
+    paths:
+      - 'samples/**'
+      - 'src/**'
+      - '.github/workflows/f19-pubs-wisej.yml'
+      - 'Directory.*.props'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        orm: [Dapper, EF]
+    env:
+      PASSERO_PUBS_ORM: ${{ matrix.orm }}
+      PASSERO_PUBS_SMOKE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: dotnet build samples/Passero.Framework.NT.Pubs.Wisej -c Release
+      - run: |
+          npm install --no-save playwright@1.58.2
+          npx playwright install chromium
+      - name: Exercise actual Wisej runtime
+        shell: bash
+        run: |
+          dotnet run --project samples/Passero.Framework.NT.Pubs.Wisej -c Release --no-build > /tmp/f19-host.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/f19-host.log' EXIT
+          for i in {1..60}; do
+            if curl -fsS http://127.0.0.1:5189/Default.html > /dev/null; then break; fi
+            sleep 1
+          done
+          node scripts/f19-pubs-wisej.mjs

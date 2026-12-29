@@ -4,6 +4,10 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F19 — Pubs demonstration
+
+The shared [Pubs demonstration](docs/F19-Pubs-demo.md) provides real Wisej.NET and WinForms-NT hosts, with Dapper/EF Core, a three-level SQLite catalogue, CRUD, QBE, validation, and an optional report. F19 CI verification is pending.
+
 ## Purpose
 
 PasseroFramework-NT is designed to let developers build and modernize business applications while keeping the Model and ViewModel independent of the presentation technology, ORM and database provider.
