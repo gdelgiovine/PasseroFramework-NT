@@ -1,3 +1,4 @@
+using System.Drawing;
 using Wisej.Web;
 
 namespace Passero.Framework.NT.Pubs
