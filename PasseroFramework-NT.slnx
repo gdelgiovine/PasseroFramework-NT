@@ -19,5 +19,7 @@
   <Project Path="samples/Passero.Framework.NT.Pubs/Passero.Framework.NT.Pubs.csproj" />
   <Project Path="samples/Passero.Framework.NT.Pubs.Wisej/Passero.Framework.NT.Pubs.Wisej.csproj" />
   <Project Path="samples/Passero.Framework.NT.Pubs.WinFormsNT/Passero.Framework.NT.Pubs.WinFormsNT.csproj" />
+  <Project Path="samples/Passero.Framework.NT.PasseroDemo/Passero.Framework.NT.PasseroDemo.csproj" />
+  <Project Path="samples/Passero.Framework.NT.PasseroDemo.Fixtures/Passero.Framework.NT.PasseroDemo.Fixtures.csproj" />
 </Solution>
 

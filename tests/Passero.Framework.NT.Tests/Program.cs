@@ -41,6 +41,8 @@ if (args.Length != 0)
     return;
 }
 
+await PasseroDemoTests.RunAsync();
+
 foreach (var provider in Enum.GetValues<DatabaseProvider>())
 {
     var repo = new DapperRepository<Customer>(new(provider, "not-opened"));

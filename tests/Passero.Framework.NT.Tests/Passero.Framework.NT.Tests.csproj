@@ -8,6 +8,7 @@
     <ProjectReference Include="../../src/Passero.Framework.NT.Dapper/Passero.Framework.NT.Dapper.csproj" />
     <ProjectReference Include="../../src/Passero.Framework.NT.EntityFramework/Passero.Framework.NT.EntityFramework.csproj" />
     <Compile Include="../../samples/Passero.Framework.NT.Sample/Customer.cs" Link="Customer.cs" />
+    <ProjectReference Include="../../samples/Passero.Framework.NT.PasseroDemo.Fixtures/Passero.Framework.NT.PasseroDemo.Fixtures.csproj" />
   </ItemGroup>
   <ItemGroup><None Update="Live/*.sql" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 </Project>
