@@ -46,6 +46,10 @@ jobs:
         run: dotnet run --project tests/Passero.Framework.NT.Wisej.BindingTests -c Release --no-build
       - name: F09/F10/F10.1 WinForms-NT binding and navigator smoke
         run: dotnet run --project tests/Passero.Framework.NT.WinFormsNT.BindingTests -c Release --no-build
+      - name: Wisej Pubs portable target build in designer configuration
+        run: dotnet build samples/Passero.Framework.NT.Pubs.Wisej -c Release -f net10.0 -p:PasseroWisejDesigner=true
+      - name: Wisej F17 portable target build in designer configuration
+        run: dotnet build tests/Passero.Framework.NT.Wisej.RuntimeSmoke -c Release -f net10.0 -p:PasseroWisejDesigner=true
       - name: Wisej Pubs Windows designer target build
         run: dotnet build samples/Passero.Framework.NT.Pubs.Wisej -c Release -f net10.0-windows -p:PasseroWisejDesigner=true
       - name: Wisej F17 Windows designer target build
