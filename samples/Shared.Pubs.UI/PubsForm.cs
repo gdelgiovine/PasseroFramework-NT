@@ -270,7 +270,7 @@ internal sealed class EntityPage<T> : UserControl where T : class, new()
     public async Task LoadAsync(QuerySpec? query = null)
     {
         if (!Clean) throw new InvalidOperationException("Save or undo pending edits.");
-        await Vm.LoadAsync(query);
+        await Vm.LoadAsync(query ?? new QuerySpec());
         if (Vm.LastOutcome != OperationOutcome.Succeeded) throw new InvalidOperationException("Load failed.", Vm.LastOperationError);
         Scope = query;
     }
