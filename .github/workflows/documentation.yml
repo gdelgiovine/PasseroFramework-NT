@@ -46,8 +46,8 @@ jobs:
         run: |
           pdfinfo artifacts/manual/*.pdf
           pdftotext -layout artifacts/manual/*.pdf /tmp/passero-manual.txt
-          grep -F 'Guida pratica MVVM dal Model alla View' /tmp/passero-manual.txt
-          grep -F 'Lezione 7' /tmp/passero-manual.txt
+          grep -F 'Practical MVVM guide from Model to View' /tmp/passero-manual.txt
+          grep -F 'Lesson 7' /tmp/passero-manual.txt
           grep -F 'Hybrid ORM' /tmp/passero-manual.txt
           grep -F 'Source API catalog' /tmp/passero-manual.txt
           grep -F 'Catalog coverage' /tmp/passero-manual.txt
