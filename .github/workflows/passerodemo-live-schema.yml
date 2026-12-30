@@ -10,7 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         db: [postgresql, mysql, sqlserver, oracle]
-        orm: [Dapper, EntityFrameworkCore]
+        orm: [Dapper, EntityFrameworkCore, Hybrid]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4

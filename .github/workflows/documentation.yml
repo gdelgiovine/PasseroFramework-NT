@@ -1,0 +1,59 @@
+name: Developer documentation
+on:
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'src/**'
+      - 'tools/Passero.ApiCatalog/**'
+      - 'scripts/build-manual.py'
+      - '.github/workflows/documentation.yml'
+      - 'Directory.Build.props'
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'src/**'
+      - 'tools/Passero.ApiCatalog/**'
+      - 'scripts/build-manual.py'
+      - '.github/workflows/documentation.yml'
+      - 'Directory.Build.props'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  manual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Link the manual to the durable PR head, not GitHub's synthetic merge ref.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install documentation tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pandoc fp-utils libchm-bin poppler-utils
+          command -v pandoc
+          command -v chmcmd || command -v chmcmd-3.2.2
+          command -v extract_chmLib
+          google-chrome --version
+      - name: Export Markdown, PDF and compiled HTML Help
+        run: python3 scripts/build-manual.py
+      - name: Verify the PDF contains the documentation
+        run: |
+          pdfinfo artifacts/manual/*.pdf
+          pdftotext -layout artifacts/manual/*.pdf /tmp/passero-manual.txt
+          grep -F 'Hybrid ORM' /tmp/passero-manual.txt
+          grep -F 'Source API catalog' /tmp/passero-manual.txt
+          grep -F 'Catalog coverage' /tmp/passero-manual.txt
+          grep -F 'IPasseroRepository' /tmp/passero-manual.txt
+          grep -F 'System.Drawing.Managed' /tmp/passero-manual.txt
+          test "$(find artifacts/manual -maxdepth 1 -type f | wc -l)" -eq 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PasseroFramework-NT-0.31.0-Developer-Manual
+          path: artifacts/manual/
+          if-no-files-found: error

@@ -43,7 +43,7 @@ internal static class PasseroDemoTests
 
     public static async Task RunAsync()
     {
-        foreach (var engine in Enum.GetValues<OrmEngine>())
+        foreach (var engine in Enum.GetValues<DemoOrmMode>())
         {
             await using var db = await DemoDatabase.CreateAsync();
             await ExerciseAsync(db.Options, engine);
@@ -55,16 +55,23 @@ internal static class PasseroDemoTests
         if (Environment.GetEnvironmentVariable("PASSERO_DEMO_LIVE_DISPOSABLE") != "1" ||
             !Enum.TryParse<DatabaseProvider>(providerName, out var provider) ||
             provider == DatabaseProvider.Sqlite || !Enum.IsDefined(provider) ||
-            !Enum.TryParse<OrmEngine>(engineName, out var engine) || !Enum.IsDefined(engine))
+            !Enum.TryParse<DemoOrmMode>(engineName, out var engine) || !Enum.IsDefined(engine))
             throw new InvalidOperationException("A fresh disposable PasseroDemo database and valid provider/ORM are required.");
         var connection = Environment.GetEnvironmentVariable("PASSERO_DEMO_LIVE_CONNECTION");
         if (string.IsNullOrWhiteSpace(connection)) throw new InvalidOperationException("Missing demo connection.");
         return ExerciseAsync(new DatabaseOptions(provider, connection, 60), engine);
     }
 
-    private static async Task ExerciseAsync(DatabaseOptions options, OrmEngine engine)
+    private static async Task ExerciseAsync(DatabaseOptions options, DemoOrmMode engine)
     {
             await using var session = DemoDatabase.OpenSession(options, engine);
+            if (engine == DemoOrmMode.Hybrid)
+                Check(session.CreateRepository<Publisher>() is DapperRepository<Publisher> &&
+                    session.CreateRepository<Author>() is EfRepository<Author> &&
+                    session.CreateRepository<Title>() is EfRepository<Title> &&
+                    session.CreateRepository<Titleauthor>() is DapperRepository<Titleauthor> &&
+                    session.CreateRepository<Salesmaster>() is DapperRepository<Salesmaster> &&
+                    session.CreateRepository<Salesdetail>() is EfRepository<Salesdetail>, "actual hybrid model routing");
             var editors = new DemoEditors(session);
             await Read<Publisher>(editors);
             await Read<Author>(editors);

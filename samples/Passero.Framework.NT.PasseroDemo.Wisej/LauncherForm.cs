@@ -1,16 +1,17 @@
+using Passero.Framework.NT.PasseroDemo.Fixtures;
 using Wisej.Web;
 
 namespace Passero.Framework.NT.PasseroDemo.WisejHost;
 
 public partial class LauncherForm : Form
 {
-    private OrmEngine _engine;
+    private DemoOrmMode _engine;
     private bool _reader, _smoke, _opening;
     private Form? _child;
 
     public LauncherForm() => InitializeComponent();
 
-    public LauncherForm(OrmEngine engine, bool reader, bool smoke) : this()
+    public LauncherForm(DemoOrmMode engine, bool reader, bool smoke) : this()
     {
         _engine = engine; _reader = reader; _smoke = smoke;
         Text = "PasseroDemo | " + engine + (reader ? " | Reader" : " | Editor");

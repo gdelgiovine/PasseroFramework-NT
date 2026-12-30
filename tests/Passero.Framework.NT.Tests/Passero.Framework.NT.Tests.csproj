@@ -7,6 +7,7 @@
     <ProjectReference Include="../../src/Passero.Framework.NT.SourceGenerators/Passero.Framework.NT.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="PublishAot;PublishTrimmed;SelfContained;RuntimeIdentifier;RunAOTCompilation;WasmBuildNative;EnableTrimAnalyzer;EnableAotAnalyzer" />
     <ProjectReference Include="../../src/Passero.Framework.NT.Dapper/Passero.Framework.NT.Dapper.csproj" />
     <ProjectReference Include="../../src/Passero.Framework.NT.EntityFramework/Passero.Framework.NT.EntityFramework.csproj" />
+    <ProjectReference Include="../../src/Passero.Framework.NT.Hybrid/Passero.Framework.NT.Hybrid.csproj" />
     <Compile Include="../../samples/Passero.Framework.NT.Sample/Customer.cs" Link="Customer.cs" />
     <ProjectReference Include="../../samples/Passero.Framework.NT.PasseroDemo.Fixtures/Passero.Framework.NT.PasseroDemo.Fixtures.csproj" />
   </ItemGroup>

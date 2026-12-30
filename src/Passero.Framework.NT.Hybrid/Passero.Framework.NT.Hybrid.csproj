@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><Description>Optional model-routed Dapper and EF Core repositories with a shared relational transaction.</Description></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Passero.Framework.NT.Core/Passero.Framework.NT.Core.csproj" />
+    <ProjectReference Include="../Passero.Framework.NT.Dapper/Passero.Framework.NT.Dapper.csproj" />
+    <ProjectReference Include="../Passero.Framework.NT.EntityFramework/Passero.Framework.NT.EntityFramework.csproj" />
+  </ItemGroup>
+</Project>

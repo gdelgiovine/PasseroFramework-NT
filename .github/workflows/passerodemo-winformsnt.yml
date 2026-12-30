@@ -17,7 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        orm: [Dapper, EF]
+        orm: [Dapper, EF, Hybrid]
         reader: ['0', '1']
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -35,6 +35,7 @@ jobs:
         run: |
           $smokeArgs = @('--smoke')
           if ($env:PASSERO_DEMO_ORM -eq 'EF') { $smokeArgs += '--ef' }
+          if ($env:PASSERO_DEMO_ORM -eq 'Hybrid') { $smokeArgs += '--hybrid' }
           if ($env:PASSERO_DEMO_READER -eq '1') { $smokeArgs += '--reader' }
           dotnet run --project samples/Passero.Framework.NT.PasseroDemo.WinFormsNT -c Release -- @smokeArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

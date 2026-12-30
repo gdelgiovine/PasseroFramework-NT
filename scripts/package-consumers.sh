@@ -67,6 +67,76 @@ dotnet run --project "$work/OrmSmoke" -c Release | tee "$work/dapper.log"
 grep -F 'Dapper: Sample customer (1 rows)' "$work/dapper.log"
 dotnet run --project "$work/OrmSmoke" -c Release --no-build -- --ef | tee "$work/ef.log"
 grep -F 'EntityFrameworkCore: Sample customer (1 rows)' "$work/ef.log"
+# The optional Hybrid package alone must transitively resolve both engines and
+# execute a true mixed commit/rollback outside the source repository.
+consumer HybridSmoke Hybrid
+cat > "$work/HybridSmoke/Program.cs" <<'CS'
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+using System.Data;
+using Microsoft.Data.Sqlite;
+using Passero.Framework.NT;
+using Passero.Framework.NT.Dapper;
+using Passero.Framework.NT.EntityFramework;
+using Passero.Framework.NT.Hybrid;
+
+var path = Path.Combine(Path.GetTempPath(), $"hybrid-package-{Guid.NewGuid():N}.sqlite");
+try
+{
+    var options = new DatabaseOptions(DatabaseProvider.Sqlite, $"Data Source={path};Pooling=False");
+    await using (var db = new SqliteConnection(options.ConnectionString))
+    {
+        await db.OpenAsync();
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "CREATE TABLE HYBRID_A (Id INTEGER PRIMARY KEY, Name TEXT NOT NULL); CREATE TABLE HYBRID_B (Id INTEGER PRIMARY KEY, Name TEXT NOT NULL)";
+        await cmd.ExecuteNonQueryAsync();
+    }
+    var factory = new HybridRepositoryFactory(options,
+        new Dictionary<Type, OrmEngine> { [typeof(B)] = OrmEngine.EntityFrameworkCore });
+    await using var session = new PasseroSession(new(Guid.NewGuid()), factory);
+    var aRepo = session.CreateRepository<A>();
+    var bRepo = session.CreateRepository<B>();
+    if (aRepo is not DapperRepository<A> || bRepo is not EfRepository<B>)
+        throw new Exception("Hybrid package did not route both engines.");
+    await using (var unit = session.CreateUnitOfWork())
+    {
+        var a = unit.Enqueue<A>([new(ChangeKind.Insert, new() { Id = 1, Name = "Dapper" })]);
+        var b = unit.Enqueue<B>([new(ChangeKind.Insert, new() { Id = 1, Name = "EF" })]);
+        await unit.CommitAsync();
+        if (!a.IsCommitted || !b.IsCommitted) throw new Exception("Mixed commit not published.");
+    }
+    await using (var unit = session.CreateUnitOfWork())
+    {
+        var a = unit.Enqueue<A>([new(ChangeKind.Insert, new() { Id = 2, Name = "Rollback" })]);
+        var b = unit.Enqueue<B>([new(ChangeKind.Update, new() { Id = 99, Name = "Missing" }, new() { Id = 99, Name = "Missing" })]);
+        try { await unit.CommitAsync(); throw new Exception("Expected mixed rollback."); }
+        catch (DBConcurrencyException) { }
+        if (unit.State != UnitOfWorkState.RolledBack || a.IsCommitted || b.IsCommitted)
+            throw new Exception("Mixed rollback state incorrect.");
+    }
+    if ((await aRepo.QueryAsync(new())).Single().Name != "Dapper" ||
+        (await bRepo.QueryAsync(new())).Single().Name != "EF")
+        throw new Exception("Mixed persistence or rollback failed.");
+    Console.WriteLine("PASS F21.3.1 external Hybrid package");
+}
+finally { File.Delete(path); }
+
+[Table("HYBRID_A")]
+public sealed class A
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None)] public int Id { get; set; }
+    [Required] public string Name { get; set; } = "";
+}
+[Table("HYBRID_B")]
+public sealed class B
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None)] public int Id { get; set; }
+    [Required] public string Name { get; set; } = "";
+}
+CS
+audit_consumer HybridSmoke
+dotnet run --project "$work/HybridSmoke" -c Release | tee "$work/hybrid.log"
+grep -F 'PASS F21.3.1 external Hybrid package' "$work/hybrid.log"
 # Verify adapter and DI package reference graphs resolve independently.
 for suffix in DependencyInjection Wisej WinFormsNT; do
     consumer "$suffix" "$suffix"

@@ -17,6 +17,7 @@ expected = {
     "EntityFramework": {prefix + "Core", "Microsoft.EntityFrameworkCore", "Microsoft.EntityFrameworkCore.SqlServer",
                         "Microsoft.EntityFrameworkCore.Sqlite", "Npgsql.EntityFrameworkCore.PostgreSQL",
                         "Oracle.EntityFrameworkCore", "MySql.EntityFrameworkCore"},
+    "Hybrid": {prefix + "Core", prefix + "Dapper", prefix + "EntityFramework"},
     "Wisej": {prefix + "Core", "Wisej-4"},
     "WinFormsNT": {prefix + "Core", "IceTeaGroup.WinForms-NT"},
 }

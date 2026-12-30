@@ -1,0 +1,45 @@
+# PasseroFramework-NT developer manual
+
+**Baseline:** 0.31.0, including F21.3.1 Hybrid ORM. The manual is an architecture and application development guide combined with a contract reference and source-generated API catalog. Its Markdown chapters are the source of truth; the same material is exported to a consolidated Markdown, printable bookmarked PDF and compiled HTML Help.
+
+## Contents and reading paths
+
+- [Architecture and design principles](manual/01-Architecture.md)
+- [Quickstart and examples](F21.3-Quickstart.md)
+- [Model definition and persistence](manual/02-Models-and-persistence.md)
+- [Application development and transactions](manual/03-Editing-and-transactions.md)
+- [Query construction, paging and QBE](manual/04-Queries-and-search.md)
+- [Sessions, dependency injection and authorization](manual/06-Sessions-and-security.md)
+- [Hybrid ORM](F21.3.1-Hybrid-ORM.md)
+- [Presentation development with Wisej.NET and WinForms-NT](manual/05-UI-and-binding.md)
+- [QBEReport, report catalogs and output](manual/07-Reporting.md)
+- [PasseroDemo application manual](manual/08-PasseroDemo.md)
+- [Performance, observability and troubleshooting](manual/09-Operations.md)
+- [Migration from PasseroFramework.Dev](F21.3-Migration.md)
+- [Deployment and compatibility](F21.2-Deployment.md)
+- [API contract reference](F21.3-API-reference.md)
+- [Roadmap to 1.0](ROADMAP-1.0.md)
+
+The generated **Source API catalog** is appended to the exports, covering Core, both ORM engines, Hybrid, DI, source generator, Wisej and WinForms-NT (including shared controls), and the optional report adapters. It lists actual source-declared public/protected types and members, overload signatures, XML summaries where available, and line links to the exact source SHA. It intentionally excludes inherited/synthesized members, external framework/binary APIs, internal implementation and consumer-specific generated code. The semantic reference and usage chapters describe the behavioral contracts.
+
+Start with Architecture and Quickstart if you are new to the framework; use the application development and PasseroDemo chapters to build/edit actual applications; use the API contract reference and generated catalog to locate concrete interfaces, methods, property names and overloads. Use the deployment and operations chapters to evaluate actual supported targets and limitations.
+
+## Reproducible export
+
+The [Developer documentation workflow](../.github/workflows/documentation.yml) builds from the checked-out revision. Download its artifact from the [Actions workflow runs](https://github.com/gdelgiovine/PasseroFramework-NT/actions/workflows/documentation.yml):
+
+- `PasseroFramework-NT_0.31.0_Developer_Manual.md` — consolidated Markdown, chapter links and generated declaration catalog.
+- `PasseroFramework-NT_0.31.0_Developer_Manual.pdf` — printable PDF with detailed contents and document outline.
+- `PasseroFramework-NT_0.31.0_Developer_Manual.chm` — compiled Windows HTML Help, topic tree and searchable type/heading index.
+
+Local generation (Ubuntu 24.04, .NET 10 SDK and Google Chrome or Chromium required):
+
+```sh
+sudo apt-get update
+sudo apt-get install -y pandoc fp-utils libchm-bin
+python3 scripts/build-manual.py
+```
+
+The catalog tool parses the checked-out C# source with SDK Roslyn, without restoring application/UI/ORM projects. Shared source is parsed separately for Wisej, WinForms-NT and the optional RDL modules using their corresponding compilation symbols. The exporter requires nontrivial API coverage and at least 20,000 words before the generated catalog; actual counts are recorded in the job log. A source link points to the immutable revision, while links between included chapters navigate locally. Section-specific links to historical documents and external source remain repository links.
+
+The HTML Help compiler creates a real ITSF archive, independently extracted and compared against the input topics/stylesheet. CI verifies the PDF contains the reference and the known deployment limitation. Windows may require unblocking a downloaded CHM in file properties before opening it. `--skip-chm` is available only for local PDF/Markdown preview; CI requires all three exports. The published artifact is a documentation snapshot, not a new framework package version.

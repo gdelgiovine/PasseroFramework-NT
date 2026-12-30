@@ -1,3 +1,4 @@
+using Passero.Framework.NT.PasseroDemo.Fixtures;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Drawing;
@@ -14,7 +15,10 @@ internal static class Program
         // Match the Pubs host: use the managed NT report text/PDF backend off Windows.
         if (!OperatingSystem.IsWindows()) AppContext.SetSwitch("ReportViewerCore.NT.ManagedTextLayout", true);
         bool smoke = args.Contains("--smoke"), reader = args.Contains("--reader");
-        var engine = args.Contains("--ef") ? OrmEngine.EntityFrameworkCore : OrmEngine.Dapper;
+        if (args.Contains("--ef") && args.Contains("--hybrid"))
+            throw new ArgumentException("Select only one demo ORM mode.");
+        var engine = args.Contains("--hybrid") ? DemoOrmMode.Hybrid
+            : args.Contains("--ef") ? DemoOrmMode.EntityFrameworkCore : DemoOrmMode.Dapper;
         if (smoke) Application.SetPlatform(new HeadlessPlatform(new Size(1400, 900)));
         using var launcher = new LauncherForm(engine, reader, smoke);
         if (!smoke) { Application.Run(launcher); return; }
@@ -37,7 +41,7 @@ internal static class Program
         finally { SynchronizationContext.SetSynchronizationContext(previous); launcher.Close(); }
     }
 
-    private static async Task ExerciseAsync(OrmEngine engine, bool reader)
+    private static async Task ExerciseAsync(DemoOrmMode engine, bool reader)
     {
         using (var form = await PublisherForm.OpenAsync(engine, reader, true))
         {

@@ -24,7 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-latest]
-        orm: [Dapper, EF]
+        orm: [Dapper, EF, Hybrid]
         reader: ['0', '1']
     env:
       PASSERO_DEMO_ORM: ${{ matrix.orm }}

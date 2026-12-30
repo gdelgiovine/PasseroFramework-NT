@@ -4,6 +4,12 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.3.1 — Hybrid ORM (0.31.0)
+
+The opt-in [Hybrid ORM](docs/F21.3.1-Hybrid-ORM.md) package routes models to Dapper or EF Core inside one PasseroSession and supports an ordered, single-connection/transaction Unit of Work across both engines. Existing ORM packages and UI contracts are preserved; PasseroDemo exposes a Hybrid mode. Eight packages and mixed-engine tests on SQLite and four server databases are included in CI. Validated at [`25fd3ed`](https://github.com/gdelgiovine/PasseroFramework-NT/commit/25fd3ed949f6c848db43585f8ad38b7253bd30ac): **13/13 workflows and 85/85 jobs passed**. The previously failing full browser AOT case was excluded from execution by the maintainer, not counted as passed. All five DBMS passed both transaction routing directions; all 30 PasseroDemo UI jobs and 12 LIVE demo jobs passed across standalone and Hybrid modes. See the [validation matrix](docs/F21.3.1-Hybrid-ORM.md#demonstration-and-verification).
+
+**Developer manual and API reference (MD / PDF / CHM):** see [Architecture, application development, PasseroDemo, API catalog and reproducible exports](docs/Documentation.md).
+
 ## F21.3 — API documentation, examples and migration (0.31.0)
 
 Start here:
@@ -20,7 +26,7 @@ Deployment audit (0.31.0) extends generated-metadata tests with scoped QBE previ
 
 **Validated at `c40f724`** ([F21.2 Actions](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52747686615)): all nine pre-existing workflows passed; five of six F21.2 jobs passed (packaged Core trimming and Native AOT on all three platforms, analyzer audit, and interpreted browser). The interpreted Chromium test exercises actual WinForms-NT direct typed binding, DataNavigator CRUD and QBE session with an in-memory repository. The earlier [Windows browser run](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52743032198) recorded 59 successful WASM responses. The Linux Node Core WASM AOT regression also passed.
 
-**Known limitation — browser AOT:** full WinForms-NT WebAssembly AOT publishing fails when Clang/LLVM 19.1.0 reads `System.Drawing.Managed.dll.bc` with .NET 10.0.16. Reproduced on Linux and Windows; disabling DWARF did not resolve it. The maintainer explicitly accepted this single failing job for F21.2 integration on 2026-12-30; the test stays enabled and its failure visible. Full browser AOT is not certified, and the cause remains under investigation. No broader ORM, reporting or reflection-path AOT compatibility is implied. See [scope, diagnostics and acceptance criteria](docs/F21.2-Deployment.md).
+**Known limitation — browser AOT:** full WinForms-NT WebAssembly AOT publishing fails when Clang/LLVM 19.1.0 reads `System.Drawing.Managed.dll.bc` with .NET 10.0.16. Reproduced on Linux and Windows; disabling DWARF did not resolve it. The maintainer explicitly accepted this single failing job for F21.2 integration on 2026-12-30; beginning with F21.3.1 the owner requested removing only the full browser AOT case from the execution matrix until a later fix. The historical failures and diagnostic recipe remain documented. Full browser AOT is not certified, and the cause remains an open follow-up. No broader ORM, reporting or reflection-path AOT compatibility is implied. See [scope, diagnostics and acceptance criteria](docs/F21.2-Deployment.md).
 
 ## F19 — Pubs demonstration (0.29.0)
 

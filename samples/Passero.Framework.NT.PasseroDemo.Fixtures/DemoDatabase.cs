@@ -1,8 +1,11 @@
 using Microsoft.Data.Sqlite;
 using Passero.Framework.NT.Dapper;
 using Passero.Framework.NT.EntityFramework;
+using Passero.Framework.NT.Hybrid;
 
 namespace Passero.Framework.NT.PasseroDemo.Fixtures;
+
+public enum DemoOrmMode { Dapper, EntityFrameworkCore, Hybrid }
 
 /// <summary>Disposable synthetic database, distinct from F19 regression Pubs. Close all
 /// sessions before disposing the database. No external credentials or production data.</summary>
@@ -39,16 +42,33 @@ public sealed class DemoDatabase : IAsyncDisposable
     public PasseroSession OpenSession(OrmEngine engine, bool readOnly = false)
         => OpenSession(Options, engine, readOnly);
 
-    // Connecting does not create, drop or initialize the external schema. The caller owns its lifecycle.
+    public PasseroSession OpenSession(DemoOrmMode mode, bool readOnly = false)
+        => OpenSession(Options, mode, readOnly);
+
     public static PasseroSession OpenSession(DatabaseOptions database, OrmEngine engine, bool readOnly = false)
+        => OpenSession(database, engine switch
+        {
+            OrmEngine.Dapper => DemoOrmMode.Dapper,
+            OrmEngine.EntityFrameworkCore => DemoOrmMode.EntityFrameworkCore,
+            _ => throw new ArgumentOutOfRangeException(nameof(engine))
+        }, readOnly);
+
+    // Connecting does not create, drop or initialize the external schema. The caller owns its lifecycle.
+    public static PasseroSession OpenSession(DatabaseOptions database, DemoOrmMode mode, bool readOnly = false)
     {
         var context = new PasseroSessionContext(Guid.NewGuid(), readOnly ? "reader" : "editor");
         var options = database with { Authorization = new DataAuthorization(context, new FixturePolicy()) };
-        IRepositoryFactory factory = engine switch
+        IRepositoryFactory factory = mode switch
         {
-            OrmEngine.Dapper => new DapperRepositoryFactory(options),
-            OrmEngine.EntityFrameworkCore => new EfRepositoryFactory(options),
-            _ => throw new ArgumentOutOfRangeException(nameof(engine))
+            DemoOrmMode.Dapper => new DapperRepositoryFactory(options),
+            DemoOrmMode.EntityFrameworkCore => new EfRepositoryFactory(options),
+            DemoOrmMode.Hybrid => new HybridRepositoryFactory(options, new Dictionary<Type, OrmEngine>
+            {
+                [typeof(Author)] = OrmEngine.EntityFrameworkCore,
+                [typeof(Title)] = OrmEngine.EntityFrameworkCore,
+                [typeof(Salesdetail)] = OrmEngine.EntityFrameworkCore
+            }),
+            _ => throw new ArgumentOutOfRangeException(nameof(mode))
         };
         return new(context, factory);
     }

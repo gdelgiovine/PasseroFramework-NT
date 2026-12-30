@@ -1,3 +1,4 @@
+using Passero.Framework.NT.PasseroDemo.Fixtures;
 using System.Collections.Specialized;
 using Wisej.Core;
 using Wisej.Web;
@@ -25,8 +26,12 @@ public static class AppEntry
     // Local disposable fixture only; not a production authentication mechanism.
     public static void Main(NameValueCollection args)
     {
-        var engine = Environment.GetEnvironmentVariable("PASSERO_DEMO_ORM") == "EF"
-            ? OrmEngine.EntityFrameworkCore : OrmEngine.Dapper;
+        var engine = Environment.GetEnvironmentVariable("PASSERO_DEMO_ORM") switch
+        {
+            "EF" => DemoOrmMode.EntityFrameworkCore,
+            "Hybrid" => DemoOrmMode.Hybrid,
+            _ => DemoOrmMode.Dapper
+        };
         new LauncherForm(engine, Environment.GetEnvironmentVariable("PASSERO_DEMO_READER") == "1",
             Environment.GetEnvironmentVariable("PASSERO_DEMO_SMOKE") == "1").Show();
     }
