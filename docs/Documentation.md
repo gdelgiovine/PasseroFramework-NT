@@ -1,11 +1,12 @@
 # PasseroFramework-NT developer manual
 
-**Baseline:** 0.31.0, including F21.3.1 Hybrid ORM. The manual is an architecture and application development guide combined with a contract reference and source-generated API catalog. Its Markdown chapters are the source of truth; the same material is exported to a consolidated Markdown, printable bookmarked PDF and compiled HTML Help.
+**Baseline:** 0.31.0, including F21.3.1 Hybrid ORM and F21.3.2 NuGet consolidation. The manual is an architecture and application development guide combined with a contract reference and source-generated API catalog. Its Markdown chapters are the source of truth; the same material is exported to a consolidated Markdown, printable bookmarked PDF and compiled HTML Help.
 
 ## Contents and reading paths
 
 - [Architecture and design principles](manual/01-Architecture.md)
 - [Quickstart and examples](F21.3-Quickstart.md)
+- [NuGet distribution and migration](F21.3.2-NuGet-consolidation.md)
 - [Model definition and persistence](manual/02-Models-and-persistence.md)
 - [Application development and transactions](manual/03-Editing-and-transactions.md)
 - [Query construction, paging and QBE](manual/04-Queries-and-search.md)

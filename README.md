@@ -4,9 +4,13 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.3.2 — NuGet Package Consolidation (0.31.0)
+
+Three complete NuGet distributions: `Passero.Framework.NT` (headless), `Passero.Framework.NT.Wisej`, and `Passero.Framework.NT.WinFormsNT`. Each contains unchanged Core/Dapper/EF/Hybrid/DI assemblies and the metadata analyzer; the UI editions additionally contain their respective adapter. External providers and UI frameworks remain ordinary dependencies. Generate with `python3 scripts/pack-distributions.py artifacts/packages` and choose one direct reference per host. Avoid stale adapter-only 0.31.0 caches. See [distribution, source migration and verification](docs/F21.3.2-NuGet-consolidation.md).
+
 ## F21.3.1 — Hybrid ORM (0.31.0)
 
-The opt-in [Hybrid ORM](docs/F21.3.1-Hybrid-ORM.md) package routes models to Dapper or EF Core inside one PasseroSession and supports an ordered, single-connection/transaction Unit of Work across both engines. Existing ORM packages and UI contracts are preserved; PasseroDemo exposes a Hybrid mode. Eight packages and mixed-engine tests on SQLite and four server databases are included in CI. Validated at [`25fd3ed`](https://github.com/gdelgiovine/PasseroFramework-NT/commit/25fd3ed949f6c848db43585f8ad38b7253bd30ac): **13/13 workflows and 85/85 jobs passed**. The previously failing full browser AOT case was excluded from execution by the maintainer, not counted as passed. All five DBMS passed both transaction routing directions; all 30 PasseroDemo UI jobs and 12 LIVE demo jobs passed across standalone and Hybrid modes. See the [validation matrix](docs/F21.3.1-Hybrid-ORM.md#demonstration-and-verification).
+The opt-in [Hybrid ORM](docs/F21.3.1-Hybrid-ORM.md) module routes models to Dapper or EF Core inside one PasseroSession and supports an ordered, single-connection/transaction Unit of Work across both engines. Existing ORM assemblies and UI contracts are preserved; PasseroDemo exposes a Hybrid mode. The F21.3.1 baseline validated eight former module packages and mixed-engine tests on SQLite and four server databases. Validated at [`25fd3ed`](https://github.com/gdelgiovine/PasseroFramework-NT/commit/25fd3ed949f6c848db43585f8ad38b7253bd30ac): **13/13 workflows and 85/85 jobs passed**. The previously failing full browser AOT case was excluded from execution by the maintainer, not counted as passed. All five DBMS passed both transaction routing directions; all 30 PasseroDemo UI jobs and 12 LIVE demo jobs passed across standalone and Hybrid modes. See the [validation matrix](docs/F21.3.1-Hybrid-ORM.md#demonstration-and-verification).
 
 **Developer manual and API reference (MD / PDF / CHM):** see [Architecture, application development, PasseroDemo, API catalog and reproducible exports](docs/Documentation.md).
 

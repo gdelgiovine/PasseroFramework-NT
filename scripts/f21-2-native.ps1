@@ -13,8 +13,7 @@ dotnet new globaljson --sdk-version $sdk --roll-forward latestFeature --force
 Copy-Item global.json $project
 $rid = [regex]::Match((dotnet --info | Out-String), '(?m)^\s*RID:\s*(\S+)').Groups[1].Value
 if (-not $rid) { throw 'Cannot determine SDK host RID' }
-dotnet pack src/Passero.Framework.NT.Core -c Release -o $feed
-dotnet pack src/Passero.Framework.NT.SourceGenerators -c Release -o $feed
+python scripts/pack-distributions.py $feed --distribution headless
 Copy-Item tests/Passero.Framework.NT.AotSmoke/Program.cs $project
 @"
 <Project Sdk="Microsoft.NET.Sdk">
@@ -23,8 +22,7 @@ Copy-Item tests/Passero.Framework.NT.AotSmoke/Program.cs $project
     <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Passero.Framework.NT.Core" Version="[$version]" />
-    <PackageReference Include="Passero.Framework.NT.SourceGenerators" Version="[$version]" PrivateAssets="all" />
+    <PackageReference Include="Passero.Framework.NT" Version="[$version]" />
   </ItemGroup>
 </Project>
 "@ | Set-Content (Join-Path $project 'CoreSmoke.csproj')
@@ -33,7 +31,7 @@ $escapedFeed = [System.Security.SecurityElement]::Escape($feed)
 <configuration>
   <packageSources><clear/><add key="local" value="$escapedFeed"/><add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></packageSources>
   <packageSourceMapping>
-    <packageSource key="local"><package pattern="Passero.Framework.NT.*"/></packageSource>
+    <packageSource key="local"><package pattern="Passero.Framework.NT"/><package pattern="Passero.Framework.NT.*"/></packageSource>
     <packageSource key="nuget.org"><package pattern="*"/></packageSource>
   </packageSourceMapping>
 </configuration>

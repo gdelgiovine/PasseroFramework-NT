@@ -10,8 +10,6 @@
     <PasseroVersion Condition="'$(PasseroVersion)'==''">0.31.0</PasseroVersion>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Passero.Framework.NT.Core" Version="[$(PasseroVersion)]" />
-    <PackageReference Include="Passero.Framework.NT.SourceGenerators" Version="[$(PasseroVersion)]" PrivateAssets="all" />
     <PackageReference Include="Passero.Framework.NT.WinFormsNT" Version="[$(PasseroVersion)]" />
     <Compile Update="BrowserForm.cs" SubType="Form" />
     <Compile Update="BrowserForm.Designer.cs" DependentUpon="BrowserForm.cs" />

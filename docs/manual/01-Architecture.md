@@ -6,7 +6,7 @@ PasseroFramework-NT is an application framework for data-oriented .NET applicati
 
 The units of composition are models, repositories, ViewModels, sessions and, when needed, transactions. An application can use the persistence layer alone, implement its own UI, or adopt the standard DataNavigator, QBEForm and QBEReport. The Core library has no dependency on either GUI framework. A change to a Wisej control must not require changes in the SQL compiler; a new database dialect must not require a change to the editor's lifecycle.
 
-This manual describes the 0.31.0 source baseline, including the additive F21.3.1 Hybrid ORM implementation. It distinguishes verified runtime contracts from optional integrations and future work. The original framework in PasseroFramework.Dev is an architectural and functional reference, not a dependency that is rebuilt or patched here.
+This manual describes the 0.31.0 source baseline, including the additive F21.3.1 Hybrid ORM implementation and F21.3.2 distribution consolidation. It distinguishes verified runtime contracts from optional integrations and future work. The original framework in PasseroFramework.Dev is an architectural and functional reference, not a dependency that is rebuilt or patched here.
 
 ## Layering and dependency direction
 
@@ -46,7 +46,7 @@ The abstraction layer is intentionally narrow. IPasseroRepository is the portabl
 
 The source modules follow these responsibilities. See [Core](../../src/Passero.Framework.NT.Core), [Dapper](../../src/Passero.Framework.NT.Dapper), [EntityFramework](../../src/Passero.Framework.NT.EntityFramework), [Hybrid](../../src/Passero.Framework.NT.Hybrid), [DependencyInjection](../../src/Passero.Framework.NT.DependencyInjection), [SourceGenerators](../../src/Passero.Framework.NT.SourceGenerators), [Shared.UI](../../src/Shared.UI), [Wisej](../../src/Passero.Framework.NT.Wisej) and [WinFormsNT](../../src/Passero.Framework.NT.WinFormsNT).
 
-The Core dependency on EF's annotation abstractions is for common metadata attributes, not the concrete EF database runtime. The optional Hybrid module depends on the two persistence implementations; neither single-engine package depends on Hybrid. The optional reporting source projects are deliberately separated from the eight-package baseline, so installing Core or a data adapter does not install a report engine.
+The Core dependency on EF's annotation abstractions is for common metadata attributes, not the concrete EF database runtime. The optional Hybrid module depends on the two persistence implementations; neither single-engine assembly depends on Hybrid. The three NuGet distributions embed the same independently compiled runtime DLLs plus the analyzer, while each UI edition adds only its own adapter. The optional reporting source projects are deliberately separated from normal distribution, so installing a headless or UI edition does not install an engine. See [NuGet distribution design](../F21.3.2-NuGet-consolidation.md).
 
 ## Composition patterns
 

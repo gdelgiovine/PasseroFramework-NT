@@ -12,6 +12,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: F21.1 audit resolved solution dependencies
         shell: bash
         run: |
@@ -34,19 +37,14 @@ jobs:
           dotnet package list --project PasseroFramework-NT.slnx --no-restore --outdated --highest-patch --config "$audit/NuGet.Config" --format json --output-version 1 > "$audit/patch-candidates.json" || { cat "$audit/patch-candidates.json"; exit 1; }
           python3 scripts/audit-nuget.py report outdated "$audit/patch-candidates.json"
           python3 scripts/audit-nuget.py inventory --solution PasseroFramework-NT.slnx --output "$audit/solution-inventory.json"
-      - name: Build and pack the eight separate libraries
+      - name: Build and pack the three consolidated distributions
         shell: bash
         run: |
-          mkdir -p /tmp/passero-packages
-          for project in src/*/*.csproj; do
-            # Reporting engine modules are optional source integrations, not public core packages.
-            case "$project" in src/Passero.Framework.NT.Reports*/*) continue ;; esac
-            dotnet pack "$project" -c Release -o /tmp/passero-packages
-          done
+          python3 scripts/pack-distributions.py /tmp/passero-packages
           version=$(python3 -c 'from xml.etree import ElementTree as E; print(E.parse("Directory.Build.props").findtext(".//Version"))')
           python3 scripts/verify-packages.py /tmp/passero-packages "$version"
           echo "PASSERO_PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
-      - name: Build and execute external NuGet-only consumers
+      - name: Build and execute single-package and shared-domain consumers
         run: bash scripts/package-consumers.sh /tmp/passero-packages "$PASSERO_PACKAGE_VERSION" "$RUNNER_TEMP/nuget-audit"
       - uses: actions/upload-artifact@v4
         if: always()
