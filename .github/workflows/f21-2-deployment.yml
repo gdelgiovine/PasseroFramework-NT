@@ -77,8 +77,15 @@ jobs:
           $work = Join-Path $env:RUNNER_TEMP 'f21-browser'
           Set-Location (Join-Path $work 'consumer')
           $env:NUGET_PACKAGES = Join-Path $work 'packages'
-          dotnet publish -c Release "-p:PasseroVersion=$env:PASSERO_VERSION" "-p:RunAOTCompilation=$env:WASM_AOT" -p:WasmBuildNative=true -p:TrimmerSingleWarn=false 2>&1 | Tee-Object (Join-Path $work 'logs/publish.log')
+          $aotOptions = @()
+          # .NET 10 enables DWARF even for Release; isolate the bitcode reader error
+          # without removing any assembly from AOT or changing the application.
+          if ($env:WASM_AOT -eq 'true') { $aotOptions += '-p:WasmNativeDebugSymbols=false' }
+          dotnet publish -c Release "-p:PasseroVersion=$env:PASSERO_VERSION" "-p:RunAOTCompilation=$env:WASM_AOT" -p:WasmBuildNative=true -p:TrimmerSingleWarn=false @aotOptions 2>&1 | Tee-Object (Join-Path $work 'logs/publish.log')
           if ($LASTEXITCODE -ne 0) { throw "Browser publish failed: $LASTEXITCODE" }
+          if ($env:WASM_AOT -eq 'true' -and -not (Select-String -Quiet -SimpleMatch 'System.Drawing.Managed.dll.bc -> System.Drawing.Managed.dll.o' (Join-Path $work 'logs/publish.log'))) {
+            throw 'Full AOT gate: System.Drawing.Managed object compilation not observed'
+          }
           $index = Get-ChildItem bin/Release -Recurse -File -Filter index.html | Where-Object { $_.Directory.Name -eq 'wwwroot' -and $_.Directory.Parent.Name -eq 'publish' } | Select-Object -First 1
           if (-not $index) { throw 'Published wwwroot/index.html missing' }
           "BROWSER_ROOT=$($index.Directory.FullName)" >> $env:GITHUB_ENV
@@ -94,6 +101,24 @@ jobs:
           Copy-Item (Join-Path $env:GITHUB_WORKSPACE 'scripts/f21-2-browser.mjs') .
           node f21-2-browser.mjs $env:BROWSER_ROOT 2>&1 | Tee-Object logs/browser.log
           if ($LASTEXITCODE -ne 0) { throw "Browser execution failed: $LASTEXITCODE" }
+      - name: Retain failing Drawing bitcode for diagnosis (AOT)
+        if: failure() && matrix.aot == 'true'
+        shell: pwsh
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP 'f21-browser'
+          $obj = Join-Path $work 'consumer/obj'
+          $logs = Join-Path $work 'logs'
+          New-Item -ItemType Directory -Force $logs | Out-Null
+          if (Test-Path $obj) {
+            $bc = Get-ChildItem $obj -Recurse -File -Filter System.Drawing.Managed.dll.bc | Select-Object -First 1
+            if ($bc) {
+              Copy-Item $bc.FullName $logs
+              Get-FileHash $bc.FullName -Algorithm SHA256 | Format-List | Out-File (Join-Path $logs 'drawing-bitcode-sha256.txt')
+              "Bitcode bytes: $($bc.Length)" | Out-File (Join-Path $logs 'drawing-bitcode-sha256.txt') -Append
+            }
+          }
+          dotnet --info | Out-File (Join-Path $logs 'dotnet-info.txt')
+          dotnet workload list | Out-File (Join-Path $logs 'dotnet-info.txt') -Append
       - uses: actions/upload-artifact@v4
         if: always()
         with:
