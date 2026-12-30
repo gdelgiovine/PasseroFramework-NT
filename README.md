@@ -12,7 +12,7 @@ Start here:
 - [API reference](docs/F21.3-API-reference.md) — model/repository, edit lifecycle, QBE, transactions, sessions, authorization and presentation contracts, with links to current source.
 - [Migration from PasseroFramework.Dev](docs/F21.3-Migration.md) — phased conversion, single navigator/master-detail and functional acceptance checklist.
 
-The new [executable walkthrough](samples/Passero.Framework.NT.Walkthrough/Program.cs) exercises generated metadata, CRUD, validation, shadow/undo, Unit of Work, atomic batch, keyset paging and scoped QBE. It is included in solution CI with Dapper and EF Core on Linux, Windows and macOS. Initial F21.3 CI pending; prior F21.2 deployment boundaries (including the documented full browser AOT failure) remain unchanged. No public API or package version changes.
+The new [executable walkthrough](samples/Passero.Framework.NT.Walkthrough/Program.cs) exercises generated metadata, CRUD, validation, shadow/undo, Unit of Work, atomic batch, keyset paging and scoped QBE. It is included in solution CI with Dapper and EF Core on Linux, Windows and macOS. [CI at `fb14251`](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52791283880): all six walkthrough executions passed with the expected PASS markers; 12/13 workflows and 71/72 jobs passed, including all Linux checks, both ORM live database matrices and all demo/reporting workflows. The only failure is the previously accepted full-browser AOT LLVM error in System.Drawing.Managed ([F21.2 deployment audit](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52791283896)); no regression or new waiver. No public API or package version changes.
 
 ## F21.2 — Native AOT, trimming and browser WebAssembly (0.31.0)
 
