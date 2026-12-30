@@ -4,6 +4,16 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.3 — API documentation, examples and migration (0.31.0)
+
+Start here:
+
+- [Quickstart and runnable examples](docs/F21.3-Quickstart.md) — packages, two-ORM SQLite walkthrough, Wisej.NET and WinForms-NT PasseroDemo, optional reporting and deployment requirements.
+- [API reference](docs/F21.3-API-reference.md) — model/repository, edit lifecycle, QBE, transactions, sessions, authorization and presentation contracts, with links to current source.
+- [Migration from PasseroFramework.Dev](docs/F21.3-Migration.md) — phased conversion, single navigator/master-detail and functional acceptance checklist.
+
+The new [executable walkthrough](samples/Passero.Framework.NT.Walkthrough/Program.cs) exercises generated metadata, CRUD, validation, shadow/undo, Unit of Work, atomic batch, keyset paging and scoped QBE. It is included in solution CI with Dapper and EF Core on Linux, Windows and macOS. [CI at `fb14251`](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52791283880): all six walkthrough executions passed with the expected PASS markers; 12/13 workflows and 71/72 jobs passed, including all Linux checks, both ORM live database matrices and all demo/reporting workflows. The only failure is the previously accepted full-browser AOT LLVM error in System.Drawing.Managed ([F21.2 deployment audit](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52791283896)); no regression or new waiver. No public API or package version changes.
+
 ## F21.2 — Native AOT, trimming and browser WebAssembly (0.31.0)
 
 Deployment audit (0.31.0) extends generated-metadata tests with scoped QBE preview, selection, dirty-state rejection, apply and cancellation. The [deployment workflow](.github/workflows/f21-2-deployment.yml) validates isolated NuGet Core consumers with trimming and Native AOT on Linux, Windows and macOS, and a separately packaged WinForms-NT browser client in Chromium on Windows.

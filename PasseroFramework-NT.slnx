@@ -11,6 +11,7 @@
   <Project Path="tests/Passero.Framework.NT.DapperAotProbe/Passero.Framework.NT.DapperAotProbe.csproj" />
   <Project Path="benchmarks/Passero.Framework.NT.Benchmarks/Passero.Framework.NT.Benchmarks.csproj" />
   <Project Path="samples/Passero.Framework.NT.Sample/Passero.Framework.NT.Sample.csproj" />
+  <Project Path="samples/Passero.Framework.NT.Walkthrough/Passero.Framework.NT.Walkthrough.csproj" />
   <Project Path="tests/Passero.Framework.NT.Wisej.BindingTests/Passero.Framework.NT.Wisej.BindingTests.csproj" />
   <Project Path="tests/Passero.Framework.NT.WinFormsNT.BindingTests/Passero.Framework.NT.WinFormsNT.BindingTests.csproj" />
   <Project Path="src/Passero.Framework.NT.Reports/Passero.Framework.NT.Reports.csproj" />
