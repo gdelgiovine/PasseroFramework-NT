@@ -8,7 +8,7 @@ Baseline 0.31.0: F18.1, F19 and F20.1 integrated with functional CI passing. Exe
 | F18.2 | Functional and visual compatibility audit against PasseroFramework.Dev | Runtime validated (9/9 workflows); live visual comparison pending |
 | F20.1 | Performance, allocations and large datasets | Validated (9/9 workflows, comparative allocation gates passed) |
 | F21.1 | NuGet package and dependency validation | Validated (9/9 workflows, 7 packages, 5 consumers; license metadata review pending) |
-| F21.2 | Native AOT, trimming and actual WebAssembly execution audit | Implementation submitted; CI pending |
+| F21.2 | Native AOT, trimming and actual WebAssembly execution audit | Accepted with documented limitation (9/10 workflows, 5/6 deployment jobs; full WinForms-NT browser AOT not certified; interpreted browser and Core AOT/trimming validated) |
 | F21.3 | API documentation, examples and migration guidance | Planned |
 | F21.4 | Full regression, limitations and release candidate | Planned |
 | 1.0.0 | Stable release after acceptance | Planned |
