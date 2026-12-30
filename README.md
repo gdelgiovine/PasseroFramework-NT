@@ -18,6 +18,7 @@ The opt-in [Hybrid ORM](docs/F21.3.1-Hybrid-ORM.md) module routes models to Dapp
 
 Start here:
 
+- [Practical MVVM guide](docs/manual/10-Practical-MVVM-Guide.md) — ten hands-on lessons on Model, ViewModel, View, DataNavigator, binding, CRUD, master/detail, QBE and reporting.
 - [Quickstart and runnable examples](docs/F21.3-Quickstart.md) — packages, two-ORM SQLite walkthrough, Wisej.NET and WinForms-NT PasseroDemo, optional reporting and deployment requirements.
 - [API reference](docs/F21.3-API-reference.md) — model/repository, edit lifecycle, QBE, transactions, sessions, authorization and presentation contracts, with links to current source.
 - [Migration from PasseroFramework.Dev](docs/F21.3-Migration.md) — phased conversion, single navigator/master-detail and functional acceptance checklist.

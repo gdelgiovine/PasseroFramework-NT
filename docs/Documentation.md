@@ -4,6 +4,7 @@
 
 ## Contents and reading paths
 
+- [Practical MVVM guide from Model to View](manual/10-Practical-MVVM-Guide.md) — ten hands-on lessons for beginners, from a console customer editor to the real PasseroDemo forms.
 - [Architecture and design principles](manual/01-Architecture.md)
 - [Quickstart and examples](F21.3-Quickstart.md)
 - [NuGet distribution and migration](F21.3.2-NuGet-consolidation.md)
@@ -23,7 +24,7 @@
 
 The generated **Source API catalog** is appended to the exports, covering Core, both ORM engines, Hybrid, DI, source generator, Wisej and WinForms-NT (including shared controls), and the optional report adapters. It lists actual source-declared public/protected types and members, overload signatures, XML summaries where available, and line links to the exact source SHA. It intentionally excludes inherited/synthesized members, external framework/binary APIs, internal implementation and consumer-specific generated code. The semantic reference and usage chapters describe the behavioral contracts.
 
-Start with Architecture and Quickstart if you are new to the framework; use the application development and PasseroDemo chapters to build/edit actual applications; use the API contract reference and generated catalog to locate concrete interfaces, methods, property names and overloads. Use the deployment and operations chapters to evaluate actual supported targets and limitations.
+Start with the practical MVVM guide for a step-by-step introduction, or Architecture and Quickstart for the reference; use the application development and PasseroDemo chapters to build/edit actual applications; use the API contract reference and generated catalog to locate concrete interfaces, methods, property names and overloads. Use the deployment and operations chapters to evaluate actual supported targets and limitations.
 
 ## Reproducible export
 
