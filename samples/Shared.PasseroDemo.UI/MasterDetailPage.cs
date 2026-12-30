@@ -18,7 +18,7 @@ internal sealed class LinkedPane<T> : IDisposable where T : class, new()
     private readonly CommittedRowsBinding<T> _rows;
     private readonly List<(TextBox Box, bool Fixed, string Member, Type Type)> _fields = [];
     private readonly Func<bool> _available;
-    private bool _ready, _disposed;
+    private bool _ready, _controlsDetached, _disposed;
     public ViewModel<T> Vm { get; }
     public DataNavigatorViewModel Entry { get; }
     public bool Active => _nav.ActiveViewModelIs(Vm);
@@ -91,6 +91,7 @@ internal sealed class LinkedPane<T> : IDisposable where T : class, new()
 
     public void Update(bool enabled, bool reader)
     {
+        if (_controlsDetached || _disposed) return;
         _ready = enabled;
         CanWrite = enabled && Available && Active && !reader && !_nav.IsBusy && Vm.HasCurrent
             && !Vm.RequiresReconciliation && Vm.CanAccess(Vm.AddNewState ? DataOperation.Insert : DataOperation.Update);
@@ -102,16 +103,27 @@ internal sealed class LinkedPane<T> : IDisposable where T : class, new()
         }
     }
 
-    public void Dispose()
+    // Detach native controls while the BindingSource still exposes its typed list.
+    // The navigator owns the edit adapter and resets its source during Dispose.
+    public void DetachControls()
     {
-        if (_disposed) return;
-        _disposed = true;
+        if (_controlsDetached) return;
+        _controlsDetached = true;
+        _ready = false;
+        CanWrite = false;
         foreach (var (box, _, _, _) in _fields)
         {
             box.TextChanged -= Pending; box.Enter -= Activate; box.DataBindings.Clear();
         }
         _grid.CellDoubleClick -= SelectRow; _grid.Enter -= Activate;
         _grid.DataSource = null;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        DetachControls();
+        _disposed = true;
         _rows.Dispose(); _validation.Dispose();
     }
 }
@@ -299,6 +311,8 @@ internal sealed class MasterDetailPage<TMaster, TDetail> : IDisposable
         Nav.ConfigureAfterDispatch(null);
         Nav.StateChanged -= StateChanged; Nav.Error -= Failed;
         _masterButton.Click -= ActivateMaster; _detailButton.Click -= ActivateDetail;
+        // Both panes must be unbound before either navigator-owned adapter resets its source.
+        Detail.DetachControls(); Master.DetachControls();
         Nav.Dispose();
         Detail.Dispose(); Master.Dispose();
         _linked.Dispose();
