@@ -18,6 +18,10 @@ jobs:
       - run: dotnet run --project tests/Passero.Framework.NT.Tests -c Release --no-build -- --reflection-accessors
       - run: dotnet run --project samples/Passero.Framework.NT.Sample -c Release --no-build
       - run: dotnet run --project samples/Passero.Framework.NT.Sample -c Release --no-build -- --ef
+      - name: F21.3 documentation walkthrough (Dapper)
+        run: dotnet run --project samples/Passero.Framework.NT.Walkthrough -c Release --no-build
+      - name: F21.3 documentation walkthrough (EF Core)
+        run: dotnet run --project samples/Passero.Framework.NT.Walkthrough -c Release --no-build -- --ef
       - name: F19 Pubs WinForms-NT runtime (Dapper)
         run: dotnet run --project samples/Passero.Framework.NT.Pubs.WinFormsNT -c Release --no-build -- --smoke
       - name: F19 Pubs WinForms-NT runtime (EF Core)
@@ -38,6 +42,10 @@ jobs:
       - run: dotnet run --project tests/Passero.Framework.NT.Tests -c Release --no-build -- --reflection-accessors
       - run: dotnet run --project samples/Passero.Framework.NT.Sample -c Release --no-build
       - run: dotnet run --project samples/Passero.Framework.NT.Sample -c Release --no-build -- --ef
+      - name: F21.3 documentation walkthrough (Dapper)
+        run: dotnet run --project samples/Passero.Framework.NT.Walkthrough -c Release --no-build
+      - name: F21.3 documentation walkthrough (EF Core)
+        run: dotnet run --project samples/Passero.Framework.NT.Walkthrough -c Release --no-build -- --ef
       - name: F19 Pubs WinForms-NT runtime (Dapper)
         run: dotnet run --project samples/Passero.Framework.NT.Pubs.WinFormsNT -c Release --no-build -- --smoke
       - name: F19 Pubs WinForms-NT runtime (EF Core)
@@ -66,6 +74,10 @@ jobs:
       - run: dotnet run --project tests/Passero.Framework.NT.Tests -c Release --no-build -- --reflection-accessors
       - run: dotnet run --project samples/Passero.Framework.NT.Sample -c Release --no-build
       - run: dotnet run --project samples/Passero.Framework.NT.Sample -c Release --no-build -- --ef
+      - name: F21.3 documentation walkthrough (Dapper)
+        run: dotnet run --project samples/Passero.Framework.NT.Walkthrough -c Release --no-build
+      - name: F21.3 documentation walkthrough (EF Core)
+        run: dotnet run --project samples/Passero.Framework.NT.Walkthrough -c Release --no-build -- --ef
       - name: F19 Pubs WinForms-NT runtime (Dapper)
         run: dotnet run --project samples/Passero.Framework.NT.Pubs.WinFormsNT -c Release --no-build -- --smoke
       - name: F19 Pubs WinForms-NT runtime (EF Core)
