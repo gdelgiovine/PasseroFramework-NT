@@ -19,7 +19,7 @@ from xml.etree import ElementTree
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "https://github.com/gdelgiovine/PasseroFramework-NT"
 CHAPTERS = [
-    ("tutorial-it", "Guida pratica MVVM dal Model alla View", "docs/manual/10-Guida-pratica-MVVM.md"),
+    ("tutorial", "Practical MVVM guide from Model to View", "docs/manual/10-Practical-MVVM-Guide.md"),
     ("architecture", "Architecture and design principles", "docs/manual/01-Architecture.md"),
     ("quickstart", "Quickstart and examples", "docs/F21.3-Quickstart.md"),
     ("nuget", "NuGet distribution and migration", "docs/F21.3.2-NuGet-consolidation.md"),
@@ -259,7 +259,7 @@ def main():
     if prose_words < 20000:
         raise RuntimeError(f"Manual prose coverage unexpectedly low: {prose_words} words")
     print(f"Manual word count (before generated declarations): {prose_words}; total including catalog: {sum(len(c.split()) for _, _, c in chapters)}", flush=True)
-    overview = f"""**PasseroFramework-NT** is a modular .NET 10 / C# 14 MVVM framework for data-driven applications. This is a full developer reference and usage/architecture manual, including a practical Italian tutorial: design and dependencies, model mapping, portable editing and transactions, queries, UI and designer conventions, security, reports, PasseroDemo, operations, migration, deployment and a source-generated declaration catalog.
+    overview = f"""**PasseroFramework-NT** is a modular .NET 10 / C# 14 MVVM framework for data-driven applications. This is a full developer reference and usage/architecture manual, including a practical MVVM tutorial: design and dependencies, model mapping, portable editing and transactions, queries, UI and designer conventions, security, reports, PasseroDemo, operations, migration, deployment and a source-generated declaration catalog.
 
 - Baseline: **{version}**, phase **F21.3.2**.
 - License: [MIT]({REPO}/blob/{ref}/LICENSE). Third-party licenses are separate.
