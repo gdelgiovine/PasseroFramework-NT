@@ -26,7 +26,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         orm: [Dapper, EF]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -51,6 +51,15 @@ jobs:
           if ($env:PASSERO_PUBS_ORM -eq 'EF') { $smokeArgs += '--ef' }
           dotnet run --project samples/Passero.Framework.NT.Pubs.WinFormsNT -c Release -p:EnableRdl=true "-p:ReportViewerCoreRoot=$env:RUNNER_TEMP/ReportViewerCore-NT" -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false -- @smokeArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Exercise PasseroDemo with RDL enabled
+        shell: pwsh
+        env:
+          WINFORMS_NT_PLATFORM: headless
+        run: |
+          $smokeArgs = @('--smoke')
+          if ('${{ matrix.orm }}' -eq 'EF') { $smokeArgs += '--ef' }
+          dotnet run --project samples/Passero.Framework.NT.PasseroDemo.WinFormsNT -c Release -p:EnableRdl=true "-p:ReportViewerCoreRoot=$env:RUNNER_TEMP/ReportViewerCore-NT" -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false -- @smokeArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   browser:
     strategy:
       fail-fast: false
@@ -58,7 +67,7 @@ jobs:
         os: [ubuntu-24.04, windows-latest]
         orm: [Dapper, EF]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       PASSERO_PUBS_ORM: ${{ matrix.orm }}
       PASSERO_PUBS_SMOKE: '1'
@@ -90,3 +99,14 @@ jobs:
           npx playwright install chromium
       - name: Exercise actual Wisej runtime with reporting
         run: node scripts/f19-pubs-wisej.mjs
+      - name: Build PasseroDemo Wisej with RDL
+        shell: pwsh
+        run: |
+          dotnet build samples/Passero.Framework.NT.PasseroDemo.Wisej -c Release -p:EnableRdl=true "-p:ReportViewerCoreRoot=$env:RUNNER_TEMP/ReportViewerCore-NT" -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Exercise PasseroDemo Wisej with RDL
+        env:
+          PASSERO_DEMO_ORM: ${{ matrix.orm }}
+          PASSERO_DEMO_SMOKE: '1'
+          PASSERO_DEMO_READER: '0'
+        run: node scripts/passerodemo-wisej.mjs

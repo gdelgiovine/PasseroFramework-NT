@@ -21,6 +21,12 @@ if (args is ["--reflection-accessors"])
     AppContext.SetSwitch("Passero.Framework.NT.DisableGeneratedMetadata", true);
     args = [];
 }
+if (args is ["--demo-live", var demoProvider, var demoEngine])
+{
+    await PasseroDemoTests.RunLiveAsync(demoProvider, demoEngine);
+    return;
+}
+
 MetadataTests.Run();
 GeneratedMetadataTests.Run();
 PackagingQueryTests.Run();

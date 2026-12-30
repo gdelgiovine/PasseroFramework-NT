@@ -16,7 +16,7 @@ public partial class PublisherForm : Form
     {
         _database = db;
         _session = db.OpenSession(engine, reader);
-        _page = new(new DemoEditors(_session), editSource, rowsSource, navigatorBar, grid, status, validation, reader);
+        _page = new(this, new DemoEditors(_session), editSource, rowsSource, navigatorBar, grid, status, validation, reader);
         _page.TextField(pub_idBox, nameof(Publisher.pub_id));
         _page.TextField(pub_nameBox, nameof(Publisher.pub_name));
         _page.TextField(cityBox, nameof(Publisher.city));

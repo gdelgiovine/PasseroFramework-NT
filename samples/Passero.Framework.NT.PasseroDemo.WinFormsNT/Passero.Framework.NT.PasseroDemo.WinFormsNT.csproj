@@ -1,12 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>false</IsPackable>
+    <DefineConstants Condition="'$(EnableRdl)' == 'true'">$(DefineConstants);DEMO_RDL</DefineConstants>
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Passero.Framework.NT.PasseroDemo.Fixtures/Passero.Framework.NT.PasseroDemo.Fixtures.csproj" />
     <ProjectReference Include="../../src/Passero.Framework.NT.WinFormsNT/Passero.Framework.NT.WinFormsNT.csproj" />
     <Compile Include="../Shared.PasseroDemo.UI/CrudPage.cs" Link="CrudPage.cs" />
+    <Compile Include="../Shared.PasseroDemo.UI/DemoQueryUi.cs" Link="DemoQueryUi.cs" />
+    <ProjectReference Condition="'$(EnableRdl)' == 'true'" Include="../../src/Passero.Framework.NT.Reports.WinFormsNT/Passero.Framework.NT.Reports.WinFormsNT.csproj" />
+    <None Include="../Shared.PasseroDemo.UI/DemoTitles.rdlc" Link="DemoTitles.rdlc" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Compile Include="../Shared.PasseroDemo.UI/MasterDetailPage.cs" Link="MasterDetailPage.cs" />
     <Compile Update="TitleAuthorsForm.cs" SubType="Form" />
     <Compile Update="TitleAuthorsForm.Designer.cs" DependentUpon="TitleAuthorsForm.cs" />

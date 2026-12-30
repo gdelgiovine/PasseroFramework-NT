@@ -1,4 +1,6 @@
 using Passero.Framework.NT;
+using Passero.Framework.NT.Dapper;
+using Passero.Framework.NT.EntityFramework;
 using Passero.Framework.NT.PasseroDemo;
 using Passero.Framework.NT.PasseroDemo.Fixtures;
 
@@ -6,7 +8,30 @@ internal static class PasseroDemoTests
 {
     private static void Check(bool success, string message)
     {
-        if (!success) throw new Exception("F19.2.3: " + message);
+        if (!success) throw new Exception("PasseroDemo: " + message);
+    }
+
+    private static async Task CrudAsync<T>(ViewModel<T> vm, Action<T> fill, Func<T, bool> matches,
+        Action<T> update, Func<T, bool> updated) where T : class, new()
+    {
+        await vm.LoadAsync();
+        int count = vm.Count;
+        vm.AddNew(); fill(vm.ModelItem!);
+        await vm.SaveAsync();
+        Check(vm.LastOutcome == OperationOutcome.Committed, typeof(T).Name + " insert");
+        await vm.LoadAsync();
+        int index = vm.ModelItems.ToList().FindIndex(row => matches(row));
+        Check(vm.Count == count + 1 && index >= 0, typeof(T).Name + " persisted insert");
+        vm.MoveAt(index); update(vm.ModelItem!);
+        await vm.SaveAsync();
+        Check(vm.LastOutcome == OperationOutcome.Committed, typeof(T).Name + " update");
+        await vm.LoadAsync();
+        index = vm.ModelItems.ToList().FindIndex(row => matches(row) && updated(row));
+        Check(index >= 0, typeof(T).Name + " persisted update");
+        vm.MoveAt(index); await vm.DeleteAsync();
+        Check(vm.LastOutcome == OperationOutcome.Committed, typeof(T).Name + " delete");
+        await vm.LoadAsync();
+        Check(vm.Count == count && !vm.ModelItems.Any(matches), typeof(T).Name + " persisted delete");
     }
 
     private static async Task Read<T>(DemoEditors editors) where T : class, new()
@@ -21,7 +46,25 @@ internal static class PasseroDemoTests
         foreach (var engine in Enum.GetValues<OrmEngine>())
         {
             await using var db = await DemoDatabase.CreateAsync();
-            await using var session = db.OpenSession(engine);
+            await ExerciseAsync(db.Options, engine);
+        }
+    }
+
+    public static Task RunLiveAsync(string providerName, string engineName)
+    {
+        if (Environment.GetEnvironmentVariable("PASSERO_DEMO_LIVE_DISPOSABLE") != "1" ||
+            !Enum.TryParse<DatabaseProvider>(providerName, out var provider) ||
+            provider == DatabaseProvider.Sqlite || !Enum.IsDefined(provider) ||
+            !Enum.TryParse<OrmEngine>(engineName, out var engine) || !Enum.IsDefined(engine))
+            throw new InvalidOperationException("A fresh disposable PasseroDemo database and valid provider/ORM are required.");
+        var connection = Environment.GetEnvironmentVariable("PASSERO_DEMO_LIVE_CONNECTION");
+        if (string.IsNullOrWhiteSpace(connection)) throw new InvalidOperationException("Missing demo connection.");
+        return ExerciseAsync(new DatabaseOptions(provider, connection, 60), engine);
+    }
+
+    private static async Task ExerciseAsync(DatabaseOptions options, OrmEngine engine)
+    {
+            await using var session = DemoDatabase.OpenSession(options, engine);
             var editors = new DemoEditors(session);
             await Read<Publisher>(editors);
             await Read<Author>(editors);
@@ -35,6 +78,20 @@ internal static class PasseroDemoTests
             await Read<Discount>(editors);
             await Read<Job>(editors);
             await Read<Employee>(editors);
+
+            await CrudAsync(editors.Create<Publisher>(), p => { p.pub_id = "F196"; p.pub_name = "F196 publisher"; },
+                p => p.pub_id == "F196", p => p.city = "Rome", p => p.city == "Rome");
+            await CrudAsync(editors.Create<Author>(), a => { a.au_id = "999-99-0196"; a.au_fname = "Demo"; a.au_lname = "Author"; a.phone = "555-0196"; },
+                a => a.au_id == "999-99-0196", a => a.contract = true, a => a.contract);
+            var query = QbeQuery<Title>.ForEntity(fixedQuery: new QuerySpec(Filters: [new(nameof(Title.pub_id), "P001")]));
+            var qbe = new QbeSession<Title>(query, session.CreateRepository<Title>());
+            var scoped = await qbe.PreviewAsync(query.Build([new QbeInput(nameof(Title.price), FilterOperator.GreaterOrEqual, "19", null)], culture: System.Globalization.CultureInfo.InvariantCulture));
+            Check(scoped.Count == 1 && scoped[0].title_id == "T00001", "QBE typed criterion AND publisher scope");
+            Check(qbe.SelectRows(scoped, [0], QbeSelectionMode.Single).Single().title_id == "T00001", "QBE selection");
+            var report = DemoReports.Create(session.CreateRepository<Title>(), new QuerySpec(Filters: [new(nameof(Title.pub_id), "P001")]));
+            var output = await report.RenderAsync(report.Session.Definition.Build([]), DemoReports.Html);
+            var html = System.Text.Encoding.UTF8.GetString(output.Bytes);
+            Check(output.Request.DataSets["Items"].Count == 1 && html.Contains("Database systems") && !html.Contains("Software design"), "scoped report");
 
             var lookup = editors.Lookups();
             Check((await lookup.AuthorAsync("100-10-0001")).Item?.au_fullname == "Anna Rossi", "author lookup");
@@ -93,6 +150,13 @@ internal static class PasseroDemoTests
                     new QuerySpec(Filters: [new(nameof(Salesdetail.ord_num), key)]));
                 Check(verify.Count == 1 && verify[0].title_id == "T00002" && verify[0].price == 25m && verify[0].qty == 3,
                     "lookup mapping and committed FK");
+                sales.Detail.ModelItem!.qty = 4;
+                await sales.Detail.SaveAsync();
+                Check(sales.Detail.LastOutcome == OperationOutcome.Committed, "detail update");
+                await sales.Detail.DeleteAsync();
+                Check(sales.Detail.LastOutcome == OperationOutcome.Committed && sales.Detail.Count == 0, "detail delete");
+                await master.DeleteAsync();
+                Check(master.LastOutcome == OperationOutcome.Committed, "master delete");
             }
 
             // Explicit atomic order path: both records commit or neither does.
@@ -115,11 +179,10 @@ internal static class PasseroDemoTests
             Check(rolledBack && (await orders.QueryAsync(new QuerySpec(Filters: [new(nameof(Salesmaster.stor_ord_num), "ROLLBACK")]))).Count == 0,
                 "atomic rollback of generated header after detail FK failure");
 
-            await using var reader = db.OpenSession(engine, readOnly: true);
+            await using var reader = DemoDatabase.OpenSession(options, engine, readOnly: true);
             var readOnly = new DemoEditors(reader).Create<Publisher>();
             await readOnly.LoadAsync();
             Check(readOnly.Count == 2 && !readOnly.CanExecute(ViewModelCommand.AddNew), "reader scope");
-            Console.WriteLine($"PASS F19.2.3 PasseroDemo ({engine})");
-        }
+            Console.WriteLine($"PASS F19.2.6 PasseroDemo {options.Provider}/{engine}");
     }
 }
