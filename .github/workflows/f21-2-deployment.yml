@@ -1,0 +1,173 @@
+name: F21.2 deployment audit
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  packaged-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish and execute isolated NuGet consumer
+        shell: pwsh
+        run: ./scripts/f21-2-native.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f21-native-${{ matrix.os }}
+          path: ${{ runner.temp }}/f21-native/logs/
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        aot: ['false', 'true']
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare SDK, NuGet packages and standalone browser client
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $sdk = (dotnet --list-sdks | ForEach-Object { ($_ -split ' ')[0] } | Where-Object { $_ -match '^10\.\d+\.\d+$' } | Sort-Object { [version]$_ } | Select-Object -Last 1)
+          if (-not $sdk) { throw 'No .NET 10 SDK' }
+          dotnet new globaljson --sdk-version $sdk --roll-forward latestFeature --force
+          dotnet workload install wasm-tools
+          $work = Join-Path $env:RUNNER_TEMP 'f21-browser'
+          $feed = Join-Path $work 'feed'
+          $consumer = Join-Path $work 'consumer'
+          $logs = Join-Path $work 'logs'
+          New-Item -ItemType Directory -Force $feed,$consumer,$logs | Out-Null
+          foreach ($package in 'Core','SourceGenerators','WinFormsNT') {
+            dotnet pack "src/Passero.Framework.NT.$package" -c Release -o $feed
+          }
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          "PASSERO_VERSION=$version" >> $env:GITHUB_ENV
+          Copy-Item global.json $consumer
+          Copy-Item tests/Passero.Framework.NT.BrowserSmoke/* $consumer
+          $escapedFeed = [System.Security.SecurityElement]::Escape($feed)
+          @"
+          <configuration>
+            <packageSources><clear/><add key="local" value="$escapedFeed"/><add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></packageSources>
+            <packageSourceMapping><packageSource key="local"><package pattern="Passero.Framework.NT.*"/></packageSource><packageSource key="nuget.org"><package pattern="*"/></packageSource></packageSourceMapping>
+          </configuration>
+          "@ | Set-Content (Join-Path $consumer 'NuGet.Config')
+      - name: Publish WinForms-NT browser app
+        shell: pwsh
+        env:
+          WASM_AOT: ${{ matrix.aot }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $work = Join-Path $env:RUNNER_TEMP 'f21-browser'
+          Set-Location (Join-Path $work 'consumer')
+          $env:NUGET_PACKAGES = Join-Path $work 'packages'
+          $aotOptions = @()
+          # .NET 10 enables DWARF even for Release; isolate the bitcode reader error
+          # without removing any assembly from AOT or changing the application.
+          if ($env:WASM_AOT -eq 'true') { $aotOptions += '-p:WasmNativeDebugSymbols=false' }
+          dotnet publish -c Release "-p:PasseroVersion=$env:PASSERO_VERSION" "-p:RunAOTCompilation=$env:WASM_AOT" -p:WasmBuildNative=true -p:TrimmerSingleWarn=false @aotOptions 2>&1 | Tee-Object (Join-Path $work 'logs/publish.log')
+          if ($LASTEXITCODE -ne 0) { throw "Browser publish failed: $LASTEXITCODE" }
+          if ($env:WASM_AOT -eq 'true' -and -not (Select-String -Quiet -SimpleMatch 'System.Drawing.Managed.dll.bc -> System.Drawing.Managed.dll.o' (Join-Path $work 'logs/publish.log'))) {
+            throw 'Full AOT gate: System.Drawing.Managed object compilation not observed'
+          }
+          $index = Get-ChildItem bin/Release -Recurse -File -Filter index.html | Where-Object { $_.Directory.Name -eq 'wwwroot' -and $_.Directory.Parent.Name -eq 'publish' } | Select-Object -First 1
+          if (-not $index) { throw 'Published wwwroot/index.html missing' }
+          "BROWSER_ROOT=$($index.Directory.FullName)" >> $env:GITHUB_ENV
+      - name: Execute the published client in Chromium
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $work = Join-Path $env:RUNNER_TEMP 'f21-browser'
+          Set-Location $work
+          npm.cmd install --no-save playwright@1.58.2
+          npx.cmd playwright install chromium
+          Copy-Item (Join-Path $env:GITHUB_WORKSPACE 'scripts/f21-2-browser.mjs') .
+          node f21-2-browser.mjs $env:BROWSER_ROOT 2>&1 | Tee-Object logs/browser.log
+          if ($LASTEXITCODE -ne 0) { throw "Browser execution failed: $LASTEXITCODE" }
+      - name: Retain failing Drawing bitcode for diagnosis (AOT)
+        if: failure() && matrix.aot == 'true'
+        shell: pwsh
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP 'f21-browser'
+          $obj = Join-Path $work 'consumer/obj'
+          $logs = Join-Path $work 'logs'
+          New-Item -ItemType Directory -Force $logs | Out-Null
+          if (Test-Path $obj) {
+            $bc = Get-ChildItem $obj -Recurse -File -Filter System.Drawing.Managed.dll.bc | Select-Object -First 1
+            if ($bc) {
+              Copy-Item $bc.FullName $logs
+              Get-FileHash $bc.FullName -Algorithm SHA256 | Format-List | Out-File (Join-Path $logs 'drawing-bitcode-sha256.txt')
+              "Bitcode bytes: $($bc.Length)" | Out-File (Join-Path $logs 'drawing-bitcode-sha256.txt') -Append
+            }
+          }
+          dotnet --info | Out-File (Join-Path $logs 'dotnet-info.txt')
+          dotnet workload list | Out-File (Join-Path $logs 'dotnet-info.txt') -Append
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f21-browser-aot-${{ matrix.aot }}
+          path: ${{ runner.temp }}/f21-browser/logs/
+  analyzer-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/checkout@v4
+        with:
+          repository: gdelgiovine/ReportViewerCore-NT
+          ref: 391bf9a74f7ccfa4f1d5c9fd1add16461cf49de4
+          path: .external-reportviewer
+          persist-credentials: false
+      - name: Pin SDK and isolate upstream MSBuild configuration
+        shell: bash
+        run: |
+          sdk=$(dotnet --list-sdks | awk '$1 ~ /^10\./ {print $1}' | sort -V | tail -1)
+          test -n "$sdk"
+          dotnet new globaljson --sdk-version "$sdk" --roll-forward latestFeature --force
+          mv .external-reportviewer "$RUNNER_TEMP/ReportViewerCore-NT"
+      - name: Collect warnings without suppressing diagnostics
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/f21-analyzers"
+          failed=0
+          for project in src/Passero.Framework.NT.*/*.csproj; do
+            name=$(basename "$project" .csproj)
+            case "$name" in *SourceGenerators) continue;; esac
+            args=()
+            case "$name" in
+              Passero.Framework.NT.Reports.*)
+                args+=("-p:ReportViewerCoreRoot=$RUNNER_TEMP/ReportViewerCore-NT" -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false)
+                ;;
+            esac
+            if ! dotnet build "$project" -c Release --no-incremental -p:EnableTrimAnalyzer=true -p:EnableAotAnalyzer=true -p:TrimmerSingleWarn=false "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/f21-analyzers/$name.log"; then
+              echo "$name" >> "$RUNNER_TEMP/f21-analyzers/build-failures.txt"
+              failed=1
+            fi
+          done
+          grep -hE 'warning IL[0-9]+' "$RUNNER_TEMP/f21-analyzers/"*.log | sort -u > "$RUNNER_TEMP/f21-analyzers/warnings.txt" || true
+          exit "$failed"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f21-analyzer-diagnostics
+          path: ${{ runner.temp }}/f21-analyzers/

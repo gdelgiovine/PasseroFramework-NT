@@ -4,6 +4,14 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.2 — Native AOT, trimming and browser WebAssembly (0.31.0)
+
+Deployment audit (0.31.0) extends generated-metadata tests with scoped QBE preview, selection, dirty-state rejection, apply and cancellation. The [deployment workflow](.github/workflows/f21-2-deployment.yml) validates isolated NuGet Core consumers with trimming and Native AOT on Linux, Windows and macOS, and a separately packaged WinForms-NT browser client in Chromium on Windows.
+
+**Validated at `c40f724`** ([F21.2 Actions](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52747686615)): all nine pre-existing workflows passed; five of six F21.2 jobs passed (packaged Core trimming and Native AOT on all three platforms, analyzer audit, and interpreted browser). The interpreted Chromium test exercises actual WinForms-NT direct typed binding, DataNavigator CRUD and QBE session with an in-memory repository. The earlier [Windows browser run](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52743032198) recorded 59 successful WASM responses. The Linux Node Core WASM AOT regression also passed.
+
+**Known limitation — browser AOT:** full WinForms-NT WebAssembly AOT publishing fails when Clang/LLVM 19.1.0 reads `System.Drawing.Managed.dll.bc` with .NET 10.0.16. Reproduced on Linux and Windows; disabling DWARF did not resolve it. The maintainer explicitly accepted this single failing job for F21.2 integration on 2026-12-30; the test stays enabled and its failure visible. Full browser AOT is not certified, and the cause remains under investigation. No broader ORM, reporting or reflection-path AOT compatibility is implied. See [scope, diagnostics and acceptance criteria](docs/F21.2-Deployment.md).
+
 ## F19 — Pubs demonstration (0.29.0)
 
 The shared [Pubs demonstration](docs/F19-Pubs-demo.md) provides real Wisej.NET and WinForms-NT hosts, with Dapper/EF Core, a three-level SQLite catalogue, CRUD, QBE, validation, and an optional report. Verified at `ceac73b`: all eight CI workflows passed, including [F19 Wisej runtime](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52481308187) on Windows and Ubuntu 24.04 with both Dapper and EF Core, and F18 headless runtime. The original F19 report was not tested at that commit.
