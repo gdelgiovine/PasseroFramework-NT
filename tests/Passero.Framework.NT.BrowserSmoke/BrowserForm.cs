@@ -16,7 +16,18 @@ public partial class BrowserForm : Form
         InitializeComponent();
         Shown += OnShown;
         runButton.Click += OnRun;
-        FormClosed += (_, _) => { navigator?.Dispose(); binding?.Dispose(); vm?.Dispose(); };
+        FormClosed += OnClosed;
+    }
+
+    private async void OnClosed(object? sender, FormClosedEventArgs e)
+    {
+        try
+        {
+            navigator?.Dispose();
+            binding?.Dispose();
+            if (vm is not null) await vm.DisposeAsync();
+        }
+        catch (Exception ex) { Console.WriteLine("FAIL F21.2 WinForms browser cleanup: " + ex); }
     }
 
     private async void OnShown(object? sender, EventArgs e)
