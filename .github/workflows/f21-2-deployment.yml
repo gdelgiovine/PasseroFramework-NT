@@ -16,6 +16,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Publish and execute isolated NuGet consumer
         shell: pwsh
         run: ./scripts/f21-2-native.ps1
@@ -41,7 +44,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Prepare SDK, NuGet packages and standalone browser client
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare SDK, WinForms-NT bundle and standalone browser client
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -55,9 +61,7 @@ jobs:
           $consumer = Join-Path $work 'consumer'
           $logs = Join-Path $work 'logs'
           New-Item -ItemType Directory -Force $feed,$consumer,$logs | Out-Null
-          foreach ($package in 'Core','SourceGenerators','WinFormsNT') {
-            dotnet pack "src/Passero.Framework.NT.$package" -c Release -o $feed
-          }
+          python scripts/pack-distributions.py $feed --distribution winformsnt
           $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
           "PASSERO_VERSION=$version" >> $env:GITHUB_ENV
           Copy-Item global.json $consumer
@@ -66,7 +70,7 @@ jobs:
           @"
           <configuration>
             <packageSources><clear/><add key="local" value="$escapedFeed"/><add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></packageSources>
-            <packageSourceMapping><packageSource key="local"><package pattern="Passero.Framework.NT.*"/></packageSource><packageSource key="nuget.org"><package pattern="*"/></packageSource></packageSourceMapping>
+            <packageSourceMapping><packageSource key="local"><package pattern="Passero.Framework.NT"/><package pattern="Passero.Framework.NT.*"/></packageSource><packageSource key="nuget.org"><package pattern="*"/></packageSource></packageSourceMapping>
           </configuration>
           "@ | Set-Content (Join-Path $consumer 'NuGet.Config')
       - name: Publish WinForms-NT browser app

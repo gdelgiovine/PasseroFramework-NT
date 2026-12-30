@@ -26,6 +26,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Select .NET 10 SDK and install the WebAssembly template
         run: |
           sdk=$(dotnet --list-sdks | awk '$1 ~ /^10\./ {print $1}' | sort -V | tail -1)
@@ -33,10 +36,9 @@ jobs:
           dotnet new globaljson --sdk-version "$sdk" --roll-forward latestFeature --force
           dotnet workload install wasm-tools
           dotnet new install Microsoft.NET.Runtime.WebAssembly.Templates.net10@10.0.14
-      - name: Build NuGet-only Core and analyzer feed for WASM
+      - name: Build consolidated headless feed for Core WASM
         run: |
-          dotnet pack src/Passero.Framework.NT.Core -c Release -o /tmp/passero-wasm-feed
-          dotnet pack src/Passero.Framework.NT.SourceGenerators -c Release -o /tmp/passero-wasm-feed
+          python3 scripts/pack-distributions.py /tmp/passero-wasm-feed --distribution headless
           version=$(python3 -c 'from xml.etree import ElementTree as E; print(E.parse("Directory.Build.props").findtext(".//Version"))')
           echo "PASSERO_PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
       - name: Generate the SDK WebAssembly console host
@@ -60,8 +62,7 @@ jobs:
             <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
             <RestoreAdditionalProjectSources>/tmp/passero-wasm-feed</RestoreAdditionalProjectSources>
           </PropertyGroup><ItemGroup>
-            <PackageReference Include="Passero.Framework.NT.Core" Version="[{version}]" />
-            <PackageReference Include="Passero.Framework.NT.SourceGenerators" Version="[{version}]" PrivateAssets="all" />
+            <PackageReference Include="Passero.Framework.NT" Version="[{version}]" />
           </ItemGroup></Project>'''))
           PY
       - name: Run WASM AOT smoke (Node, not the browser UI)

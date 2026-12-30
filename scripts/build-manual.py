@@ -21,6 +21,7 @@ REPO = "https://github.com/gdelgiovine/PasseroFramework-NT"
 CHAPTERS = [
     ("architecture", "Architecture and design principles", "docs/manual/01-Architecture.md"),
     ("quickstart", "Quickstart and examples", "docs/F21.3-Quickstart.md"),
+    ("nuget", "NuGet distribution and migration", "docs/F21.3.2-NuGet-consolidation.md"),
     ("models", "Model definition and persistence", "docs/manual/02-Models-and-persistence.md"),
     ("editing", "Application development and transactions", "docs/manual/03-Editing-and-transactions.md"),
     ("queries", "Query construction, paging and QBE", "docs/manual/04-Queries-and-search.md"),
@@ -67,7 +68,7 @@ hr { border: none; border-top: 1px solid #ccd8e2; }
   size: A4;
   margin: 16mm 16mm 17mm;
   @top-left { content: "PASSEROFRAMEWORK-NT  /  DEVELOPER MANUAL"; font: 8pt Arial; color: #61778c; }
-  @bottom-left { content: "0.31.0  |  F21.3.1"; font: 8pt Arial; color: #61778c; }
+  @bottom-left { content: "0.31.0  |  F21.3.2"; font: 8pt Arial; color: #61778c; }
   @bottom-right { content: counter(page) " / " counter(pages); font: 8pt Arial; color: #61778c; }
 }
 @media print {
@@ -259,9 +260,9 @@ def main():
     print(f"Manual word count (before generated declarations): {prose_words}; total including catalog: {sum(len(c.split()) for _, _, c in chapters)}", flush=True)
     overview = f"""**PasseroFramework-NT** is a modular .NET 10 / C# 14 MVVM framework for data-driven applications. This is a full developer reference and usage/architecture manual: design and dependencies, model mapping, portable editing and transactions, queries, UI and designer conventions, security, reports, PasseroDemo, operations, migration, deployment and a source-generated declaration catalog.
 
-- Baseline: **{version}**, phase **F21.3.1**.
+- Baseline: **{version}**, phase **F21.3.2**.
 - License: [MIT]({REPO}/blob/{ref}/LICENSE). Third-party licenses are separate.
-- Architecture: portable Core and metadata, optional repository and DI packages, separate Wisej.NET 4.1 and WinForms-NT UI adapters. Dapper and EF Core can share a session and one local Unit of Work through the optional Hybrid package.
+- Architecture: portable Core and metadata, separate repository and DI assemblies, and two independent UI adapters. Three complete NuGet distributions bundle the same unmodified first-party DLLs and analyzer. Dapper and EF Core can share a session and one local Unit of Work through the included Hybrid assembly.
 - Validated implementation snapshot: [25fd3ed]({REPO}/commit/25fd3ed949f6c848db43585f8ad38b7253bd30ac), 13/13 workflows and 85/85 executed jobs. Full WinForms-NT browser AOT is deferred; the LLVM bitcode issue is not resolved.
 - Source documentation: [repository revision]({REPO}/tree/{ref}). The contract chapters explain behavioral semantics; the generated catalog provides source-declared public/protected signatures and XML summaries. Inherited/synthesized members and binary/external APIs are outside its scope; it is not a guarantee of visual designer or AOT parity.
 

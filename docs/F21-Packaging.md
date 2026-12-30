@@ -1,5 +1,7 @@
 # F21 — Packaging, portable QBE and deployment boundaries
 
+**Historical packaging baseline.** The current 0.31.0 packaging instructions are in [F21.3.2 — NuGet consolidation](F21.3.2-NuGet-consolidation.md); the former seven-package commands below describe the historical phase.
+
 Version 0.21.0; .NET 10 / C# 14. MIT for Passero source; third-party licenses remain applicable. No public NuGet publication is performed.
 
 ## Independently consumable packages
