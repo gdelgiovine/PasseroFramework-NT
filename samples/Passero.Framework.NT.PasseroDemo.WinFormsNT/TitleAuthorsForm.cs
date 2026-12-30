@@ -13,7 +13,7 @@ public partial class TitleAuthorsForm : Form
 
     public TitleAuthorsForm() => InitializeComponent();
 
-    private void Configure(DemoDatabase db, OrmEngine engine, bool reader, bool smoke)
+    private void Configure(DemoDatabase db, DemoOrmMode engine, bool reader, bool smoke)
     {
         _database = db;
         _session = db.OpenSession(engine, reader);
@@ -42,7 +42,7 @@ public partial class TitleAuthorsForm : Form
         FormClosing += Closing;
     }
 
-    internal static async Task<TitleAuthorsForm> OpenAsync(OrmEngine engine, bool reader, bool smoke)
+    internal static async Task<TitleAuthorsForm> OpenAsync(DemoOrmMode engine, bool reader, bool smoke)
     {
         var db = await DemoDatabase.CreateAsync();
         TitleAuthorsForm? form = null;

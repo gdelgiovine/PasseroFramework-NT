@@ -34,7 +34,7 @@ jobs:
           dotnet package list --project PasseroFramework-NT.slnx --no-restore --outdated --highest-patch --config "$audit/NuGet.Config" --format json --output-version 1 > "$audit/patch-candidates.json" || { cat "$audit/patch-candidates.json"; exit 1; }
           python3 scripts/audit-nuget.py report outdated "$audit/patch-candidates.json"
           python3 scripts/audit-nuget.py inventory --solution PasseroFramework-NT.slnx --output "$audit/solution-inventory.json"
-      - name: Build and pack the seven separate libraries
+      - name: Build and pack the eight separate libraries
         shell: bash
         run: |
           mkdir -p /tmp/passero-packages

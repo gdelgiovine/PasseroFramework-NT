@@ -94,6 +94,7 @@ internal static class LiveTests
             Console.WriteLine("  F07 shared multi-model transaction");
             await UnitOfWorkTests.RunAsync((IUnitOfWorkFactory)factory, other);
             await MasterDetailTests.RunAsync((IUnitOfWorkFactory)factory, other);
+            await HybridTests.RunAsync(options, engine);
             await LifecycleTests.RunProviderAsync(options, engine);
             await SessionTests.RunProviderAsync(options, engine);
             await PerformanceTests.RunProviderAsync(options, engine);

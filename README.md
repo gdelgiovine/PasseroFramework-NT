@@ -4,6 +4,10 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.3.1 — Hybrid ORM (0.31.0)
+
+The opt-in [Hybrid ORM](docs/F21.3.1-Hybrid-ORM.md) package routes models to Dapper or EF Core inside one PasseroSession and supports an ordered, single-connection/transaction Unit of Work across both engines. Existing ORM packages and UI contracts are preserved; PasseroDemo exposes a Hybrid mode. Eight packages and mixed-engine tests on SQLite and four server databases are included in CI; validation pending.
+
 ## F21.3 — API documentation, examples and migration (0.31.0)
 
 Start here:

@@ -12,7 +12,7 @@ public partial class PublisherForm : Form
 
     public PublisherForm() => InitializeComponent();
 
-    private void Configure(DemoDatabase db, OrmEngine engine, bool reader, bool smoke)
+    private void Configure(DemoDatabase db, DemoOrmMode engine, bool reader, bool smoke)
     {
         _database = db;
         _session = db.OpenSession(engine, reader);
@@ -30,7 +30,7 @@ public partial class PublisherForm : Form
         FormClosing += Closing;
     }
 
-    internal static async Task<PublisherForm> OpenAsync(OrmEngine engine, bool reader, bool smoke)
+    internal static async Task<PublisherForm> OpenAsync(DemoOrmMode engine, bool reader, bool smoke)
     {
         var db = await DemoDatabase.CreateAsync();
         PublisherForm? form = null;

@@ -4,6 +4,7 @@
     <ProjectReference Include="../Passero.Framework.NT.PasseroDemo/Passero.Framework.NT.PasseroDemo.csproj" />
     <ProjectReference Include="../../src/Passero.Framework.NT.Dapper/Passero.Framework.NT.Dapper.csproj" />
     <ProjectReference Include="../../src/Passero.Framework.NT.EntityFramework/Passero.Framework.NT.EntityFramework.csproj" />
+    <ProjectReference Include="../../src/Passero.Framework.NT.Hybrid/Passero.Framework.NT.Hybrid.csproj" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <EmbeddedResource Include="Schema/sqlite.sql" LogicalName="PasseroDemo.sqlite.sql" />
   </ItemGroup>
