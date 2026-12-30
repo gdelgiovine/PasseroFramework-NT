@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a single source-based developer manual as Markdown, PDF and compiled HTML Help.
-Dependencies: pandoc, Chrome/Chromium, Free Pascal chmcmd and extract_chmLib.
-No SDK, NuGet restore or browser database access is required.
+Dependencies: .NET 10 SDK (Roslyn API catalog), pandoc, Chrome/Chromium,
+Free Pascal chmcmd and extract_chmLib. No database or UI project restore is required.
 """
 import argparse
 import html
@@ -19,11 +19,20 @@ from xml.etree import ElementTree
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "https://github.com/gdelgiovine/PasseroFramework-NT"
 CHAPTERS = [
+    ("architecture", "Architecture and design principles", "docs/manual/01-Architecture.md"),
     ("quickstart", "Quickstart and examples", "docs/F21.3-Quickstart.md"),
-    ("api", "API reference", "docs/F21.3-API-reference.md"),
+    ("models", "Model definition and persistence", "docs/manual/02-Models-and-persistence.md"),
+    ("editing", "Application development and transactions", "docs/manual/03-Editing-and-transactions.md"),
+    ("queries", "Query construction, paging and QBE", "docs/manual/04-Queries-and-search.md"),
+    ("session", "Sessions, dependency injection and authorization", "docs/manual/06-Sessions-and-security.md"),
     ("hybrid", "Hybrid ORM", "docs/F21.3.1-Hybrid-ORM.md"),
+    ("ui", "Presentation development with Wisej.NET and WinForms-NT", "docs/manual/05-UI-and-binding.md"),
+    ("reporting", "QBEReport, report catalogs and output", "docs/manual/07-Reporting.md"),
+    ("demo", "PasseroDemo application manual", "docs/manual/08-PasseroDemo.md"),
+    ("operations", "Performance, observability and troubleshooting", "docs/manual/09-Operations.md"),
     ("migration", "Migration from PasseroFramework.Dev", "docs/F21.3-Migration.md"),
     ("deployment", "Deployment and compatibility", "docs/F21.2-Deployment.md"),
+    ("api", "API contract reference", "docs/F21.3-API-reference.md"),
     ("roadmap", "Roadmap to 1.0", "docs/ROADMAP-1.0.md"),
 ]
 STYLE = """
@@ -110,7 +119,7 @@ def locate(*names):
             return found
     raise RuntimeError(f"Required program not found: {', '.join(names)}")
 
-def rewrite_links(content, relative_file, ref):
+def rewrite_links(content, relative_file, ref, local=None):
     # The source files use relative links. Make the exported documents portable,
     # pinning all repository links to the source documentation commit.
     def replace(match):
@@ -121,6 +130,8 @@ def rewrite_links(content, relative_file, ref):
         root_relative = posixpath.normpath(posixpath.join(posixpath.dirname(relative_file), path))
         if root_relative.startswith("../"):
             raise ValueError(f"Repository link escapes root: {target}")
+        if not sep and local and root_relative in local:
+            return "](" + local[root_relative] + ")"
         kind = "tree" if (ROOT / root_relative).is_dir() else "blob"
         url = f"{REPO}/{kind}/{ref}/{quote(root_relative, safe='/@:+,~')}"
         if sep:
@@ -226,17 +237,33 @@ def main():
     pandoc = locate("pandoc")
     chrome = locate("google-chrome", "google-chrome-stable", "chromium", "chromium-browser")
     chapters = []
+    chm_chapters = []
+    md_links = {relative: "#" + headings_slug(title) for _, title, relative in CHAPTERS}
+    chm_links = {relative: slug + ".html" for slug, _, relative in CHAPTERS}
     for slug, title, relative in CHAPTERS:
         content = (ROOT / relative).read_text(encoding="utf-8")
         content = re.sub(r"\A# [^\n]+", "# " + title, content, count=1)
-        chapters.append((slug, title, rewrite_links(content, relative, ref).strip() + "\n"))
-    overview = f"""**PasseroFramework-NT** is a modular .NET 10 / C# 14 MVVM framework for data-driven applications. This developer manual consolidates the current quickstart, public API contracts, hybrid ORM, migration guidance, deployment boundaries and roadmap.
+        chapters.append((slug, title, rewrite_links(content, relative, ref, md_links).strip() + "\n"))
+        chm_chapters.append((slug, title, rewrite_links(content, relative, ref, chm_links).strip() + "\n"))
+    with tempfile.TemporaryDirectory(prefix="passero-catalog-") as work:
+        catalog_file = Path(work) / "catalog.md"
+        run([locate("dotnet"), "run", "--project", ROOT / "tools/Passero.ApiCatalog",
+             "--configuration", "Release", "--", ROOT, ref, catalog_file], cwd=ROOT)
+        catalog = catalog_file.read_text(encoding="utf-8")
+        entry = ("catalog", "Source API catalog", catalog)
+        chapters.append(entry)
+        chm_chapters.append(entry)
+    prose_words = sum(len(c.split()) for _, _, c in chapters[:-1])
+    if prose_words < 20000:
+        raise RuntimeError(f"Manual prose coverage unexpectedly low: {prose_words} words")
+    print(f"Manual word count (before generated declarations): {prose_words}; total including catalog: {sum(len(c.split()) for _, _, c in chapters)}", flush=True)
+    overview = f"""**PasseroFramework-NT** is a modular .NET 10 / C# 14 MVVM framework for data-driven applications. This is a full developer reference and usage/architecture manual: design and dependencies, model mapping, portable editing and transactions, queries, UI and designer conventions, security, reports, PasseroDemo, operations, migration, deployment and a source-generated declaration catalog.
 
 - Baseline: **{version}**, phase **F21.3.1**.
 - License: [MIT]({REPO}/blob/{ref}/LICENSE). Third-party licenses are separate.
 - Architecture: portable Core and metadata, optional repository and DI packages, separate Wisej.NET 4.1 and WinForms-NT UI adapters. Dapper and EF Core can share a session and one local Unit of Work through the optional Hybrid package.
 - Validated implementation snapshot: [25fd3ed]({REPO}/commit/25fd3ed949f6c848db43585f8ad38b7253bd30ac), 13/13 workflows and 85/85 executed jobs. Full WinForms-NT browser AOT is deferred; the LLVM bitcode issue is not resolved.
-- Source documentation: [repository revision]({REPO}/tree/{ref}). The API reference is contract-oriented, not an exhaustive generated symbol catalog or a guarantee of visual designer/AOT parity.
+- Source documentation: [repository revision]({REPO}/tree/{ref}). The contract chapters explain behavioral semantics; the generated catalog provides source-declared public/protected signatures and XML summaries. Inherited/synthesized members and binary/external APIs are outside its scope; it is not a guarantee of visual designer or AOT parity.
 
 ## Contents
 
@@ -244,7 +271,7 @@ def main():
     md = out / (stem + ".md")
     metadata = f"""---
 title: "PasseroFramework-NT"
-subtitle: "Developer manual | {version} | F21.3.1"
+subtitle: "Architecture, application development and API reference | {version}"
 date: "30 December 2026"
 lang: en-US
 ---
@@ -259,7 +286,7 @@ lang: en-US
         css = folder / "manual.css"
         css.write_text(STYLE, encoding="utf-8")
         htmlfile = folder / "manual.html"
-        render_html(pandoc, md, htmlfile, "manual.css")
+        render_html(pandoc, md, htmlfile, "manual.css", toc=True)
         run([chrome, "--headless", "--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu",
              "--no-pdf-header-footer", "--generate-pdf-document-outline",
              "--user-data-dir=" + str(folder / "chrome"), "--print-to-pdf=" + str(pdf),
@@ -269,7 +296,7 @@ lang: en-US
         if not args.skip_chm:
             chmdir = folder / "chm"
             chmdir.mkdir()
-            build_chm(pandoc, chmdir, chapters, overview, stem, out / (stem + ".chm"))
+            build_chm(pandoc, chmdir, chm_chapters, overview, stem, out / (stem + ".chm"))
     print(f"PASS generated manual {version}: {out}", flush=True)
 
 if __name__ == "__main__":
