@@ -161,7 +161,7 @@ internal static class PasseroDemoTests
 
             // Explicit atomic order path: both records commit or neither does.
             var atomic = await editors.CreateOrderWithLineAsync(
-                new Salesmaster { stor_id = "S001", ord_date = new DateTime(2026, 4, 2), stor_ord_num = "ATOMIC" },
+                new Salesmaster { stor_id = "S001", ord_date = new DateTime(2026, 4, 2, 0, 0, 0, DateTimeKind.Utc), stor_ord_num = "ATOMIC" },
                 new Salesdetail { title_id = "T00001", qty = 2, price = 19.50m });
             Check(atomic.Header.ord_num > 2 && atomic.Line.ord_num == atomic.Header.ord_num, "atomic generated FK");
             var orders = session.CreateRepository<Salesmaster>();
@@ -172,7 +172,7 @@ internal static class PasseroDemoTests
             try
             {
                 await editors.CreateOrderWithLineAsync(
-                    new Salesmaster { stor_id = "S001", ord_date = new DateTime(2026, 4, 3), stor_ord_num = "ROLLBACK" },
+                    new Salesmaster { stor_id = "S001", ord_date = new DateTime(2026, 4, 3, 0, 0, 0, DateTimeKind.Utc), stor_ord_num = "ROLLBACK" },
                     new Salesdetail { title_id = "MISSING", qty = 1, price = 1m });
             }
             catch (Exception) { rolledBack = true; }

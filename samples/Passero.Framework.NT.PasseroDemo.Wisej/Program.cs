@@ -8,6 +8,8 @@ public static class Host
 {
     public static void Main(string[] args)
     {
+        // Match the Pubs host: use the managed NT report text/PDF backend off Windows.
+        if (!OperatingSystem.IsWindows()) AppContext.SetSwitch("ReportViewerCore.NT.ManagedTextLayout", true);
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, WebRootPath = "./" });
         var app = builder.Build();
         app.Urls.Clear();

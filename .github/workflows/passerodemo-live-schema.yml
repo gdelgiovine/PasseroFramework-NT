@@ -75,10 +75,11 @@ jobs:
           password='PasseroDemo_2026!'
           case "$DB" in
             postgresql) provider=PostgreSql; connection="Host=127.0.0.1;Port=5432;Database=passerodemo;Username=postgres;Password=$password;Pooling=false" ;;
-            mysql) provider=MySql; connection="Server=127.0.0.1;Port=3306;Database=passerodemo;User ID=root;Password=$password;Pooling=false;AllowPublicKeyRetrieval=true;SslMode=None" ;;
+            mysql) provider=MySql; connection="Server=127.0.0.1;Port=3306;Database=passerodemo;User ID=root;Password=$password;Pooling=false;AllowPublicKeyRetrieval=true;SslMode=Disabled" ;;
             sqlserver) provider=SqlServer; connection="Server=127.0.0.1,1433;Database=passerodemo;User ID=sa;Password=$password;TrustServerCertificate=true;Pooling=false" ;;
             oracle) provider=Oracle; connection="User Id=passerodemo;Password=$password;Data Source=127.0.0.1:1521/FREEPDB1;Pooling=false" ;;
           esac
+          echo "::add-mask::$connection"
           export PASSERO_DEMO_LIVE_CONNECTION="$connection"
           dotnet run --project tests/Passero.Framework.NT.Tests -c Release -- --demo-live "$provider" "$ORM"
       - name: Database diagnostics
