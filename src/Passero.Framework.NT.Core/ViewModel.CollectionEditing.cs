@@ -5,6 +5,8 @@ namespace Passero.Framework.NT;
 /// <summary>Validation failures for one changed working row, by working-list position.</summary>
 public sealed record CollectionRowError(int Position, IReadOnlyList<ValidationResult> Errors);
 
+public enum CollectionRowState { Unchanged, Modified, Added }
+
 public sealed class CollectionValidationException(IReadOnlyList<CollectionRowError> errors)
     : InvalidOperationException("One or more collection rows are invalid.")
 {
@@ -21,6 +23,36 @@ public partial class ViewModel<T> where T : class, new()
     public bool IsCollectionEditing => _collection is not null;
     /// <summary>Working-list structure/buffer replacement, distinct from committed RowsChanged.</summary>
     public event EventHandler? CollectionRowsChanged;
+    // Internal scope guards inspect exactly the frozen changes that will be written.
+    internal event Action<IReadOnlyList<Change<T>>>? ValidatingCollectionChanges;
+
+    public CollectionRowState GetCollectionRowState(int position)
+    {
+        RequireCollection(_collection);
+        ArgumentOutOfRangeException.ThrowIfNegative(position);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(position, _collection!.Count);
+        var row = _collection[position];
+        return row.OriginalPosition is not int original ? CollectionRowState.Added :
+            _map.Equal(_items[original], row.Item) ? CollectionRowState.Unchanged : CollectionRowState.Modified;
+    }
+
+    /// <summary>Original of a working position, even after other positions were removed.</summary>
+    public T? GetCollectionRowShadow(int position)
+    {
+        RequireCollection(_collection);
+        ArgumentOutOfRangeException.ThrowIfNegative(position);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(position, _collection!.Count);
+        return _collection[position].OriginalPosition is int original ? _map.Clone(_items[original]) : null;
+    }
+
+    /// <summary>Positions in ModelItemsShadow that are staged for deletion.</summary>
+    public IReadOnlyList<int> GetDeletedCollectionPositions()
+    {
+        RequireCollection(_collection);
+        var retained = _collection!.Where(row => row.OriginalPosition.HasValue)
+            .Select(row => row.OriginalPosition!.Value).ToHashSet();
+        return Enumerable.Range(0, _items.Count).Where(i => !retained.Contains(i)).ToArray();
+    }
 
     private static void RequireCollection(List<WorkingRow>? rows)
     {
@@ -302,6 +334,7 @@ public partial class ViewModel<T> where T : class, new()
         var succeeded = await RunAsync(ViewModelOperation.SaveCollection, ct, async token =>
         {
             if (errors.Count != 0) throw new CollectionValidationException(errors.AsReadOnly());
+            ValidatingCollectionChanges?.Invoke(changes.AsReadOnly());
             foreach (var change in changes)
             {
                 var operation = change.Kind switch

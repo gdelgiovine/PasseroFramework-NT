@@ -800,6 +800,7 @@ public partial class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChang
         CommandsChanged = null;
         RowsChanged = null;
         CollectionRowsChanged = null;
+        ValidatingCollectionChanges = null;
         InitializingNewItem = null;
         TransitionRequested = null;
         TransitionFinished = null;

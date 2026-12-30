@@ -41,7 +41,12 @@ internal static class CollectionEditingTests
             vm.MoveNext();
             await vm.DeleteAsync();
             Check(vm.LastOutcome == OperationOutcome.Succeeded && vm.Count == 2 && vm.CommittedCount == 3, "delete staged, not committed");
+            Check(vm.GetCollectionRowState(0) == CollectionRowState.Modified &&
+                vm.GetCollectionRowShadow(0)!.Id == a && vm.GetDeletedCollectionPositions().SequenceEqual([2]),
+                "stable per-row shadow tracking");
             vm.AddNew();
+            Check(vm.GetCollectionRowState(2) == CollectionRowState.Added && vm.GetCollectionRowShadow(2) is null,
+                "new row has no original");
             Check(vm.ModelItem!.Name == "" && vm.ModelItemShadow is null, "blank new collection item");
             vm.ModelItem.Id = d;
             Check(vm.GetCollectionValidationErrors().Single().Position == 2, "row validation across selection");
