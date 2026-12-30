@@ -48,6 +48,10 @@ public interface IPartialUpdateRepository<T> : IPasseroRepository<T> where T : c
         CancellationToken cancellationToken = default);
 }
 
+/// <summary>Opt-in mixed insert/update/delete transaction returning one value per input,
+/// including deletes, with changed-column updates and committed generated values.</summary>
+public interface ICollectionChangeRepository<T> : IPartialUpdateRepository<T> where T : class, new() { }
+
 public interface IRepositoryFactory
 {
     IPasseroRepository<T> Create<T>() where T : class, new();
@@ -65,3 +69,4 @@ public sealed record DatabaseOptions(DatabaseProvider Provider, string Connectio
         if (!Enum.IsDefined(Provider)) throw new ArgumentOutOfRangeException(nameof(Provider));
     }
 }
+

@@ -6,11 +6,11 @@ using System.Runtime.CompilerServices;
 namespace Passero.Framework.NT;
 
 public enum ViewModelState { Empty, Browsing, Editing, Adding, ReadOnly }
-public enum ViewModelOperation { None, Load, Reload, Save, Delete, SaveBatch }
+public enum ViewModelOperation { None, Load, Reload, Save, Delete, SaveBatch, SaveCollection }
 public enum ViewModelCommand { First, Last, Next, Previous, AddNew, Edit, Save, Delete, Undo, Reload, CancelOperation }
 
 /// <summary>UI-thread confined edit session, independent of both ORM and UI platform.</summary>
-public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INotifyDataErrorInfo, IAsyncDisposable, ISessionEditLifetime, IViewModel where T : class, new()
+public partial class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INotifyDataErrorInfo, IAsyncDisposable, ISessionEditLifetime, IViewModel where T : class, new()
 {
     private readonly IEntityRuntime<T> _map;
     internal IEntityRuntime<T> Runtime => _map;
@@ -78,7 +78,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     public bool CanAccess(DataOperation operation) => Repository is not IRepositoryAuthorization authorization || authorization.CanAccess(operation);
     public bool CanExecute(ViewModelCommand command) => !IsDisposed && (command == ViewModelCommand.CancelOperation
         ? _operationCancellation is { IsCancellationRequested: false }
-        : !_busy && (command switch
+        : !_busy && (IsCollectionEditing ? CanExecuteCollection(command) : (command switch
         {
             ViewModelCommand.First or ViewModelCommand.Previous => !IsDirty && Position > 0,
             ViewModelCommand.Last or ViewModelCommand.Next => !IsDirty && Position >= 0 && Position < Count - 1,
@@ -89,7 +89,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
             ViewModelCommand.Undo => HasCurrent && (_editing || IsDirty),
             ViewModelCommand.Reload => CanAccess(IsReadOnlyQuery ? DataOperation.SqlRead : DataOperation.Read) && !IsDirty,
             _ => false
-        }));
+        })));
 
     /// <summary>Dispatch a command without async-void or platform-specific dependencies.</summary>
     public Task ExecuteAsync(ViewModelCommand command, CancellationToken ct = default)
@@ -144,10 +144,12 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
             var errors = _map.ValidateModel(candidate);
             NotifyChanging(nameof(ModelItem));
             _current = candidate;
+            if (_collection is not null) _collection[_index] = _collection[_index] with { Item = candidate };
             if (!_isNew) _editing = true;
             SetErrors(errors);
             Publish(ValidationCompleted, h => h(this, EventArgs.Empty));
             StateChanged();
+            if (_collection is not null) PublishCollectionRows();
         });
     }
 
@@ -159,8 +161,8 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         Publish(CommandsChanged, h => h(this, EventArgs.Empty));
     }
     public IReadOnlyList<T> ModelItems => GetModelItems(0, Count);
-    /// <summary>Detached snapshot of a bounded window. O(count), independent of total loaded rows.
-    /// The caller can freely modify returned objects without changing the committed collection.</summary>
+    /// <summary>In normal mode, detached committed snapshots. In collection editing mode,
+    /// a bounded array of live working-row references. Neither exposes committed objects.</summary>
     public IReadOnlyList<T> GetModelItems(int offset, int count)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
@@ -168,27 +170,43 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         if (offset > Count || count > Count - offset) throw new ArgumentOutOfRangeException(nameof(count));
         if (count == 0) return Array.Empty<T>();
         var result = new T[count];
-        for (int i = 0; i < count; i++) result[i] = _map.Clone(_items[offset + i]);
+        for (int i = 0; i < count; i++) result[i] = _collection is null ? _map.Clone(_items[offset + i]) : _collection[offset + i].Item;
         return result;
     }
-    /// <summary>One detached committed row, without allocating a one-element snapshot array.</summary>
+    /// <summary>One detached committed row in normal mode, or the live working row in collection mode.</summary>
     public T GetModelItem(int position)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(position);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(position, Count);
+        return _collection is null ? _map.Clone(_items[position]) : _collection[position].Item;
+    }
+    public IReadOnlyList<T> GetModelItemsShadow(int offset, int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        if (offset > _items.Count || count > _items.Count - offset) throw new ArgumentOutOfRangeException(nameof(count));
+        if (count == 0) return Array.Empty<T>();
+        var result = new T[count];
+        for (int i = 0; i < count; i++) result[i] = _map.Clone(_items[offset + i]);
+        return result;
+    }
+    public int CommittedCount => _items.Count;
+    public T GetCommittedModelItem(int position)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(position);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(position, _items.Count);
         return _map.Clone(_items[position]);
     }
-    public IReadOnlyList<T> GetModelItemsShadow(int offset, int count) => GetModelItems(offset, count);
     public T? ModelItem => _current;
     /// <summary>Independent copy of the current committed snapshot; null for an unsaved new row.</summary>
     public T? ModelItemShadow => _shadow is null ? null : _map.Clone(_shadow);
     /// <summary>Independent copies of the committed loaded rows, in ViewModel order.</summary>
-    public IReadOnlyList<T> ModelItemsShadow => GetModelItems(0, Count);
+    public IReadOnlyList<T> ModelItemsShadow => GetModelItemsShadow(0, _items.Count);
     public int Position => _index;
-    public int Count => _items.Count;
+    public int Count => _collection?.Count ?? _items.Count;
     public bool AddNewState => _isNew;
     public bool IsBusy => _busy;
-    public bool IsDirty => _isNew || (_current is not null && _shadow is not null && !_map.Equal(_current, _shadow));
+    public bool IsDirty => _collection is not null ? CollectionIsDirty() : _isNew || (_current is not null && _shadow is not null && !_map.Equal(_current, _shadow));
     public bool HasCurrent => _current is not null;
     public QuerySpec CurrentQuery { get; private set; } = new();
     public SqlQuerySpec? CurrentSqlQuery { get; private set; }
@@ -301,7 +319,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         Publish(CommandsChanged, h => h(this, EventArgs.Empty));
     }
     private static readonly string[] StateProperties = [nameof(ModelItem), nameof(ModelItems), nameof(ModelItemShadow), nameof(ModelItemsShadow),
-        nameof(Position), nameof(Count), nameof(AddNewState), nameof(HasCurrent)];
+        nameof(Position), nameof(Count), nameof(AddNewState), nameof(HasCurrent), nameof(CommittedCount)];
     private void StateChanged()
     {
         foreach (var property in StateProperties) Notify(property);
@@ -310,9 +328,12 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     private void PublishRows(RowsChangeKind kind, int position = -1, int[]? positions = null)
     {
         RowsRevision = unchecked(RowsRevision + 1);
-        if (RowsChanged is not { } handlers) return;
-        var args = new RowsChangedEventArgs(kind, RowsRevision, Count, positions ?? (position < 0 ? [] : [position]));
-        Publish(handlers, h => h(this, args));
+        if (RowsChanged is { } handlers)
+        {
+            var args = new RowsChangedEventArgs(kind, RowsRevision, _items.Count, positions ?? (position < 0 ? [] : [position]));
+            Publish(handlers, h => h(this, args));
+        }
+        if (_collection is not null) Publish(CollectionRowsChanged, h => h(this, EventArgs.Empty));
     }
     private void CheckIdle()
     {
@@ -339,9 +360,9 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     }
     public void MoveAt(int index)
     {
-        CheckClean();
+        if (_collection is null) CheckClean(); else { CheckIdle(); CheckWritable(); }
         if (index < 0 || index >= Count) { NoOp(); return; }
-        RunLocal(ViewModelTransition.Move, () => LoadPosition(index), index);
+        RunLocal(ViewModelTransition.Move, () => { if (_collection is null) LoadPosition(index); else SelectCollectionPosition(index); }, index);
     }
     /// <summary>Clear the loaded buffers without issuing a database query or changing the query scope.
     /// Pending edits and uncertain commits must be resolved first.</summary>
@@ -353,6 +374,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         {
             NotifyChanging(nameof(ModelItem));
             _items = [];
+            if (_collection is not null) _collection = [];
             _current = _shadow = null;
             _index = _previousIndex = -1;
             _isNew = _editing = false;
@@ -368,6 +390,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     public void MovePrevious() => MoveAt(Position - 1);
     public virtual void AddNew()
     {
+        if (_collection is not null) { AddCollectionRow(); return; }
         CheckClean();
         CheckWritable();
         RunLocal(ViewModelTransition.AddNew, () =>
@@ -387,6 +410,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     }
     public void Undo()
     {
+        if (_collection is not null) { UndoCollectionChanges(); return; }
         CheckIdle();
         if (!HasCurrent) { NoOp(); return; }
         RunLocal(ViewModelTransition.Undo, () => LoadPosition(_isNew ? _previousIndex : _index));
@@ -461,6 +485,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
             ViewModelOperation.Save => ViewModelTransition.Save,
             ViewModelOperation.Delete => ViewModelTransition.Delete,
             ViewModelOperation.SaveBatch => ViewModelTransition.SaveBatch,
+            ViewModelOperation.SaveCollection => ViewModelTransition.SaveCollection,
             _ => throw new ArgumentOutOfRangeException(nameof(operation))
         };
         var telemetry = PasseroTelemetry.Start("viewmodel", transition.ToString());
@@ -475,7 +500,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
             if (!Request(transition)) { LastOutcome = OperationOutcome.Vetoed; return false; }
             cancellation.Token.ThrowIfCancellationRequested();
             await action(cancellation.Token);
-            LastOutcome = operation is ViewModelOperation.Save or ViewModelOperation.Delete or ViewModelOperation.SaveBatch
+            LastOutcome = operation is ViewModelOperation.Save or ViewModelOperation.Delete or ViewModelOperation.SaveBatch or ViewModelOperation.SaveCollection
                 ? OperationOutcome.Committed : OperationOutcome.Succeeded;
             return true;
         }
@@ -497,7 +522,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
             };
             if (LastOutcome is OperationOutcome.CommitOutcomeUnknown or OperationOutcome.CommittedNeedsReload or OperationOutcome.RollbackFailed)
                 RequiresReconciliation = true;
-            if (operation != ViewModelOperation.SaveBatch && ex is ModelValidationException validation) SetErrors(validation.Errors);
+            if (operation is not (ViewModelOperation.SaveBatch or ViewModelOperation.SaveCollection) && ex is ModelValidationException validation) SetErrors(validation.Errors);
             throw;
         }
         finally
@@ -547,10 +572,12 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
             token.ThrowIfCancellationRequested();
             var copies = CloneRows(result, token);
             var shadow = copies.Count == 0 ? null : copies[0];
-            var current = shadow is null ? null : _map.Clone(shadow);
+            var working = _collection is null ? null : BuildCollection(copies);
+            var current = working is not null ? working.FirstOrDefault()?.Item : shadow is null ? null : _map.Clone(shadow);
             token.ThrowIfCancellationRequested();
             NotifyChanging(nameof(ModelItem));
             _items = copies;
+            _collection = working;
             CurrentQuery = spec;
             CurrentSqlQuery = null;
             _index = copies.Count == 0 ? -1 : 0;
@@ -575,6 +602,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     {
         if (reconcile) CheckIdle(); else CheckClean();
         ArgumentNullException.ThrowIfNull(query);
+        if (_collection is not null) throw new InvalidOperationException("End collection editing before loading custom SQL.");
         if (Repository is not ISqlQueryRepository<T> sql)
             throw new NotSupportedException("The selected repository does not support custom SQL.");
         return RunAsync(operation, ct, async token =>
@@ -616,6 +644,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
 
     public Task SaveAsync(CancellationToken ct = default)
     {
+        if (_collection is not null) return SaveCollectionAsync(ct);
         CheckIdle();
         CheckWritable();
         if (_current is null || !IsDirty) { NoOp(); return Task.CompletedTask; }
@@ -646,6 +675,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     /// <summary>Create independent original and editable buffers for a loaded position.</summary>
     public BatchEdit<T> CreateBatchEdit(int position)
     {
+        if (_collection is not null) throw new InvalidOperationException("Use collection editing instead of detached batch edits.");
         CheckClean();
         CheckWritable();
         ArgumentOutOfRangeException.ThrowIfNegative(position);
@@ -657,6 +687,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     /// shadows are published until the repository returns committed rows.</summary>
     public async Task<int> SaveBatchAsync(IReadOnlyList<BatchEdit<T>> edits, CancellationToken ct = default)
     {
+        if (_collection is not null) throw new InvalidOperationException("Use SaveCollectionAsync while collection editing is active.");
         CheckClean();
         CheckWritable();
         ArgumentNullException.ThrowIfNull(edits);
@@ -714,6 +745,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
 
     public Task DeleteAsync(CancellationToken ct = default)
     {
+        if (_collection is not null) { ct.ThrowIfCancellationRequested(); DeleteCollectionRow(); return Task.CompletedTask; }
         CheckClean();
         CheckWritable();
         if (_current is null) { NoOp(); return Task.CompletedTask; }
@@ -767,6 +799,7 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
         ErrorsChanged = null;
         CommandsChanged = null;
         RowsChanged = null;
+        CollectionRowsChanged = null;
         InitializingNewItem = null;
         TransitionRequested = null;
         TransitionFinished = null;
@@ -777,3 +810,4 @@ public class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChanging, INo
     }
 
 }
+

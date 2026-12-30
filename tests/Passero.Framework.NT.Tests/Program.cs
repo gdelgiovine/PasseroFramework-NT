@@ -34,6 +34,7 @@ await ViewModelStateTests.RunAsync();
 await LifecycleTests.RunStateAsync();
 await LifecycleTests.RunBoundaryAsync();
 await BatchUpdateTests.RunPublicationAsync();
+await CollectionEditingTests.RunStateAsync();
 await UnitOfWorkTests.RunStateTestsAsync();
 await SessionTests.RunAsync();
 await MvvmContractTests.RunAsync();
@@ -117,10 +118,29 @@ foreach (var engine in Enum.GetValues<OrmEngine>())
         await Throws(() => repo.ApplyAsync([new(ChangeKind.Delete, new() { Id = 77 })]), "Missing delete must fail");
         IRepositoryFactory other = engine == OrmEngine.Dapper ? new EfRepositoryFactory(options) : new DapperRepositoryFactory(options);
         await BatchUpdateTests.RunAsync(repo, other.Create<Customer>());
+        await CollectionEditingTests.RunAsync(repo, other.Create<Customer>());
+        var hybrid = new Passero.Framework.NT.Hybrid.HybridRepositoryFactory(options,
+            new Dictionary<Type, OrmEngine> { [typeof(Customer)] = engine });
+        await CollectionEditingTests.RunAsync(hybrid.Create<Customer>(), other.Create<Customer>());
         await LifecycleTests.RunProviderAsync(options, engine);
         await SessionTests.RunProviderAsync(options, engine);
         await PerformanceTests.RunProviderAsync(options, engine);
         Console.WriteLine($"PASS SQLite CRUD/MVVM/batch: {engine}");
+    }
+    finally { File.Delete(path); }
+}
+
+foreach (var engine in Enum.GetValues<OrmEngine>())
+{
+    var path = Path.Combine(Path.GetTempPath(), $"passero-collection-version-{Guid.NewGuid():N}.db");
+    try
+    {
+        var options = new DatabaseOptions(DatabaseProvider.Sqlite, $"Data Source={path};Pooling=False");
+        await using (var context = new PasseroDbContext<VersionedRecord>(EfRepositoryFactory.CreateOptions<VersionedRecord>(options)))
+            await context.Database.EnsureCreatedAsync();
+        IRepositoryFactory factory = engine == OrmEngine.Dapper ? new DapperRepositoryFactory(options) : new EfRepositoryFactory(options);
+        IRepositoryFactory other = engine == OrmEngine.Dapper ? new EfRepositoryFactory(options) : new DapperRepositoryFactory(options);
+        await CollectionEditingTests.RunVersionedAsync(factory.Create<VersionedRecord>(), other.Create<VersionedRecord>());
     }
     finally { File.Delete(path); }
 }
@@ -133,3 +153,4 @@ await MutableKeyTests.RunSqliteAsync();
 await CustomSqlTests.RunSqliteAsync();
 
 await QueryBuilderTests.RunSqliteAsync();
+

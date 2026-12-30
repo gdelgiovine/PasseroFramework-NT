@@ -77,12 +77,14 @@ internal static class LiveTests
             Console.WriteLine("  CRUD/MVVM");
             await CrudAsync(factory, other);
             await BatchUpdateTests.RunAsync(factory.Create<Customer>(), other.Create<Customer>());
+            await CollectionEditingTests.RunAsync(factory.Create<Customer>(), other.Create<Customer>());
             Console.WriteLine("  Custom SQL projections / JOIN / CTE");
             await CustomSqlTests.RunAsync(factory, provider);
             Console.WriteLine("  F04 nested QBE / keyset / SQL composition");
             await QueryBuilderTests.RunAsync(factory, provider);
             Console.WriteLine("  Identity/managed concurrency");
             await VersionAsync(factory, other);
+            await CollectionEditingTests.RunVersionedAsync(factory.Create<VersionedRecord>(), other.Create<VersionedRecord>());
             Console.WriteLine("  Composite keys");
             await CompositeAsync(factory, other);
             Console.WriteLine("  Annotations/decimal");
@@ -296,3 +298,4 @@ public sealed class LiveGeneratedLine
     [Required, MaxLength(20), Unicode(false), DatabaseGenerated(DatabaseGeneratedOption.Computed), Column("Line Label")] public string? Label { get; set; }
     [Timestamp, MaxLength(16), Column("Row Token")] public byte[] Token { get; set; } = [];
 }
+

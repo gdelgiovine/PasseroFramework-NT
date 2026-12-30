@@ -12,6 +12,8 @@ Baseline 0.31.0: F18.1, F19 and F20.1 integrated with functional CI passing. Exe
 | F21.3 | API documentation, examples and migration guidance | Validated (6/6 walkthrough executions, 12/13 workflows and 71/72 jobs; previously accepted F21.2 browser AOT failure only) |
 | F21.3.1 | Hybrid ORM: model routing, shared transaction, demo and tests | Validated (13/13 workflows, 85/85 executed jobs; all five DBMS, 8 packages; full browser AOT deferred) |
 | F21.3.2 | Consolidate eight modules into three complete NuGet distributions | Implementation and CI verification |
+| F21.3.3 | Collection Editing and Shadow Tracking, editable grid binding | Implementation and CI verification |
 | F21.4 | Full regression, limitations and release candidate | Planned |
 | 1.0.0 | Stable release after acceptance | Planned |
+
 

@@ -67,6 +67,20 @@ events. No full snapshot is read for navigation, local edits, Undo or failed
 persistence. Missed revisions trigger reset; Refresh is available for explicit
 recovery. Do not execute VM operations from list/binding notification callbacks.
 
+## Editable collection grid (F21.3.3)
+
+For deferred multi-row editing, explicitly call BeginCollectionEdit and bind
+CollectionRowsBinding<T> to the grid instead of CommittedRowsBinding<T>. The
+working grid displays live ModelItems; ModelItemsShadow remains committed.
+Use the normal DataNavigator to stage New/Delete, navigate, commit all rows
+with Save, or undo all edits with Undo. The host must flush and validate native
+cell input before dispatch, prohibit local row sorting/add/remove and use the
+working revision for selection. CommittedRowsBinding continues to display only
+committed rows and is not a working-position selector in this mode.
+
+See [collection editing guide](../F21.3.3-Collection-Editing.md) for full wiring
+and ownership rules.
+
 ## Explicit delegate bindings
 
 Use instead of BindingSource for controls requiring custom read/write:
@@ -313,3 +327,4 @@ A permission change should refresh command affordances, and subsequent repositor
 ## Portability boundaries
 
 The same shared control source is compiled twice; UI sizes, fonts, browser responsiveness, file download, native dialogs, device access and printing still need testing on each platform. The graphical runtime smoke covers the known PasseroDemo/Pubs interaction flows; it is not an exhaustive compatibility certification for arbitrary custom forms, designs or controls. Native desktop, server-hosted browser UI and browser WASM are different execution models with separate deployment limitations.
+

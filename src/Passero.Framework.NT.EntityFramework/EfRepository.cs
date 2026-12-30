@@ -75,7 +75,7 @@ public sealed class PasseroDbContext<T>(DbContextOptions<PasseroDbContext<T>> op
 }
 
 /// <summary>Fresh context per operation, with detached results and atomic batches.</summary>
-public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRepository<T>? sqlRepository) : IPartialUpdateRepository<T>, ISqlQueryRepository<T>, IRepositoryAuthorization where T : class, new()
+public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRepository<T>? sqlRepository) : ICollectionChangeRepository<T>, ISqlQueryRepository<T>, IRepositoryAuthorization where T : class, new()
 {
     public EfRepository(Func<DbContext> contextFactory) : this(contextFactory, null) { }
     public IPersistenceInterceptor? PersistenceInterceptor { get; init; }
@@ -438,3 +438,4 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
     }
 
 }
+

@@ -128,9 +128,13 @@ public sealed class DataNavigator<T> : System.ComponentModel.Component, INavigat
             // and revalidate it; Undo can discard it even if the VM itself is clean.
             if (action == NavigationAction.Undo) return true;
             if (action == NavigationAction.Save) return CanWriteCurrent();
-            return false;
+            if (!_vm.IsCollectionEditing || _validation?.HasConversionErrors == true) return false;
+            // In collection mode navigation stages edits instead of discarding them.
+            // Dispatch still flushes and checks conversion errors before moving.
+            if (action == NavigationAction.SelectPosition) return _vm.Count > 0;
+            return action != NavigationAction.Refresh && _vm.CanExecute(Map(action));
         }
-        if (action == NavigationAction.SelectPosition) return _vm.Count > 0 && !_vm.IsDirty;
+        if (action == NavigationAction.SelectPosition) return _vm.Count > 0 && (_vm.IsCollectionEditing || !_vm.IsDirty);
         return _vm.CanExecute(Map(action));
     }
 
@@ -395,3 +399,4 @@ public sealed class NavigatorErrorEventArgs(Exception exception) : EventArgs
 {
     public Exception Exception { get; } = exception;
 }
+
