@@ -19,12 +19,12 @@ internal sealed class CrudPage<T> : IDisposable where T : class, new()
     private readonly Label _status;
     private readonly bool _reader;
     private readonly List<Control> _fields = [];
-    private bool _ready, _disposed, _smoking;
+    private bool _ready, _disposed, _smoking, _auxiliary;
     public ViewModel<T> Vm { get; }
     public DataNavigator Nav { get; }
-    public bool Clean => !Nav.IsBusy && !Nav.IsDirty && !Nav.HasPendingEditor && !Nav.RequiresReconciliation;
+    public bool Clean => !_auxiliary && !Nav.IsBusy && !Nav.IsDirty && !Nav.HasPendingEditor && !Nav.RequiresReconciliation;
 
-    public CrudPage(DemoEditors editors, BindingSource editSource, BindingSource committedSource,
+    public CrudPage(Form owner, DemoEditors editors, BindingSource editSource, BindingSource committedSource,
         DataNavigatorBar toolbar, DataGridView grid, Label status, Label validation, bool reader)
     {
         Vm = editors.Create<T>();
@@ -39,6 +39,21 @@ internal sealed class CrudPage<T> : IDisposable where T : class, new()
         grid.CellDoubleClick += SelectRow;
         Nav.StateChanged += UpdateFields;
         Nav.Error += Failed;
+        toolbar.ConfigureHostActions(find: () => OpenAuxiliary(owner, false), print: () => OpenAuxiliary(owner, true));
+    }
+
+    private async void OpenAuxiliary(Form owner, bool report)
+    {
+        if (!_ready || !Clean || _smoking) return;
+        _auxiliary = true;
+        try
+        {
+            using Form dialog = report ? DemoQueryUi.Report(Vm, DemoQueryUi.Scope(Vm.CurrentQuery))
+                : DemoQueryUi.Find(Vm, () => !Nav.HasPendingEditor);
+            await DemoQueryUi.ShowAsync(owner, dialog);
+        }
+        catch (Exception ex) { _status.Text = "Error: " + ex.Message; }
+        finally { _auxiliary = false; }
     }
 
     public void TextField(TextBox control, string member)
@@ -110,6 +125,7 @@ internal sealed class CrudPage<T> : IDisposable where T : class, new()
         Func<T, bool> updated)
     {
         Require(Vm.Count > 0, "seed rows");
+        await DemoQueryUi.SmokeAsync(Vm);
         if (_reader)
         {
             Require(!Nav.CanExecute(NavigationAction.New) && !Nav.CanExecute(NavigationAction.Delete)

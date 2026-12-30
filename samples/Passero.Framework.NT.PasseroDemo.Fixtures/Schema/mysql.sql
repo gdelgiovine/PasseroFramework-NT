@@ -39,7 +39,7 @@ CREATE TABLE `titles` (
 CREATE TABLE `titleauthor` (
     `au_id` VARCHAR(11) NOT NULL,
     `title_id` VARCHAR(10) NOT NULL,
-    `au_ord` SMALLINT,
+    `au_ord` TINYINT UNSIGNED,
     `royaltyper` INTEGER,
     PRIMARY KEY (`au_id`, `title_id`),
     FOREIGN KEY (`au_id`) REFERENCES `authors` (`au_id`),
@@ -101,8 +101,8 @@ CREATE TABLE `discounts` (
 CREATE TABLE `jobs` (
     `job_id` INT AUTO_INCREMENT NOT NULL,
     `job_desc` VARCHAR(50) NOT NULL,
-    `min_lvl` SMALLINT NOT NULL,
-    `max_lvl` SMALLINT NOT NULL,
+    `min_lvl` TINYINT UNSIGNED NOT NULL,
+    `max_lvl` TINYINT UNSIGNED NOT NULL,
     PRIMARY KEY (`job_id`)
 );
 CREATE TABLE `employee` (
@@ -111,7 +111,7 @@ CREATE TABLE `employee` (
     `minit` VARCHAR(1),
     `lname` VARCHAR(30) NOT NULL,
     `job_id` INTEGER NOT NULL,
-    `job_lvl` SMALLINT,
+    `job_lvl` TINYINT UNSIGNED,
     `pub_id` VARCHAR(4) NOT NULL,
     `hire_date` DATE NOT NULL,
     `phone` VARCHAR(50),

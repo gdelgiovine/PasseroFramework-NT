@@ -89,6 +89,15 @@ internal sealed class LinkedPane<T> : IDisposable where T : class, new()
             await _nav.SelectPositionAsync(Entry, e.RowIndex, _rows.Revision);
     }
 
+    public async Task SelectResultAsync(T selected)
+    {
+        var fields = QbeQuery<T>.ForEntity().Fields;
+        var positions = Vm.ModelItems.Select((row, i) => (row, i))
+            .Where(item => fields.All(f => Equals(f.GetValue(item.row), f.GetValue(selected)))).Select(item => item.i).ToArray();
+        if (positions.Length != 1) throw new InvalidOperationException("The selected record changed or is not in the loaded detail page. Refresh first.");
+        await _nav.SelectPositionAsync(Entry, positions[0], _rows.Revision);
+    }
+
     public void Update(bool enabled, bool reader)
     {
         if (_controlsDetached || _disposed) return;
@@ -146,7 +155,7 @@ internal sealed class MasterDetailPage<TMaster, TDetail> : IDisposable
         !Nav.HasPendingEditor && !Master.Vm.IsDirty && !Detail.Vm.IsDirty &&
         !Master.Vm.RequiresReconciliation && !Detail.Vm.RequiresReconciliation;
 
-    public MasterDetailPage(LinkedEditor<TMaster, TDetail> linked, DataNavigatorBar toolbar,
+    public MasterDetailPage(Form owner, LinkedEditor<TMaster, TDetail> linked, DataNavigatorBar toolbar,
         BindingSource masterEdit, BindingSource masterRows, DataGridView masterGrid, Label masterErrors,
         BindingSource detailEdit, BindingSource detailRows, DataGridView detailGrid, Label detailErrors,
         Control detailGroup, Button masterButton, Button detailButton, Label status, bool reader)
@@ -160,9 +169,50 @@ internal sealed class MasterDetailPage<TMaster, TDetail> : IDisposable
         Nav.ConfigureAfterDispatch(AfterDispatchAsync);
         Nav.StateChanged += StateChanged;
         Nav.Error += Failed;
+        toolbar.ConfigureHostActions(find: () => OpenAuxiliary(owner, false), print: () => OpenAuxiliary(owner, true));
         masterButton.Click += ActivateMaster;
         detailButton.Click += ActivateDetail;
         Update();
+    }
+
+    private async void OpenAuxiliary(Form owner, bool report)
+    {
+        if (!_ready || !Clean) return;
+        TDetail? selected = null;
+        _external = true; Update();
+        try
+        {
+            if (Master.Active)
+            {
+                using Form dialog = report ? DemoQueryUi.Report(Master.Vm, DemoQueryUi.Scope(Master.Vm.CurrentQuery))
+                    : DemoQueryUi.Find(Master.Vm, () => !Nav.HasPendingEditor && !Detail.Vm.IsDirty);
+                await DemoQueryUi.ShowAsync(owner, dialog);
+                if (!_linked.Coordinator.IsSynchronized) await RefreshScopeAsync(default);
+            }
+            else if (_linked.Coordinator.IsSynchronized)
+            {
+                // A detail cannot be independently reloaded: keep the coordinator's parent criteria.
+                var scope = DemoQueryUi.Scope(Detail.Vm.CurrentQuery);
+                if (report)
+                {
+                    using var dialog = DemoQueryUi.Report(Detail.Vm, scope);
+                    await DemoQueryUi.ShowAsync(owner, dialog);
+                }
+                else
+                {
+                    using var dialog = DemoQueryUi.Picker(Detail.Vm.Repository, scope);
+                    await DemoQueryUi.ShowAsync(owner, dialog);
+                    selected = dialog.AcceptedSelection?.SingleOrDefault();
+                }
+            }
+        }
+        catch (Exception ex) { _status.Text = "Error: " + ex.Message; }
+        finally { _external = false; Update(); }
+        if (selected is not null)
+        {
+            try { await Detail.SelectResultAsync(selected); }
+            catch (Exception ex) { _status.Text = "Error: " + ex.Message; }
+        }
     }
 
     private void ActivateMaster(object? sender, EventArgs e) => Activate(false);
@@ -266,6 +316,9 @@ internal sealed class MasterDetailPage<TMaster, TDetail> : IDisposable
     {
         Check(Master.Active && Master.Vm.Count >= 2 && _linked.Coordinator.IsSynchronized, "initial master and scope");
         Check(Detail.Vm.ModelItems.All(inScope), "initial detail scope");
+        await DemoQueryUi.SmokeAsync(Master.Vm);
+        await RefreshScopeAsync(default);
+        Check(_linked.Coordinator.IsSynchronized && Detail.Vm.ModelItems.All(inScope), "QBE master apply and refreshed detail scope");
         Check((await Nav.ExecuteWithResultAsync(NavigationAction.Next)).Outcome == OperationOutcome.Succeeded, "master next");
         Check(_linked.Coordinator.IsSynchronized && Detail.Vm.ModelItems.All(inScope), "next detail scope");
         if (_reader)

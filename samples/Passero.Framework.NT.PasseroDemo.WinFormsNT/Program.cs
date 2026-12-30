@@ -11,6 +11,8 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // Match the Pubs host: use the managed NT report text/PDF backend off Windows.
+        if (!OperatingSystem.IsWindows()) AppContext.SetSwitch("ReportViewerCore.NT.ManagedTextLayout", true);
         bool smoke = args.Contains("--smoke"), reader = args.Contains("--reader");
         var engine = args.Contains("--ef") ? OrmEngine.EntityFrameworkCore : OrmEngine.Dapper;
         if (smoke) Application.SetPlatform(new HeadlessPlatform(new Size(1400, 900)));

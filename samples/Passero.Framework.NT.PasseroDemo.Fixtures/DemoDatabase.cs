@@ -37,9 +37,13 @@ public sealed class DemoDatabase : IAsyncDisposable
     }
 
     public PasseroSession OpenSession(OrmEngine engine, bool readOnly = false)
+        => OpenSession(Options, engine, readOnly);
+
+    // Connecting does not create, drop or initialize the external schema. The caller owns its lifecycle.
+    public static PasseroSession OpenSession(DatabaseOptions database, OrmEngine engine, bool readOnly = false)
     {
         var context = new PasseroSessionContext(Guid.NewGuid(), readOnly ? "reader" : "editor");
-        var options = Options with { Authorization = new DataAuthorization(context, new FixturePolicy()) };
+        var options = database with { Authorization = new DataAuthorization(context, new FixturePolicy()) };
         IRepositoryFactory factory = engine switch
         {
             OrmEngine.Dapper => new DapperRepositoryFactory(options),

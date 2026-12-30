@@ -20,7 +20,7 @@ public partial class RoyaltyForm : Form
         var editors = new DemoEditors(_session);
         _lookups = editors.Lookups();
         var linked = editors.TitleRoyalties(() => _page?.Nav.ActiveViewModelKey != "Detail" || !_page.Nav.HasPendingEditor);
-        _page = new(linked, navigatorBar, masterEdit, masterRows, masterGrid, masterErrors,
+        _page = new(this, linked, navigatorBar, masterEdit, masterRows, masterGrid, masterErrors,
             detailEdit, detailRows, detailGrid, detailErrors, detailGroup, masterButton, detailButton, status, reader);
         _page.Master.Bind(m_title_id, nameof(Title.title_id));
         _page.Master.Bind(m_title, nameof(Title.title));
@@ -66,7 +66,20 @@ public partial class RoyaltyForm : Form
         }
     }
 
-    private async void LookupMasterClick(object? sender, EventArgs e) => await LookupMasterAsync();
+    private async void LookupMasterClick(object? sender, EventArgs e)
+    {
+        if (_page is null || !_page.Activate(false)) return;
+        var vm = _page.Master.Vm;
+        bool writable = _page.Master.CanWrite;
+        await _page.RunLookupAsync(false, async () =>
+        {
+            var expected = vm.ModelItem;
+            var selected = await DemoQueryUi.PickAsync(this, _session!.CreateRepository<Publisher>(), nameof(Publisher.pub_id), m_pub_id.Text);
+            if (selected is null) return "Lookup canceled.";
+            if (writable && expected is not null) vm.EditCurrent(expected, row => row.pub_id = selected.pub_id);
+            return selected.pub_name ?? selected.pub_id;
+        });
+    }
     private Task LookupMasterAsync() => _page!.RunLookupAsync(false, async () =>
     {
         var result = await _lookups!.PublisherAsync(m_pub_id.Text);

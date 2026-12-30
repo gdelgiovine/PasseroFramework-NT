@@ -16,7 +16,7 @@ public partial class AuthorForm : Form
     {
         _database = db;
         _session = db.OpenSession(engine, reader);
-        _page = new(new DemoEditors(_session), editSource, rowsSource, navigatorBar, grid, status, validation, reader);
+        _page = new(this, new DemoEditors(_session), editSource, rowsSource, navigatorBar, grid, status, validation, reader);
         _page.TextField(au_idBox, nameof(Author.au_id));
         _page.TextField(au_lnameBox, nameof(Author.au_lname));
         _page.TextField(au_fnameBox, nameof(Author.au_fname));
