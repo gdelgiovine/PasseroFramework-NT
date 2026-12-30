@@ -54,6 +54,7 @@ public sealed class DataNavigator : System.ComponentModel.Component
     private DataNavigatorViewModel? _active;
     private bool _disposed, _publishing, _changing;
     private int _dispatchDepth;
+    private Func<DataNavigatorViewModel, NavigatorResult, CancellationToken, Task>? _afterDispatch;
 
     public DataNavigator() => ViewModels = new ReadOnlyDictionary<string, DataNavigatorViewModel>(_entries);
     public IReadOnlyDictionary<string, DataNavigatorViewModel> ViewModels { get; }
@@ -278,22 +279,43 @@ public sealed class DataNavigator : System.ComponentModel.Component
         if (result.Error is { } error && Error is null) ExceptionDispatchInfo.Capture(error).Throw();
     }
     public Task<NavigatorResult> ExecuteWithResultAsync(NavigationAction action, CancellationToken ct = default)
-        => Dispatch(action, c => c.ExecuteWithResultAsync(action, ct));
+        => Dispatch(action, c => c.ExecuteWithResultAsync(action, ct), ct);
 
     /// <summary>Reject events from another ViewModel even if the row revisions coincide.</summary>
     public Task<NavigatorResult> SelectPositionAsync(DataNavigatorViewModel displayedViewModel, int position,
         long revision, CancellationToken ct = default)
         => ReferenceEquals(_active, displayedViewModel)
-            ? Dispatch(NavigationAction.SelectPosition, c => c.SelectPositionAsync(position, revision, ct))
+            ? Dispatch(NavigationAction.SelectPosition, c => c.SelectPositionAsync(position, revision, ct), ct)
             : Task.FromResult(new NavigatorResult(NavigationAction.SelectPosition, NavigatorDisposition.Unavailable, OperationOutcome.None));
 
-    private async Task<NavigatorResult> Dispatch(NavigationAction action, Func<INavigatorController, Task<NavigatorResult>> run)
+    /// <summary>Optional awaited presentation follow-up. Commands and activation stay blocked until it completes.
+    /// A follow-up failure is reported separately and never changes the persistence outcome.</summary>
+    public void ConfigureAfterDispatch(Func<DataNavigatorViewModel, NavigatorResult, CancellationToken, Task>? callback)
+    {
+        EnsureMutable();
+        _afterDispatch = callback;
+    }
+
+    private async Task<NavigatorResult> Dispatch(NavigationAction action, Func<INavigatorController, Task<NavigatorResult>> run, CancellationToken ct)
     {
         if (_disposed || _publishing || _changing || _active is not { } entry ||
             (_dispatchDepth != 0 && action != NavigationAction.CancelOperation))
             return new(action, NavigatorDisposition.Unavailable, OperationOutcome.None);
         _dispatchDepth++;
-        try { return await run(entry.Controller); }
+        try
+        {
+            var result = await run(entry.Controller);
+            if (!_disposed && action != NavigationAction.CancelOperation && _afterDispatch is { } followUp)
+            {
+                try { await followUp(entry, result, ct); }
+                catch (Exception ex)
+                {
+                    LastObserverError = ex;
+                    if (!_disposed) Publish(Error, h => h(this, new(ex)));
+                }
+            }
+            return result;
+        }
         finally { _dispatchDepth--; RefreshState(); }
     }
 
@@ -371,6 +393,7 @@ public sealed class DataNavigator : System.ComponentModel.Component
             foreach (var state in _states.ToArray()) state.Dispose();
             foreach (var entry in _entries.Values) entry.Controller.Dispose();
             _entries.Clear();
+            _afterDispatch = null;
             StateChanged = null; ActiveViewModelChanged = null; ActionFinished = null; Error = null;
         }
         base.Dispose(disposing);

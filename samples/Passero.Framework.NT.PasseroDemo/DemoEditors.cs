@@ -23,6 +23,21 @@ public sealed class DemoEditors(PasseroSession session)
         => new(master, detail, new MasterDetailCoordinator<TMaster, TDetail>(
             master, detail, _ => new QuerySpec(), [new ForeignKeyBinding(parentKey, childKey)], canLeave));
 
+    /// <summary>Explicit atomic alternative to saving a header and its details independently.
+    /// The caller supplies detached records; the generated order key is propagated only inside the transaction.</summary>
+    public async Task<(Salesmaster Header, Salesdetail Line)> CreateOrderWithLineAsync(
+        Salesmaster header, Salesdetail line, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(header);
+        ArgumentNullException.ThrowIfNull(line);
+        await using var unit = _session.CreateUnitOfWork();
+        var parent = unit.Enqueue<Salesmaster>([new(ChangeKind.Insert, header)]);
+        var child = unit.EnqueueDependent<Salesmaster, Salesdetail>(parent, 0,
+            [new(ChangeKind.Insert, line)], new ForeignKeyBinding(nameof(Salesmaster.ord_num), nameof(Salesdetail.ord_num)));
+        await unit.CommitAsync(ct);
+        return (parent.Values.Single(), child.Values.Single());
+    }
+
     public DemoLookups Lookups() => new(_session);
 }
 

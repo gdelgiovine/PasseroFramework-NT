@@ -55,6 +55,33 @@ internal static class Program
             if (!closed) throw new InvalidOperationException("Author editor did not close.");
             Console.WriteLine("PASS Authors");
         }
+        using (var form = await TitleAuthorsForm.OpenAsync(engine, reader, true))
+        {
+            bool closed = false;
+            form.FormClosed += (_, _) => closed = true;
+            await form.RunSmokeAsync();
+            await form.RequestCloseAsync(false);
+            if (!closed) throw new InvalidOperationException("TitleAuthorsForm did not close.");
+            Console.WriteLine("PASS Titles and Authors");
+        }
+        using (var form = await RoyaltyForm.OpenAsync(engine, reader, true))
+        {
+            bool closed = false;
+            form.FormClosed += (_, _) => closed = true;
+            await form.RunSmokeAsync();
+            await form.RequestCloseAsync(false);
+            if (!closed) throw new InvalidOperationException("RoyaltyForm did not close.");
+            Console.WriteLine("PASS Titles and Royalties");
+        }
+        using (var form = await SalesForm.OpenAsync(engine, reader, true))
+        {
+            bool closed = false;
+            form.FormClosed += (_, _) => closed = true;
+            await form.RunSmokeAsync();
+            await form.RequestCloseAsync(false);
+            if (!closed) throw new InvalidOperationException("SalesForm did not close.");
+            Console.WriteLine("PASS Sales Orders");
+        }
         Console.WriteLine($"PASS PasseroDemo WinForms-NT {engine} reader={reader}");
     }
 

@@ -23,6 +23,15 @@ public partial class LauncherForm : Form
     private async void AuthorsClick(object? sender, EventArgs e)
         => await OpenAsync(() => AuthorForm.OpenAsync(_engine, _reader, _smoke));
 
+    private async void TitleAuthorsFormClick(object? sender, EventArgs e)
+        => await OpenAsync(() => TitleAuthorsForm.OpenAsync(_engine, _reader, _smoke));
+
+    private async void RoyaltyFormClick(object? sender, EventArgs e)
+        => await OpenAsync(() => RoyaltyForm.OpenAsync(_engine, _reader, _smoke));
+
+    private async void SalesFormClick(object? sender, EventArgs e)
+        => await OpenAsync(() => SalesForm.OpenAsync(_engine, _reader, _smoke));
+
     private async Task OpenAsync<TForm>(Func<Task<TForm>> open) where TForm : Form
     {
         if (_opening || _child is not null) return;
@@ -38,5 +47,5 @@ public partial class LauncherForm : Form
         finally { _opening = false; }
     }
 
-    private void SetButtons(bool enabled) => publishersButton.Enabled = authorsButton.Enabled = enabled;
+    private void SetButtons(bool enabled) => publishersButton.Enabled = authorsButton.Enabled = TitleAuthorsFormButton.Enabled = RoyaltyFormButton.Enabled = SalesFormButton.Enabled = enabled;
 }

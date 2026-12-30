@@ -20,6 +20,13 @@
     <ProjectReference Include="../Passero.Framework.NT.PasseroDemo.Fixtures/Passero.Framework.NT.PasseroDemo.Fixtures.csproj" />
     <ProjectReference Include="../../src/Passero.Framework.NT.Wisej/Passero.Framework.NT.Wisej.csproj" />
     <Compile Include="../Shared.PasseroDemo.UI/CrudPage.cs" Link="CrudPage.cs" />
+    <Compile Include="../Shared.PasseroDemo.UI/MasterDetailPage.cs" Link="MasterDetailPage.cs" />
+    <Compile Update="TitleAuthorsForm.cs" SubType="Form" />
+    <Compile Update="TitleAuthorsForm.Designer.cs" DependentUpon="TitleAuthorsForm.cs" />
+    <Compile Update="RoyaltyForm.cs" SubType="Form" />
+    <Compile Update="RoyaltyForm.Designer.cs" DependentUpon="RoyaltyForm.cs" />
+    <Compile Update="SalesForm.cs" SubType="Form" />
+    <Compile Update="SalesForm.Designer.cs" DependentUpon="SalesForm.cs" />
     <Compile Update="LauncherForm.cs" SubType="Form" />
     <Compile Update="LauncherForm.Designer.cs" DependentUpon="LauncherForm.cs" />
     <Compile Update="PublisherForm.cs" SubType="Form" />
