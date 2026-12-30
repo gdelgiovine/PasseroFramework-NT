@@ -73,6 +73,7 @@ consumer HybridSmoke Hybrid
 cat > "$work/HybridSmoke/Program.cs" <<'CS'
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using System.Data;
 using Microsoft.Data.Sqlite;
 using Passero.Framework.NT;
 using Passero.Framework.NT.Dapper;
