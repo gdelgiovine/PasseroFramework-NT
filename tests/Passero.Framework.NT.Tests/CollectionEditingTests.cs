@@ -26,11 +26,22 @@ internal static class CollectionEditingTests
         try
         {
             await using var vm = new ViewModel<Customer>(repository);
+            var committedCounts = new List<int>();
+            vm.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(vm.CommittedCount)) committedCounts.Add(vm.CommittedCount);
+            };
             await vm.LoadAsync(scope);
             Check(vm.Count == 3 && !vm.IsCollectionEditing, "initial ordinary mode");
+            Check(committedCounts.Count == 0, "ordinary load preserves legacy notification contract");
+            vm.MoveNext();
+            vm.MoveFirst();
+            Check(committedCounts.Count == 0, "ordinary navigation preserves legacy notification contract");
             vm.ModelItems[0].Name = "Detached";
             Check(!vm.IsDirty && vm.ModelItem!.Name == "First", "legacy detached snapshots unchanged");
             vm.BeginCollectionEdit();
+            Check(committedCounts.SequenceEqual([3]), "collection mode publishes committed count on entry");
+            committedCounts.Clear();
             Check(vm.ModelItemsShadow.Count == 3 && ReferenceEquals(vm.ModelItem, vm.ModelItems[0]), "shared working buffer");
             vm.ModelItems[0].Name = "Edited";
             vm.ModelItems[0].Id = moved;
@@ -45,6 +56,7 @@ internal static class CollectionEditingTests
                 vm.GetCollectionRowShadow(0)!.Id == a && vm.GetDeletedCollectionPositions().SequenceEqual([2]),
                 "stable per-row shadow tracking");
             vm.AddNew();
+            Check(committedCounts.Count == 0, "staged deletes and inserts do not publish committed count");
             Check(vm.GetCollectionRowState(2) == CollectionRowState.Added && vm.GetCollectionRowShadow(2) is null,
                 "new row has no original");
             Check(vm.ModelItem!.Name == "" && vm.ModelItemShadow is null, "blank new collection item");
@@ -85,12 +97,14 @@ internal static class CollectionEditingTests
             vm.Undo();
             Check(vm.Count == 3 && !vm.IsDirty, "undo whole collection");
             Check(await vm.SaveCollectionAsync() == 0 && vm.LastOutcome == OperationOutcome.NoOp, "no-op collection write");
+            committedCounts.Clear();
             // Empty working list can still save staged deletes.
             while (vm.Count > 0) { vm.MoveFirst(); await vm.DeleteAsync(); }
             Check(vm.ModelItem is null && vm.IsDirty && vm.CanExecute(ViewModelCommand.Save), "save all deletes");
             await vm.SaveAsync();
             Check(vm.LastOutcome == OperationOutcome.Committed && vm.CommittedCount == 0 &&
                 (await independent.QueryAsync(scope)).Count == 0, "empty collection commit");
+            Check(committedCounts.SequenceEqual([0]), "committed count published once after successful collection save");
             vm.EndCollectionEdit();
             Check(!vm.IsCollectionEditing && vm.Count == 0, "return to ordinary mode");
             Console.WriteLine("PASS F21.3.3 mixed CRUD, shadow isolation, selective update, mutable key, validation, undo and rollback");

@@ -190,6 +190,8 @@ public partial class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChang
         for (int i = 0; i < count; i++) result[i] = _map.Clone(_items[offset + i]);
         return result;
     }
+    /// <summary>Committed row count. In ordinary mode observe Count or RowsChanged;
+    /// collection mode also publishes CommittedCount with committed row resets.</summary>
     public int CommittedCount => _items.Count;
     public T GetCommittedModelItem(int position)
     {
@@ -319,7 +321,7 @@ public partial class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChang
         Publish(CommandsChanged, h => h(this, EventArgs.Empty));
     }
     private static readonly string[] StateProperties = [nameof(ModelItem), nameof(ModelItems), nameof(ModelItemShadow), nameof(ModelItemsShadow),
-        nameof(Position), nameof(Count), nameof(AddNewState), nameof(HasCurrent), nameof(CommittedCount)];
+        nameof(Position), nameof(Count), nameof(AddNewState), nameof(HasCurrent)];
     private void StateChanged()
     {
         foreach (var property in StateProperties) Notify(property);
@@ -333,7 +335,11 @@ public partial class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChang
             var args = new RowsChangedEventArgs(kind, RowsRevision, _items.Count, positions ?? (position < 0 ? [] : [position]));
             Publish(handlers, h => h(this, args));
         }
-        if (_collection is not null) Publish(CollectionRowsChanged, h => h(this, EventArgs.Empty));
+        if (_collection is not null)
+        {
+            Notify(nameof(CommittedCount));
+            Publish(CollectionRowsChanged, h => h(this, EventArgs.Empty));
+        }
     }
     private void CheckIdle()
     {
