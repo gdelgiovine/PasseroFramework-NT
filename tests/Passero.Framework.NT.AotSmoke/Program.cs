@@ -74,6 +74,42 @@ await using (var session = new PasseroSession(new(Guid.NewGuid()), new SmokeFact
     if (editor.SessionContext != session.Context || editor.Count != 1) throw new Exception("F14 scoped editor");
 }
 Console.WriteLine("PASS F14 Core session AOT smoke");
+
+// Exercise the public QBE session with explicit generated metadata; the fixture
+// implements only the equality predicate subset required by this test.
+await repository.ApplyAndReturnAsync([new(ChangeKind.Insert, new SmokeModel { Id = 2, Name = "other" })]);
+await vm.LoadAsync(new QuerySpec());
+var definition = QbeQuery<SmokeModel>.ForEntity(metadata, fixedQuery: new QuerySpec(Filters: [new(nameof(SmokeModel.Id), 1)]));
+var qbe = new QbeSession<SmokeModel>(definition, repository, vm);
+var filter = definition.Build([new QbeInput(nameof(SmokeModel.Name), FilterOperator.Equal, "hello")]);
+var preview = await qbe.PreviewAsync(filter);
+if (preview.Count != 1 || preview[0].Id != 1 || vm.Count != 2 ||
+    qbe.SelectRows(preview, [0], QbeSelectionMode.Single).Single().Id != 1)
+    throw new Exception("F21.2 scoped QBE preview/selection");
+vm.ModelItem!.Name = "dirty";
+try
+{
+    await qbe.ApplyAsync(filter);
+    throw new Exception("F21.2 QBE replaced a dirty editor");
+}
+catch (InvalidOperationException) { }
+vm.Undo();
+if (await qbe.ApplyAsync(filter) != OperationOutcome.Succeeded || vm.Count != 1 || vm.ModelItem!.Id != 1)
+    throw new Exception("F21.2 scoped QBE apply");
+var miss = definition.Build([new QbeInput(nameof(SmokeModel.Name), FilterOperator.Equal, "other")]);
+if ((await qbe.PreviewAsync(miss)).Count != 0)
+    throw new Exception("F21.2 fixed QBE criteria escaped");
+using (var canceled = new CancellationTokenSource())
+{
+    canceled.Cancel();
+    try
+    {
+        await qbe.PreviewAsync(filter, canceled.Token);
+        throw new Exception("F21.2 canceled QBE was executed");
+    }
+    catch (OperationCanceledException) { }
+}
+Console.WriteLine("PASS F21.2 generated scoped QBE session");
 Console.WriteLine("PASS generated metadata ViewModel AOT smoke (including F06 batch, F07 UoW and F08 dependencies, F13 lifecycle)");
 
 [GenerateEntityMetadata]
@@ -92,8 +128,21 @@ public sealed class MemoryRepository : IPartialUpdateRepository<SmokeModel>
     public Task<IReadOnlyList<SmokeModel>> QueryAsync(QuerySpec query, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult<IReadOnlyList<SmokeModel>>(_rows.Select(_metadata.Clone).ToArray());
+        var compiled = QueryCompiler<SmokeModel>.ForEntity(query, _metadata);
+        var rows = _rows.Where(row => Matches(row, compiled.Predicate)).OrderBy(row => row.Id)
+            .Skip(query.Offset).Take(query.Limit).Select(_metadata.Clone).ToArray();
+        return Task.FromResult<IReadOnlyList<SmokeModel>>(rows);
     }
+    private bool Matches(SmokeModel row, Criterion? criterion) => criterion switch
+    {
+        null => true,
+        FilterCriterion { Filter.Operator: FilterOperator.Equal } f =>
+            Equals(_metadata.Member(f.Filter.Property).GetValue(row), f.Filter.Value),
+        CriterionGroup { Match: FilterMatch.All } g => g.Children.All(c => Matches(row, c)),
+        CriterionGroup { Match: FilterMatch.Any } g => g.Children.Any(c => Matches(row, c)),
+        _ => throw new NotSupportedException("Smoke repository only implements equality criteria.")
+    };
+
     public async Task ApplyAsync(IReadOnlyList<Change<SmokeModel>> changes, CancellationToken cancellationToken = default) =>
         _ = await ApplyAndReturnAsync(changes, cancellationToken);
     public Task<IReadOnlyList<SmokeModel>> ApplyChangedAndReturnAsync(IReadOnlyList<Change<SmokeModel>> changes, CancellationToken cancellationToken = default)

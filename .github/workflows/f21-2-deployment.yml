@@ -1,0 +1,109 @@
+name: F21.2 deployment audit
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  packaged-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish and execute isolated NuGet consumer
+        shell: pwsh
+        run: ./scripts/f21-2-native.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f21-native-${{ matrix.os }}
+          path: ${{ runner.temp }}/f21-native/logs/
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        aot: ['false', 'true']
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare SDK, NuGet packages and standalone browser client
+        shell: bash
+        run: |
+          sdk=$(dotnet --list-sdks | awk '$1 ~ /^10\./ {print $1}' | sort -V | tail -1)
+          test -n "$sdk"
+          dotnet new globaljson --sdk-version "$sdk" --roll-forward latestFeature --force
+          dotnet workload install wasm-tools
+          mkdir -p "$RUNNER_TEMP/f21-browser/"{feed,consumer,logs}
+          for package in Core SourceGenerators WinFormsNT; do
+            dotnet pack "src/Passero.Framework.NT.$package" -c Release -o "$RUNNER_TEMP/f21-browser/feed"
+          done
+          version=$(python3 -c 'from xml.etree import ElementTree as E; print(E.parse("Directory.Build.props").findtext(".//Version"))')
+          echo "PASSERO_VERSION=$version" >> "$GITHUB_ENV"
+          cp global.json "$RUNNER_TEMP/f21-browser/consumer/"
+          cp tests/Passero.Framework.NT.BrowserSmoke/* "$RUNNER_TEMP/f21-browser/consumer/"
+          cat > "$RUNNER_TEMP/f21-browser/consumer/NuGet.Config" <<EOF
+          <configuration>
+            <packageSources><clear/><add key="local" value="$RUNNER_TEMP/f21-browser/feed"/><add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></packageSources>
+            <packageSourceMapping><packageSource key="local"><package pattern="Passero.Framework.NT.*"/></packageSource><packageSource key="nuget.org"><package pattern="*"/></packageSource></packageSourceMapping>
+          </configuration>
+          EOF
+      - name: Publish WinForms-NT browser app
+        shell: bash
+        run: |
+          set -o pipefail
+          cd "$RUNNER_TEMP/f21-browser/consumer"
+          export NUGET_PACKAGES="$RUNNER_TEMP/f21-browser/packages"
+          dotnet publish -c Release -p:PasseroVersion="$PASSERO_VERSION" -p:RunAOTCompilation=${{ matrix.aot }} -p:WasmBuildNative=true -p:TrimmerSingleWarn=false 2>&1 | tee ../logs/publish.log
+          index=$(find bin/Release -path '*/publish/wwwroot/index.html' -print -quit)
+          test -n "$index"
+          echo "BROWSER_ROOT=$(realpath "$(dirname "$index")")" >> "$GITHUB_ENV"
+      - name: Execute the published client in Chromium
+        shell: bash
+        run: |
+          set -o pipefail
+          cd "$RUNNER_TEMP/f21-browser"
+          npm install --no-save playwright@1.58.2
+          npx playwright install --with-deps chromium
+          cp "$GITHUB_WORKSPACE/scripts/f21-2-browser.mjs" .
+          node f21-2-browser.mjs "$BROWSER_ROOT" 2>&1 | tee logs/browser.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f21-browser-aot-${{ matrix.aot }}
+          path: ${{ runner.temp }}/f21-browser/logs/
+  analyzer-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Collect warnings without suppressing diagnostics
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/f21-analyzers"
+          for project in src/Passero.Framework.NT.*/*.csproj; do
+            name=$(basename "$project" .csproj)
+            case "$name" in *SourceGenerators) continue;; esac
+            dotnet build "$project" -c Release --no-incremental -p:EnableTrimAnalyzer=true -p:EnableAotAnalyzer=true -p:TrimmerSingleWarn=false 2>&1 | tee "$RUNNER_TEMP/f21-analyzers/$name.log"
+          done
+          grep -hE 'warning IL[0-9]+' "$RUNNER_TEMP/f21-analyzers/"*.log | sort -u > "$RUNNER_TEMP/f21-analyzers/warnings.txt" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f21-analyzer-diagnostics
+          path: ${{ runner.temp }}/f21-analyzers/

@@ -4,6 +4,10 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.2 — Native AOT, trimming and browser WebAssembly (0.31.0)
+
+Deployment audit in progress: the generated-metadata smoke additionally tests scoped QBE preview, selection, dirty-state rejection, apply and cancellation. The new [deployment workflow](.github/workflows/f21-2-deployment.yml) publishes and runs an isolated NuGet Core consumer with trimming and Native AOT on Linux, Windows and macOS, and a separately packaged WinForms-NT browser client in Chromium (interpreted and WASM AOT). See [scope, diagnostics and acceptance criteria](docs/F21.2-Deployment.md). CI results are pending; no broader Native AOT, ORM, reporting or browser compatibility is claimed.
+
 ## F19 — Pubs demonstration (0.29.0)
 
 The shared [Pubs demonstration](docs/F19-Pubs-demo.md) provides real Wisej.NET and WinForms-NT hosts, with Dapper/EF Core, a three-level SQLite catalogue, CRUD, QBE, validation, and an optional report. Verified at `ceac73b`: all eight CI workflows passed, including [F19 Wisej runtime](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52481308187) on Windows and Ubuntu 24.04 with both Dapper and EF Core, and F18 headless runtime. The original F19 report was not tested at that commit.

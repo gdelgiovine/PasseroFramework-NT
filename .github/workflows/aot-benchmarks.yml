@@ -74,6 +74,7 @@ jobs:
           (cd "$(dirname "$main")" && node main.mjs) | tee /tmp/passero-wasm.log
           grep -F 'PASS generated metadata ViewModel AOT smoke' /tmp/passero-wasm.log
           grep -F 'PASS F21 generated QBE metadata' /tmp/passero-wasm.log
+          grep -F 'PASS F21.2 generated scoped QBE session' /tmp/passero-wasm.log
   dapper-probe:
     runs-on: ubuntu-latest
     steps:
