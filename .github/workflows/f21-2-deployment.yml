@@ -28,7 +28,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        aot: ['false', 'true']
+        # Full browser AOT is deferred: LLVM 19.1.0 rejects System.Drawing.Managed.dll.bc.
+        # Re-enable 'true' after resolving the documented issue (F21.2-Deployment.md).
+        aot: ['false']
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
