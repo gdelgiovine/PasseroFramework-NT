@@ -358,6 +358,19 @@ static async Task RunMultiNavigatorTests()
     Check((await nav.ExecuteWithResultAsync(NavigationAction.CancelOperation)).Disposition ==
         NavigatorDisposition.CancellationRequested && (await reload).Outcome == OperationOutcome.Canceled, "F10.1 cancellation routing");
     store.BlockRead = false;
+    var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    nav.ConfigureAfterDispatch((entry, result, ct) =>
+        ReferenceEquals(entry, masterEntry) ? gate.Task : Task.CompletedTask);
+    var waiting = nav.ExecuteWithResultAsync(NavigationAction.Next);
+    Check(!waiting.IsCompleted && nav.IsBusy && !nav.SetActiveViewModel(detail) &&
+        !nav.CanExecute(NavigationAction.New), "F19.2.5 awaited follow-up blocks commands and switching");
+    gate.SetResult();
+    Check((await waiting).Outcome == OperationOutcome.Succeeded && !nav.IsBusy, "F19.2.5 follow-up completion");
+    nav.ConfigureAfterDispatch((_, _, _) => Task.FromException(new InvalidOperationException("Refresh failed")));
+    var observed = await nav.ExecuteWithResultAsync(NavigationAction.Previous);
+    Check(observed.Outcome == OperationOutcome.Succeeded && nav.LastObserverError is InvalidOperationException,
+        "F19.2.5 follow-up failure preserves primary outcome");
+    nav.ConfigureAfterDispatch(null);
     Check(nav.SetActiveViewModel(detail) && nav.RemoveViewModel("master") && source.DataSource is null &&
         !master.IsDisposed && nav.ViewModels.Count == 1, "F10.1 remove preserves VM ownership");
     Check(nav.ClearActiveViewModel() && nav.ActiveViewModel is null && !next, "F10.1 clear");

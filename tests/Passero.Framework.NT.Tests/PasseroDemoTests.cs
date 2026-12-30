@@ -95,6 +95,26 @@ internal static class PasseroDemoTests
                     "lookup mapping and committed FK");
             }
 
+            // Explicit atomic order path: both records commit or neither does.
+            var atomic = await editors.CreateOrderWithLineAsync(
+                new Salesmaster { stor_id = "S001", ord_date = new DateTime(2026, 4, 2), stor_ord_num = "ATOMIC" },
+                new Salesdetail { title_id = "T00001", qty = 2, price = 19.50m });
+            Check(atomic.Header.ord_num > 2 && atomic.Line.ord_num == atomic.Header.ord_num, "atomic generated FK");
+            var orders = session.CreateRepository<Salesmaster>();
+            var lines = session.CreateRepository<Salesdetail>();
+            Check((await lines.QueryAsync(new QuerySpec(Filters: [new(nameof(Salesdetail.ord_num), atomic.Header.ord_num)]))).Count == 1,
+                "atomic line persisted");
+            bool rolledBack = false;
+            try
+            {
+                await editors.CreateOrderWithLineAsync(
+                    new Salesmaster { stor_id = "S001", ord_date = new DateTime(2026, 4, 3), stor_ord_num = "ROLLBACK" },
+                    new Salesdetail { title_id = "MISSING", qty = 1, price = 1m });
+            }
+            catch (Exception) { rolledBack = true; }
+            Check(rolledBack && (await orders.QueryAsync(new QuerySpec(Filters: [new(nameof(Salesmaster.stor_ord_num), "ROLLBACK")]))).Count == 0,
+                "atomic rollback of generated header after detail FK failure");
+
             await using var reader = db.OpenSession(engine, readOnly: true);
             var readOnly = new DemoEditors(reader).Create<Publisher>();
             await readOnly.LoadAsync();
