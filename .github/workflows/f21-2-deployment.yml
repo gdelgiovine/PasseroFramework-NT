@@ -29,7 +29,7 @@ jobs:
       fail-fast: false
       matrix:
         aot: ['false', 'true']
-    runs-on: ubuntu-latest
+    runs-on: windows-2025
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -40,45 +40,60 @@ jobs:
         with:
           node-version: '22'
       - name: Prepare SDK, NuGet packages and standalone browser client
-        shell: bash
+        shell: pwsh
         run: |
-          sdk=$(dotnet --list-sdks | awk '$1 ~ /^10\./ {print $1}' | sort -V | tail -1)
-          test -n "$sdk"
-          dotnet new globaljson --sdk-version "$sdk" --roll-forward latestFeature --force
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $sdk = (dotnet --list-sdks | ForEach-Object { ($_ -split ' ')[0] } | Where-Object { $_ -match '^10\.\d+\.\d+$' } | Sort-Object { [version]$_ } | Select-Object -Last 1)
+          if (-not $sdk) { throw 'No .NET 10 SDK' }
+          dotnet new globaljson --sdk-version $sdk --roll-forward latestFeature --force
           dotnet workload install wasm-tools
-          mkdir -p "$RUNNER_TEMP/f21-browser/"{feed,consumer,logs}
-          for package in Core SourceGenerators WinFormsNT; do
-            dotnet pack "src/Passero.Framework.NT.$package" -c Release -o "$RUNNER_TEMP/f21-browser/feed"
-          done
-          version=$(python3 -c 'from xml.etree import ElementTree as E; print(E.parse("Directory.Build.props").findtext(".//Version"))')
-          echo "PASSERO_VERSION=$version" >> "$GITHUB_ENV"
-          cp global.json "$RUNNER_TEMP/f21-browser/consumer/"
-          cp tests/Passero.Framework.NT.BrowserSmoke/* "$RUNNER_TEMP/f21-browser/consumer/"
-          cat > "$RUNNER_TEMP/f21-browser/consumer/NuGet.Config" <<EOF
+          $work = Join-Path $env:RUNNER_TEMP 'f21-browser'
+          $feed = Join-Path $work 'feed'
+          $consumer = Join-Path $work 'consumer'
+          $logs = Join-Path $work 'logs'
+          New-Item -ItemType Directory -Force $feed,$consumer,$logs | Out-Null
+          foreach ($package in 'Core','SourceGenerators','WinFormsNT') {
+            dotnet pack "src/Passero.Framework.NT.$package" -c Release -o $feed
+          }
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          "PASSERO_VERSION=$version" >> $env:GITHUB_ENV
+          Copy-Item global.json $consumer
+          Copy-Item tests/Passero.Framework.NT.BrowserSmoke/* $consumer
+          $escapedFeed = [System.Security.SecurityElement]::Escape($feed)
+          @"
           <configuration>
-            <packageSources><clear/><add key="local" value="$RUNNER_TEMP/f21-browser/feed"/><add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></packageSources>
+            <packageSources><clear/><add key="local" value="$escapedFeed"/><add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></packageSources>
             <packageSourceMapping><packageSource key="local"><package pattern="Passero.Framework.NT.*"/></packageSource><packageSource key="nuget.org"><package pattern="*"/></packageSource></packageSourceMapping>
           </configuration>
-          EOF
+          "@ | Set-Content (Join-Path $consumer 'NuGet.Config')
       - name: Publish WinForms-NT browser app
-        shell: bash
+        shell: pwsh
+        env:
+          WASM_AOT: ${{ matrix.aot }}
         run: |
-          set -o pipefail
-          cd "$RUNNER_TEMP/f21-browser/consumer"
-          export NUGET_PACKAGES="$RUNNER_TEMP/f21-browser/packages"
-          dotnet publish -c Release -p:PasseroVersion="$PASSERO_VERSION" -p:RunAOTCompilation=${{ matrix.aot }} -p:WasmBuildNative=true -p:TrimmerSingleWarn=false 2>&1 | tee ../logs/publish.log
-          index=$(find bin/Release -path '*/publish/wwwroot/index.html' -print -quit)
-          test -n "$index"
-          echo "BROWSER_ROOT=$(realpath "$(dirname "$index")")" >> "$GITHUB_ENV"
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $work = Join-Path $env:RUNNER_TEMP 'f21-browser'
+          Set-Location (Join-Path $work 'consumer')
+          $env:NUGET_PACKAGES = Join-Path $work 'packages'
+          dotnet publish -c Release "-p:PasseroVersion=$env:PASSERO_VERSION" "-p:RunAOTCompilation=$env:WASM_AOT" -p:WasmBuildNative=true -p:TrimmerSingleWarn=false 2>&1 | Tee-Object (Join-Path $work 'logs/publish.log')
+          if ($LASTEXITCODE -ne 0) { throw "Browser publish failed: $LASTEXITCODE" }
+          $index = Get-ChildItem bin/Release -Recurse -File -Filter index.html | Where-Object { $_.Directory.Name -eq 'wwwroot' -and $_.Directory.Parent.Name -eq 'publish' } | Select-Object -First 1
+          if (-not $index) { throw 'Published wwwroot/index.html missing' }
+          "BROWSER_ROOT=$($index.Directory.FullName)" >> $env:GITHUB_ENV
       - name: Execute the published client in Chromium
-        shell: bash
+        shell: pwsh
         run: |
-          set -o pipefail
-          cd "$RUNNER_TEMP/f21-browser"
-          npm install --no-save playwright@1.58.2
-          npx playwright install --with-deps chromium
-          cp "$GITHUB_WORKSPACE/scripts/f21-2-browser.mjs" .
-          node f21-2-browser.mjs "$BROWSER_ROOT" 2>&1 | tee logs/browser.log
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $work = Join-Path $env:RUNNER_TEMP 'f21-browser'
+          Set-Location $work
+          npm.cmd install --no-save playwright@1.58.2
+          npx.cmd playwright install chromium
+          Copy-Item (Join-Path $env:GITHUB_WORKSPACE 'scripts/f21-2-browser.mjs') .
+          node f21-2-browser.mjs $env:BROWSER_ROOT 2>&1 | Tee-Object logs/browser.log
+          if ($LASTEXITCODE -ne 0) { throw "Browser execution failed: $LASTEXITCODE" }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
