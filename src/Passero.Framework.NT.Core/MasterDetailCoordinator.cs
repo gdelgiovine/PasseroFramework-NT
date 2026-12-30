@@ -22,6 +22,7 @@ public sealed class MasterDetailCoordinator<TMaster, TDetail> : IDisposable
         _master = master ?? throw new ArgumentNullException(nameof(master));
         _detail = detail ?? throw new ArgumentNullException(nameof(detail));
         _query = query ?? throw new ArgumentNullException(nameof(query));
+        if (master.IsCollectionEditing) throw new InvalidOperationException("The master must use single-record editing.");
         if (ReferenceEquals(master, detail)) throw new ArgumentException("Distinct editors are required.");
         ObjectDisposedException.ThrowIf(master.IsDisposed, master);
         ObjectDisposedException.ThrowIf(detail.IsDisposed, detail);
@@ -42,6 +43,7 @@ public sealed class MasterDetailCoordinator<TMaster, TDetail> : IDisposable
         _detail.InitializingNewItem += InitializeDetail;
         _master.TransitionRequested += MasterTransition;
         _detail.TransitionRequested += DetailTransition;
+        _detail.ValidatingCollectionChanges += ValidateCollectionScope;
     }
 
     public bool HasWritableKeyMapping => _keys.Length != 0;
@@ -96,7 +98,7 @@ public sealed class MasterDetailCoordinator<TMaster, TDetail> : IDisposable
 
     private void MasterTransition(object? sender, TransitionRequestEventArgs e)
     {
-        if (_refreshing || !CanLeaveDetail()) e.Veto();
+        if (_refreshing || !CanLeaveDetail() || e.Transition == ViewModelTransition.BeginCollection) e.Veto();
     }
 
     private void DetailTransition(object? sender, TransitionRequestEventArgs e)
@@ -112,15 +114,26 @@ public sealed class MasterDetailCoordinator<TMaster, TDetail> : IDisposable
             e.Veto();
         // Batch scope validation is not part of this coordinator; use an explicit unit of work.
         if (e.Transition == ViewModelTransition.SaveBatch ||
-            !HasWritableKeyMapping && e.Transition is (ViewModelTransition.AddNew or ViewModelTransition.Edit or ViewModelTransition.Save or ViewModelTransition.Delete))
+            !HasWritableKeyMapping && e.Transition is (ViewModelTransition.AddNew or ViewModelTransition.Edit or ViewModelTransition.Save or ViewModelTransition.Delete or ViewModelTransition.BeginCollection or ViewModelTransition.SaveCollection))
             e.Veto();
         if (e.Transition == ViewModelTransition.Save &&
             (_detail.ModelItem is not { } item || !MatchesMaster(item) ||
              !_detail.AddNewState && (_detail.ModelItemShadow is not { } original || !MatchesMaster(original))))
             e.Veto();
-        if (e.Transition == ViewModelTransition.Delete &&
+        if (e.Transition == ViewModelTransition.Delete && !(_detail.IsCollectionEditing && _detail.AddNewState) &&
             (_detail.ModelItemShadow is not { } deleted || !MatchesMaster(deleted)))
             e.Veto();
+    }
+
+    private void ValidateCollectionScope(IReadOnlyList<Change<TDetail>> changes)
+    {
+        // Inspect frozen inputs, not the live grid or mutable working buffers.
+        // SaveCollection has already made detail busy, but IsSynchronized
+        // checks the master's state/identity, so a valid scoped write remains allowed.
+        if (!IsSynchronized || !HasWritableKeyMapping ||
+            changes.Any(change => !MatchesMaster(change.Item) ||
+                change.Kind != ChangeKind.Insert && (change.Original is null || !MatchesMaster(change.Original))))
+            throw new InvalidOperationException("A collection change is outside the committed master scope.");
     }
 
     private void InitializeDetail(TDetail item)
@@ -147,6 +160,8 @@ public sealed class MasterDetailCoordinator<TMaster, TDetail> : IDisposable
         _detail.InitializingNewItem -= InitializeDetail;
         _master.TransitionRequested -= MasterTransition;
         _detail.TransitionRequested -= DetailTransition;
+        _detail.ValidatingCollectionChanges -= ValidateCollectionScope;
         _loadedFor = null;
     }
 }
+

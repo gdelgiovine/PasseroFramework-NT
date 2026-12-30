@@ -17,7 +17,7 @@ public sealed class DapperRepositoryFactory(DatabaseOptions options) : IUnitOfWo
     public ISqlQueryRepository<T> CreateSqlQuery<T>() where T : class, new() => new DapperSqlQueryRepository<T>(options);
 }
 
-public sealed class DapperRepository<T> : IPartialUpdateRepository<T>, ISqlQueryRepository<T>, IRepositoryAuthorization where T : class, new()
+public sealed class DapperRepository<T> : ICollectionChangeRepository<T>, ISqlQueryRepository<T>, IRepositoryAuthorization where T : class, new()
 {
     private readonly DatabaseOptions _options;
     private readonly EntityMap<T> _map = EntityMap<T>.Instance;
@@ -325,3 +325,4 @@ internal static class DapperConnectionFactory
         _ => throw new ArgumentOutOfRangeException()
     };
 }
+

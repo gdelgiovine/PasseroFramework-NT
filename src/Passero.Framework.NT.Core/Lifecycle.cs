@@ -1,6 +1,6 @@
 namespace Passero.Framework.NT;
 
-public enum ViewModelTransition { Load, Reload, Move, AddNew, Edit, Undo, Save, Delete, SaveBatch, Clear }
+public enum ViewModelTransition { Load, Reload, Move, AddNew, Edit, Undo, Save, Delete, SaveBatch, Clear, BeginCollection, EndCollection, SaveCollection, RestoreCollectionRow }
 public enum OperationOutcome { None, NoOp, Succeeded, Vetoed, Canceled, Failed, Committed, RolledBack, CommitOutcomeUnknown, CommittedNeedsReload, RollbackFailed }
 
 public sealed class TransitionRequestEventArgs(ViewModelTransition transition, int? targetPosition = null) : EventArgs
@@ -144,3 +144,4 @@ internal static class StandalonePersistence
         }
     }
 }
+

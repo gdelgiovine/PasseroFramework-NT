@@ -4,7 +4,7 @@
 
 Start with the model and repository; an editor is a separate application concern. A typical editor has a row query, a display of committed results, a current record form, validation output, and commands. You can instantiate a portable ViewModel and operate on it without a graphical interface. The full executable walkthrough shows this sequence in a disposable database for both engines. In a UI, use the matching adapter and navigator described in the presentation chapter.
 
-The ViewModel maintains an independent edit buffer, a committed original and a selected committed-row position. Bind the input controls to ModelItem, not to an item in ModelItems. Treat ModelItems and ModelItemsShadow as detached snapshots, not live data sources to mutate or lists to append to. Position is zero-based; an empty editor or New has no existing committed position. Count describes the committed list. Editing changes do not replace the committed grid row until the repository reports a successful commit.
+The ViewModel maintains an independent edit buffer, a committed original and a selected committed-row position. Bind the input controls to ModelItem, not to an item in ModelItems. In default single-record mode, treat ModelItems and ModelItemsShadow as detached committed snapshots. The opt-in collection mode described below instead exposes live working objects through ModelItems; ModelItemsShadow remains detached. Position is zero-based; an empty editor or New has no existing committed position. Count describes the committed list. Editing changes do not replace the committed grid row until the repository reports a successful commit.
 
 | State | Current record | Typical operations |
 |---|---|---|
@@ -66,6 +66,22 @@ Batch editing is useful when a user changes a set of existing displayed records 
 
 After a failed batch, keep the application staging data where safe and present the error. A new edit can be prepared from fresh rows after reconciliation or reload. If a batch has no effective changes, treat its result accordingly rather than assuming rows were updated. The single-row editor and the batch editor should not be used concurrently against the same selection.
 
+## Native collection editing (F21.3.3)
+
+Call BeginCollectionEdit on a clean mapped editor backed by a repository that
+implements ICollectionChangeRepository. ModelItems then exposes live working
+objects and ModelItemsShadow holds detached original snapshots in committed order.
+New and Delete stage structural changes, Move selects without discarding other
+working edits, and SaveAsync or SaveCollectionAsync commits the mixed changes
+atomically. Undo discards the collection; UndoCollectionRow restores a working row
+and RestoreCollectionRow restores a staged deletion by committed position. Count
+describes working rows, while CommittedCount describes originals. EndCollectionEdit
+requires clean state; a clean reload retains collection mode. Custom SQL and the
+legacy detached batch editing API are not available in collection mode.
+
+See the [collection editing guide](../F21.3.3-Collection-Editing.md) for the example,
+validation, transaction ordering, recovery, authorization and grid integration.
+
 ## Multi-model transactions
 
 Use a Unit of Work when a business action spans multiple typed models, even if they happen to have separate screens. A normal repository Save or ViewModel Save is already a transaction; sequential saves are not atomic together. Creating two repositories from one session does not enlist their standalone operations in one transaction. Explicitly queue the changes into a unit and call CommitAsync once.
@@ -111,3 +127,4 @@ A Dapper-only unit uses one Dapper-owned connection/transaction, and an EF-only 
 The unit does not automatically synchronize an open master/detail editor. A result handle reflects the value at its operation's execution point, not every later update to that record within the same unit. Consume committed handles explicitly; identify affected editor queries and reload those clean contexts in an awaited order. If a user has pending editor input, resolve it before starting the business action. A successful commit with a failed reload still means the database action committed. Mark the presentation stale, diagnose the refresh failure and do not resubmit the write.
 
 For all transactions, use a unique test data set and test both successful and failing later actions. In hybrid tests, choose a parent and child routed to different engines, verify both from fresh repositories, and force a constraint failure after a preceding successful DML. Verify no published result and no persisted partial prefix. This is stronger evidence than observing that two ORM methods returned normally.
+

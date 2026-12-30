@@ -75,6 +75,29 @@ internal static class HybridTests
             Filters: [new(nameof(F08Detail.MasterId), master.ModelItem.Id)]));
         var preview = await new QbeSession<F08Detail>(qbe, detail.Repository).PreviewAsync(qbe.Build([]));
         Check(preview.Single().Mark == 101, "mixed detail QBE");
+        // A linked detail may stage many edits, but cannot write a row under another master.
+        master.BeginCollectionEdit();
+        Check(master.LastOutcome == OperationOutcome.Vetoed && !master.IsCollectionEditing, "linked master remains single-record");
+        detail.BeginCollectionEdit();
+        Check(detail.IsCollectionEditing, "scoped detail collection");
+        detail.ModelItems[0].MasterId = master.ModelItem!.Id + 1000;
+        bool scopeRejected = false;
+        try { await detail.SaveCollectionAsync(); }
+        catch (InvalidOperationException) { scopeRejected = true; }
+        Check(scopeRejected && detail.IsDirty &&
+            (await reader.Create<F08Detail>().QueryAsync(new())).Single().MasterId == master.ModelItem.Id,
+            "collection write cannot escape committed parent scope");
+        master.MoveAt(0);
+        Check(master.LastOutcome == OperationOutcome.Vetoed, "dirty detail blocks master transition");
+        detail.Undo();
+        detail.AddNew();
+        Check(detail.ModelItem!.MasterId == master.ModelItem.Id, "collection New inherits parent key");
+        detail.ModelItem.Mark = 102;
+        Check(await detail.SaveCollectionAsync() == 1 && detail.Count == 2, "scoped detail insert commits");
+        await detail.DeleteAsync();
+        Check(detail.LastOutcome == OperationOutcome.Succeeded && detail.CommittedCount == 2, "scoped deletion staged");
+        Check(await detail.SaveCollectionAsync() == 1 && detail.Count == 1, "scoped deletion commits");
+        detail.EndCollectionEdit();
         await using (var unit = session.CreateUnitOfWork())
         {
             unit.Enqueue<F08Detail>([new(ChangeKind.Delete, detail.ModelItemShadow!, detail.ModelItemShadow!)]);
@@ -128,3 +151,4 @@ internal static class HybridTests
         }
     }
 }
+

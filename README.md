@@ -4,6 +4,14 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.3.3 — Collection Editing and Shadow Tracking (0.31.0)
+
+Opt-in collection editing distinguishes live working rows from committed originals,
+supports staged insert/update/delete, row and whole-collection undo, and one atomic
+mixed transaction with changed-column updates. The default single-record editor
+is unchanged. Both UI adapters expose CollectionRowsBinding for editable grids.
+See [collection editing guide](docs/F21.3.3-Collection-Editing.md). CI verification pending.
+
 ## F21.3.2 — NuGet Package Consolidation (0.31.0)
 
 Three complete NuGet distributions: `Passero.Framework.NT` (headless), `Passero.Framework.NT.Wisej`, and `Passero.Framework.NT.WinFormsNT`. Each contains unchanged Core/Dapper/EF/Hybrid/DI assemblies and the metadata analyzer; the UI editions additionally contain their respective adapter. External providers and UI frameworks remain ordinary dependencies. Generate with `python3 scripts/pack-distributions.py artifacts/packages` and choose one direct reference per host. Avoid stale adapter-only 0.31.0 caches. See [distribution, source migration and verification](docs/F21.3.2-NuGet-consolidation.md).
@@ -963,6 +971,7 @@ Use a new empty disposable database only. The suite creates tables and clears it
 own rows between engines; it is not intended for any production or shared database.
 No production credentials or external database services are required. The CI
 removes containers and volumes even after a failure.
+
 
 
 

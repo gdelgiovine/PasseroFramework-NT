@@ -30,8 +30,8 @@ public sealed class CommittedRowsBinding<T> : IDisposable where T : class, new()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ObjectDisposedException.ThrowIf(_vm.IsDisposed, _vm);
-        var snapshots = new List<T>(_vm.Count);
-        for (int i = 0; i < _vm.Count; i++) snapshots.Add(_vm.GetModelItem(i));
+        var snapshots = new List<T>(_vm.CommittedCount);
+        for (int i = 0; i < _vm.CommittedCount; i++) snapshots.Add(_vm.GetCommittedModelItem(i));
         var next = new OwnedBindingList<T>(snapshots, editable: false);
         var old = _list;
         _source.DataSource = next;
@@ -55,7 +55,7 @@ public sealed class CommittedRowsBinding<T> : IDisposable where T : class, new()
         if (e.Kind == RowsChangeKind.Insert && list.Count + 1 == e.Count && e.Positions.Count == 1)
         {
             int index = e.Positions[0];
-            list.InsertRow(index, _vm.GetModelItem(index));
+            list.InsertRow(index, _vm.GetCommittedModelItem(index));
         }
         else if (e.Kind == RowsChangeKind.Remove && list.Count - 1 == e.Count && e.Positions.Count == 1)
             list.RemoveRow(e.Positions[0]);
@@ -66,7 +66,7 @@ public sealed class CommittedRowsBinding<T> : IDisposable where T : class, new()
             for (int i = 0; i < replacements.Length; i++)
             {
                 int position = e.Positions[i];
-                replacements[i] = (position, _vm.GetModelItem(position));
+                replacements[i] = (position, _vm.GetCommittedModelItem(position));
             }
             list.ReplaceRows(replacements);
         }
@@ -79,10 +79,11 @@ public sealed class CommittedRowsBinding<T> : IDisposable where T : class, new()
     public void SelectPosition(int position, long revision)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_vm.IsCollectionEditing) throw new InvalidOperationException("Use the collection rows binding for selection in collection editing mode.");
         if (revision != Revision || Revision != _vm.RowsRevision)
             throw new InvalidOperationException("The committed rows have changed.");
         ArgumentOutOfRangeException.ThrowIfNegative(position);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(position, _vm.Count);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(position, _vm.CommittedCount);
         if (position != _vm.Position) _vm.MoveAt(position);
     }
 
@@ -99,3 +100,4 @@ public sealed class CommittedRowsBinding<T> : IDisposable where T : class, new()
         }
     }
 }
+

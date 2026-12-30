@@ -127,6 +127,40 @@ await RunNavigatorTests();
 await RunDirectNavigatorTests();
 await RunValidationTests();
 await RunMultiNavigatorTests();
+await RunCollectionNavigatorTests();
+
+static async Task RunCollectionNavigatorTests()
+{
+    var repo = new MemoryRepository();
+    await using var vm = new ViewModel<Row>(repo);
+    await vm.LoadAsync();
+    vm.BeginCollectionEdit();
+    using var source = new BindingSource();
+    using var rows = new CollectionRowsBinding<Row>(vm, source);
+    using var nav = new DataNavigator<Row>(vm, rows.EndEdit, rows.Refresh);
+    var list = (System.Collections.IList)source.DataSource!;
+    ((Row)list[0]!).Name = "Edited first";
+    rows.EndEdit();
+    Check(vm.IsDirty && vm.ModelItemsShadow[0].Name == "First" && nav.CanExecute(NavigationAction.Next),
+        "F21.3.3 grid edit is staged and allows navigation");
+    await nav.SelectPositionAsync(1, rows.Revision);
+    Check(vm.Position == 1 && repo.WriteCalls == 0 && vm.ModelItems[0].Name == "Edited first", "selection retains edits");
+    await nav.ExecuteWithResultAsync(NavigationAction.Delete);
+    Check(vm.Count == 1 && source.Count == 1 && repo.WriteCalls == 0, "delete staged in binding");
+    await nav.ExecuteWithResultAsync(NavigationAction.New);
+    vm.ModelItem!.Id = 3; vm.ModelItem.Name = "New third"; rows.EndEdit();
+    Check(vm.Count == 2 && source.Count == 2 && vm.ModelItemShadow is null && nav.CanExecute(NavigationAction.Save),
+        "new working row");
+    var result = await nav.ExecuteWithResultAsync(NavigationAction.Save);
+    Check(result.Outcome == OperationOutcome.Committed && repo.WriteCalls == 1 && !vm.IsDirty &&
+        vm.ModelItemsShadow.Select(x => x.Id).SequenceEqual([1, 3]), "one mixed commit and binding refresh");
+    vm.ModelItems[0].Name = "Discard"; rows.EndEdit();
+    await nav.ExecuteWithResultAsync(NavigationAction.Undo);
+    Check(vm.ModelItems[0].Name == "Edited first" && !vm.IsDirty && repo.WriteCalls == 1, "Undo collection no write");
+    vm.EndCollectionEdit();
+    Check(source.Count == 0 && !vm.IsCollectionEditing, "working binding detaches rows on mode exit");
+    Console.WriteLine("PASS F21.3.3 collection binding and DataNavigator");
+}
 
 static async Task RunNavigatorTests()
 {
@@ -413,7 +447,7 @@ public sealed class Row : IValidatableObject
     }
 }
 
-sealed class MemoryRepository : IPartialUpdateRepository<Row>, ISqlQueryRepository<Row>, IRepositoryAuthorization
+sealed class MemoryRepository : ICollectionChangeRepository<Row>, ISqlQueryRepository<Row>, IRepositoryAuthorization
 {
     private readonly List<Row> data = [new() { Id = 1, Name = "First" }, new() { Id = 2, Name = "Second" }];
     public bool Fail { get; set; }
@@ -458,3 +492,4 @@ sealed class MemoryRepository : IPartialUpdateRepository<Row>, ISqlQueryReposito
         return Task.FromResult<IReadOnlyList<Row>>(changes.Select(c => Copy(c.Item)).ToArray());
     }
 }
+
