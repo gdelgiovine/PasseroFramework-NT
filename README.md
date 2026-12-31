@@ -16,7 +16,8 @@ destructive DDL or new dependencies. See
 Local .NET SDK 10.0.405: Release build succeeded (no errors, existing
 PASSERO001 fallback warning); Core/ORM SQLite regressions passed in both default
 and forced reflection modes (85 PASS messages each), CI classifier/gate 7/7.
-Live SQL Server/Oracle/MySQL/PostgreSQL and full cross-platform CI pending.
+[PR #53 validation](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53005824180): all 14 suites and 46/46 jobs passed at `2fe75b7`, including Linux, macOS, Windows, Dapper, EF Core, Hybrid, live server databases, packages and documentation.
+Interactive designer certification and full browser WASM AOT remain excluded.
 
 ## F21.4.4 — DataNavigator, QBE and UI utilities (0.31.0)
 
