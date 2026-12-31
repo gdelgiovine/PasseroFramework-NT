@@ -93,8 +93,12 @@ public partial class SalesForm : Form
         await _page.RunLookupAsync(true, async () =>
         {
             var expected = vm.ModelItem;
-            var selected = await DemoQueryUi.PickAsync(this, _session!.CreateRepository<Title>(), nameof(Title.title_id), d_title_id.Text);
-            if (selected is null) return "Lookup canceled.";
+            var repo = _session!.CreateRepository<Title>();
+            using var lookup = new LookupSession<Title>(repo);
+            var result = await lookup.SelectAsync(_ => DemoQueryUi.PickAsync(this, repo, nameof(Title.title_id), d_title_id.Text),
+                row => [new(nameof(Title.title_id), row.title_id)], _session.LifetimeToken);
+            result.ThrowIfFailed();
+            if (result.Value?.Item is not { } selected) return "Lookup: " + result.Value?.Outcome;
             if (writable && expected is not null) DemoLookups.ApplyTitle(vm, expected, selected);
             return selected.title;
         });

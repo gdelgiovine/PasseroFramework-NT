@@ -37,6 +37,39 @@ Check(navigatorProps[nameof(DataNavigatorBar.Navigator)] is { IsBrowsable: false
 Check(qbeProps[nameof(QBEForm<Row>.AcceptedSelection)] is { IsBrowsable: false, SerializationVisibility: DesignerSerializationVisibility.Hidden }, "runtime selection must not serialize");
 Console.WriteLine("PASS QBE/QBEReport and navigator designer serialization metadata");
 
+await RunLookupTests();
+static async Task RunLookupTests()
+{
+    var repo = new MemoryRepository();
+    using var editor = new DbLookUpTextBoxN { ValueMember = nameof(Row.Id), DisplayMember = nameof(Row.Name), ShowClearTool = true };
+    var props = TypeDescriptor.GetProperties(editor);
+    Check(props[nameof(DbLookUpTextBox.Value)] is { SerializationVisibility: DesignerSerializationVisibility.Hidden }, "lookup runtime key serialization");
+    var outcomes = new List<LookupOutcome?>();
+    editor.LookUpCompleted += (_, e) => outcomes.Add(e.Outcome);
+    editor.Attach(repo, search: _ => Task.FromResult<Row?>(new() { Id = 2, Name = "tampered" }));
+    editor.Value = 1;
+    Check((await editor.RefreshValueAsync()).Success && editor.DisplayText == "First" && editor.ValidLookUp, "lookup value/display");
+    editor.SearchText = "missing";
+    Check((await editor.LookUpAsync()).Warning && outcomes.Last() == LookupOutcome.NotFound && !editor.ValidLookUp, "missing lookup");
+    Reject<FormatException>(() => editor.ReadValue<int>());
+    editor.SearchText = "Second";
+    Check((await editor.LookUpAsync()).Success && editor.ReadValue<int>() == 2, "typed lookup");
+    Check((await editor.SearchAsync()).Success && editor.DisplayText == "Second", "QBE picker re-read");
+    repo.BlockRead = true;
+    editor.SearchText = "First";
+    var stale = editor.LookUpAsync();
+    editor.ClearLookup();
+    Check((await stale).IsCanceled && editor.Value is null && editor.DisplayText == "", "clear cancels old lookup");
+    repo.BlockRead = false;
+    repo.Denied = DataOperation.Read;
+    editor.SearchText = "First";
+    Check((await editor.LookUpAsync()).ErrorKind == ExecutionErrorKind.Authorization, "source permission");
+    repo.Denied = null;
+    editor.ReadOnly = true;
+    Check(editor.ClearLookup().ErrorKind == ExecutionErrorKind.Authorization && repo.WriteCalls == 0, "readonly blocks clear");
+    Console.WriteLine("PASS F21.4.3 lookup control");
+}
+
 await RunRadBindingTests();
 static async Task RunRadBindingTests()
 {
@@ -505,7 +538,9 @@ sealed class MemoryRepository : ICollectionChangeRepository<Row>, ISqlQueryRepos
     {
         QueryCalls++;
         if (BlockRead) await Task.Delay(Timeout.Infinite, cancellationToken);
-        return data.Select(Copy).ToArray();
+        return data.Where(row => query.Filters is null || query.Filters.All(f =>
+            f.Property == nameof(Row.Id) ? Equals(row.Id, f.Value) : Equals(row.Name, f.Value)))
+            .Take(query.Limit).Select(Copy).ToArray();
     }
     public Task<IReadOnlyList<Row>> QuerySqlAsync(SqlQuerySpec query, CancellationToken cancellationToken = default)
     {

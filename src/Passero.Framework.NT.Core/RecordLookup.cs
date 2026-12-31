@@ -20,7 +20,13 @@ public sealed class RecordLookup<T> where T : class, new()
     public Task<LookupResult<T>> FindAsync(string property, object? value, CancellationToken ct = default)
         => FindAsync([new Filter(property, value)], ct);
 
-    public async Task<LookupResult<T>> FindAsync(IReadOnlyList<Filter> key, CancellationToken ct = default)
+    public Task<LookupResult<T>> FindAsync(IReadOnlyList<Filter> key, CancellationToken ct = default)
+        => FindCoreAsync(key, null, ct);
+
+    public Task<LookupResult<T>> FindScopedAsync(IReadOnlyList<Filter> key, QuerySpec scope, CancellationToken ct = default)
+        => FindCoreAsync(key, scope ?? throw new ArgumentNullException(nameof(scope)), ct);
+
+    private async Task<LookupResult<T>> FindCoreAsync(IReadOnlyList<Filter> key, QuerySpec? scope, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(key);
         ct.ThrowIfCancellationRequested();
@@ -42,7 +48,19 @@ public sealed class RecordLookup<T> where T : class, new()
         }
         if (empty) return new(LookupOutcome.EmptyKey, null);
         CheckAuthorization();
-        var rows = await _repository.QueryAsync(new QuerySpec(Limit: 2, Filters: filters), ct);
+        if (scope is not null && (scope.Offset != 0 || scope.Keyset is not null))
+            throw new ArgumentException("Lookup scope must start on the first page.", nameof(scope));
+        Criterion? fixedCriteria = scope?.Criteria;
+        if (scope?.Filters is { Count: > 0 } fixedFilters)
+        {
+            var group = new CriterionGroup(scope.Match, fixedFilters.Select(f => (Criterion)new FilterCriterion(f)).ToArray());
+            fixedCriteria = fixedCriteria is null ? group : Criterion.All(group, fixedCriteria);
+        }
+        var query = (scope ?? new QuerySpec()) with
+        {
+            Limit = 2, Match = FilterMatch.All, Filters = filters, Criteria = fixedCriteria
+        };
+        var rows = await _repository.QueryAsync(query, ct);
         ct.ThrowIfCancellationRequested();
         CheckAuthorization();
         return rows.Count switch
