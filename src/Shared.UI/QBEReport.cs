@@ -40,7 +40,14 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
     private readonly FlowLayoutPanel _exportActions = new() { Name = "ReportExportActions", Dock = DockStyle.Top, Height = 48, WrapContents = true };
     private CancellationTokenSource? _render;
     private readonly ComboBox _previewFormats = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 120 };
-    private IReadOnlyList<QbeReportFormat> _previewChoices = [];
+    private IReadOnlyList<QbeReportFormat> _previewChoices = [], _exportChoices = [];
+    private readonly Button _previewButton = new() { Text = "Preview / Print", AutoSize = true };
+    private readonly Button _exportButton = new() { Text = "Export", AutoSize = true };
+    private readonly Label _previewLabel = new() { Text = "Preview format", AutoSize = true };
+    private bool _refreshingOutputs, _outputsInitialized;
+    private ReportOutputAction _lastAction;
+    private ReportOutputAction PreviewAction => _presenter is IQbeNativeReportPresenter
+        ? ReportOutputAction.NativePreview : ReportOutputAction.Preview;
     private QbeReportFormat _previewFormat = QbeReportFormat.Pdf;
     // Renderer capabilities and platform determine the runtime preview format.
     [Browsable(false)]
@@ -50,7 +57,7 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
         get => _previewFormat;
         set
         {
-            if (!_report.Formats.Contains(value)) throw new ArgumentException("Unsupported preview format.", nameof(value));
+            _report.EnsureOutputAllowed(value, PreviewAction);
             _previewFormat = value;
             var index = _previewChoices.ToList().IndexOf(value);
             if (index >= 0 && index < _previewFormats.Items.Count && _previewFormats.SelectedIndex != index) _previewFormats.SelectedIndex = index;
@@ -72,9 +79,6 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
         Height = 740;
         foreach (var field in report.Session.Definition.Fields) _fields.Items.Add(field.Caption);
         _fields.SelectedIndex = 0;
-        foreach (var format in report.Formats) _format.Items.Add(format.Name);
-        var pdf = report.Formats.ToList().FindIndex(f => f.Name.Equals("PDF", StringComparison.OrdinalIgnoreCase));
-        _format.SelectedIndex = Math.Max(0, pdf);
         _reportActions.Controls.Add(new Label { Text = report.Description, AutoSize = true });
         _sortActions.Controls.Add(_fields);
         _sortActions.Controls.Add(_desc);
@@ -94,32 +98,59 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
         AddButton("Up", () => MoveSort(-1));
         AddButton("Down", () => MoveSort(1));
         _exportActions.Controls.Add(_format);
-        var preview = new Button { Text = "Preview / Print", AutoSize = true };
-        preview.Click += async (_, _) => await RunFromUi(false);
-        _previewChoices = report.Formats.Where(f => f.MediaType is "application/pdf" or "text/html").ToArray();
-        var html = _previewChoices.FirstOrDefault(f => f.Name == "HTML5")
-            ?? _previewChoices.FirstOrDefault(f => f.MediaType == "text/html");
-        // On Linux use the web layout explicitly; native PDF remains selectable.
-        PreviewFormat = _presenter is not IQbeNativeReportPresenter && !OperatingSystem.IsWindows() && html is not null ? html
-            : pdf >= 0 ? report.Formats[pdf] : html ?? report.Formats[0];
-        if (_presenter is not IQbeNativeReportPresenter && _previewChoices.Count > 1)
+        _previewButton.Click += async (_, _) => await RunFromUi(false);
+        _exportButton.Click += async (_, _) => await RunFromUi(true);
+        _previewFormats.SelectedIndexChanged += (_, _) =>
         {
-            foreach (var choice in _previewChoices) _previewFormats.Items.Add(choice.Name);
-            _previewFormats.SelectedIndex = _previewChoices.ToList().IndexOf(PreviewFormat);
-            _previewFormats.SelectedIndexChanged += (_, _) =>
-            {
-                if (_previewFormats.SelectedIndex >= 0) PreviewFormat = _previewChoices[_previewFormats.SelectedIndex];
-            };
-            _reportActions.Controls.Add(new Label { Text = "Preview format", AutoSize = true });
-            _reportActions.Controls.Add(_previewFormats);
-        }
-        preview.Enabled = true;
-        var export = new Button { Text = "Export", AutoSize = true };
-        export.Click += async (_, _) => await RunFromUi(true);
-        _reportActions.Controls.Add(preview);
-        _exportActions.Controls.Add(export);
+            if (!_refreshingOutputs && _previewFormats.SelectedIndex >= 0)
+                _previewFormat = _previewChoices[_previewFormats.SelectedIndex];
+        };
+        _reportActions.Controls.Add(_previewLabel);
+        _reportActions.Controls.Add(_previewFormats);
+        _reportActions.Controls.Add(_previewButton);
+        _exportActions.Controls.Add(_exportButton);
+        RefreshOutputOptions();
         ConfigureReportTabs(_sortActions, _exportActions);
         Controls.Add(_reportActions);
+    }
+
+    /// <summary>Refresh UI availability after a host policy change. Dispatch does not trust this snapshot.</summary>
+    public void RefreshOutputOptions()
+    {
+        if (IsFormDisposed || _refreshingOutputs) return;
+        _refreshingOutputs = true;
+        try
+        {
+            var previousExport = _format.SelectedIndex >= 0 && _format.SelectedIndex < _exportChoices.Count
+                ? _exportChoices[_format.SelectedIndex] : null;
+            _exportChoices = _report.AvailableFormats(ReportOutputAction.Export);
+            _previewChoices = _report.AvailableFormats(PreviewAction);
+            _format.Items.Clear();
+            foreach (var format in _exportChoices) _format.Items.Add(format.Name);
+            var export = previousExport is not null && _exportChoices.Contains(previousExport) ? previousExport
+                : _exportChoices.FirstOrDefault(x => x == QbeReportFormat.Pdf) ?? _exportChoices.FirstOrDefault();
+            if (export is not null) _format.SelectedIndex = _exportChoices.ToList().IndexOf(export);
+            _previewFormats.Items.Clear();
+            foreach (var choice in _previewChoices) _previewFormats.Items.Add(choice.Name);
+            var preferred = _outputsInitialized && _previewChoices.Contains(_previewFormat) ? _previewFormat
+                : ReportOutputSelection.PreferredPreview(_previewChoices, PreviewAction == ReportOutputAction.Preview && !OperatingSystem.IsWindows())
+                    ?? _previewChoices.FirstOrDefault();
+            if (preferred is not null)
+            {
+                _previewFormat = preferred;
+                _previewFormats.SelectedIndex = _previewChoices.ToList().IndexOf(preferred);
+            }
+            _previewLabel.Visible = _previewFormats.Visible =
+                PreviewAction == ReportOutputAction.Preview && _previewChoices.Count > 1;
+            _previewButton.Enabled = _previewChoices.Count != 0;
+            _exportButton.Enabled = _format.Enabled = _exportChoices.Count != 0;
+            if (LastOutput is { } output && (!_report.CanOutput(output.Request.Format, _lastAction) ||
+                _lastAction == ReportOutputAction.Preview && _presenter is IQbeNativeReportPresenter &&
+                !_report.CanOutput(output.Request.Format, ReportOutputAction.NativePreview))) LastOutput = null;
+            if (LastNativePreview is { } native && !_report.CanOutput(native.Format, ReportOutputAction.NativePreview)) LastNativePreview = null;
+            _outputsInitialized = true;
+        }
+        finally { _refreshingOutputs = false; }
     }
 
     private void AddButton(string label, Action action)
@@ -172,6 +203,7 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
     public async Task<QbeReportOutput> RenderAsync(QbeReportFormat format, bool export = false, CancellationToken ct = default)
     {
         EnsureIdle();
+        var action = export ? ReportOutputAction.Export : ReportOutputAction.Preview;
         var query = BuildQuery();
         using var operation = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _render = operation;
@@ -181,14 +213,20 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
         SetRunning(true);
         try
         {
-            var output = await _report.RenderAsync(query, format, operation.Token);
+            if (!export && _presenter is IQbeNativeReportPresenter)
+                _report.EnsureOutputAllowed(format, ReportOutputAction.NativePreview);
+            var output = await _report.RenderForAsync(query, format, action, operation.Token);
             operation.Token.ThrowIfCancellationRequested();
             if (!IsFormDisposed)
             {
+                _report.EnsureOutputAllowed(format, action);
+                if (!export && _presenter is IQbeNativeReportPresenter)
+                    _report.EnsureOutputAllowed(format, ReportOutputAction.NativePreview);
                 await _presenter.PresentAsync(output, export, operation.Token);
                 operation.Token.ThrowIfCancellationRequested();
                 if (!IsFormDisposed)
                 {
+                    _lastAction = action;
                     LastOutput = output;
                     StatusLabel.Text = "Report generated";
                 }
@@ -244,60 +282,113 @@ public sealed class QBEReport<T> : QBEForm<T> where T : class, new()
     {
         try
         {
-            if (export) await RenderAsync(_report.Formats[_format.SelectedIndex], true);
+            if (export)
+            {
+                if (_format.SelectedIndex < 0 || _format.SelectedIndex >= _exportChoices.Count)
+                    throw new PasseroAuthorizationException();
+                await RenderAsync(_exportChoices[_format.SelectedIndex], true);
+            }
             else await PreviewAsync();
         }
         catch (OperationCanceledException) { if (!IsFormDisposed) StatusLabel.Text = "Canceled"; }
         catch (Exception ex) { LastRenderError = ex; if (!IsFormDisposed) StatusLabel.Text = "Report failed or unavailable."; }
     }
 
-    protected override void OnRunningChanged(bool running) => _reportActions.Enabled = !running;
+    // A policy-controlled report must not expose the inherited raw grid-export route.
+    protected override void EnsureResultExportAllowed(QbeExportFormat format)
+    {
+        if (_report.HasOutputPolicy) throw new PasseroAuthorizationException();
+    }
+
+    protected override void OnRunningChanged(bool running)
+    {
+        _reportActions.Enabled = !running;
+        if (!running) RefreshOutputOptions();
+    }
     protected override void CancelActiveOperation() { _render?.Cancel(); base.CancelActiveOperation(); }
 }
 
 /// <summary>Heterogeneous catalog. Each registration owns its own report/session factory and UI presenter.</summary>
 public sealed class QBEReportManager : Form
 {
-    private readonly List<(string Name, Func<Form> Factory)> _reports = [];
+    private sealed record Entry(string Name, Func<Form> Factory, Func<bool> CanOpen);
+    private readonly List<Entry> _reports = [];
+    private readonly List<Entry> _visible = [];
     private readonly ComboBox _list = new() { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly Button _open = new() { Dock = DockStyle.Top, Text = "Open report" };
+    private readonly Label _status = new() { Dock = DockStyle.Top, Height = 32 };
     [DefaultValue(null)]
     public string? DefaultReport { get; set; }
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public IReadOnlyList<string> AvailableReports => Array.AsReadOnly(_visible.Select(x => x.Name).ToArray());
+
     public QBEReportManager()
     {
         Text = "Reports";
         Width = 440;
-        Height = 150;
+        Height = 180;
+        Controls.Add(_status);
         Controls.Add(_open);
         Controls.Add(_list);
-        _open.Click += (_, _) => OpenSelected();
+        _open.Enabled = false;
+        _open.Click += (_, _) =>
+        {
+            try { OpenSelected(); _status.Text = ""; }
+            catch (Exception) { _status.Text = "Report unavailable."; RefreshReports(); }
+        };
     }
 
     public void Register<T>(string name, Func<QBEReport<T>> factory) where T : class, new()
+        => Register(name, factory, () => true);
+
+    /// <summary>Register with a live catalog permission. Factories run only on authorized Open.</summary>
+    public void Register<T>(string name, Func<QBEReport<T>> factory, Func<bool> canOpen) where T : class, new()
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(factory);
+        ArgumentNullException.ThrowIfNull(canOpen);
         if (_reports.Any(r => r.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException("Duplicate report name.", nameof(name));
-        _reports.Add((name, () => factory()));
-        _list.Items.Add(name);
-        if (_list.SelectedIndex < 0) _list.SelectedIndex = 0;
+        _reports.Add(new(name, () => factory(), canOpen));
+        RefreshReports();
+    }
+
+    private static bool Allowed(Entry entry)
+    {
+        try { return entry.CanOpen(); }
+        catch (Exception) { return false; }
+    }
+
+    public void RefreshReports()
+    {
+        var selected = _list.SelectedIndex >= 0 && _list.SelectedIndex < _visible.Count
+            ? _visible[_list.SelectedIndex].Name : null;
+        _visible.Clear();
+        _visible.AddRange(_reports.Where(Allowed));
+        _list.Items.Clear();
+        foreach (var report in _visible) _list.Items.Add(report.Name);
+        if (_visible.Count > 0) _list.SelectedIndex = Math.Max(0, _visible.FindIndex(x => x.Name == selected));
+        _open.Enabled = _visible.Count > 0;
     }
 
     public void OpenSelected()
     {
-        if (_list.SelectedIndex >= 0) Open(_reports[_list.SelectedIndex].Name);
+        if (_list.SelectedIndex >= 0 && _list.SelectedIndex < _visible.Count) Open(_visible[_list.SelectedIndex].Name);
     }
 
     public void OpenDefault() => Open(DefaultReport ?? throw new InvalidOperationException("No default report."));
 
     public void Open(string name)
     {
-        var entry = _reports.Single(r => r.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-        var form = entry.Factory();
-        // Modeless on both platforms; disposal follows platform close lifecycle.
-        form.FormClosed += (_, _) => form.Dispose();
-        try { form.Show(); }
+        var entry = _reports.SingleOrDefault(r => r.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (entry is null || !Allowed(entry)) throw new PasseroAuthorizationException();
+        var form = entry.Factory() ?? throw new InvalidOperationException("Report factory returned null.");
+        try
+        {
+            if (!Allowed(entry)) throw new PasseroAuthorizationException();
+            form.FormClosed += (_, _) => form.Dispose();
+            form.Show();
+        }
         catch { form.Dispose(); throw; }
     }
 }

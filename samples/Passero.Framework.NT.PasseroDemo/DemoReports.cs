@@ -11,11 +11,15 @@ public static class DemoReports
     public static readonly QbeReportFormat Html = new("HTML5", "html", "text/html");
 
     public static QbeReport<T> Create<T>(IPasseroRepository<T> repository, QuerySpec? scope = null)
+        where T : class, new() => Create(repository, scope, null);
+
+    public static QbeReport<T> Create<T>(IPasseroRepository<T> repository, QuerySpec? scope, IReportOutputPolicy? outputPolicy)
         where T : class, new()
     {
         var definition = QbeQuery<T>.ForEntity(fixedQuery: scope);
         return new QbeReport<T>("PasseroDemo — " + typeof(T).Name, "Records matching the report criteria",
-            "PasseroDemo.Table", "Items", new QbeSession<T>(definition, repository), new TableRenderer<T>(definition.Fields));
+            "PasseroDemo.Table", "Items", new QbeSession<T>(definition, repository), new TableRenderer<T>(definition.Fields),
+            secondary: null, parameters: null, outputPolicy: outputPolicy);
     }
 
     private sealed class TableRenderer<T>(IReadOnlyList<QbeField<T>> fields) : IQbeReportRenderer where T : class, new()

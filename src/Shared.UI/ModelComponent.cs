@@ -39,10 +39,14 @@ public sealed class ModelComponent : System.ComponentModel.Component
     }
 
     public RadBinding<T> Attach<T>(ViewModel<T> viewModel, ValidationAdapter<T> validation) where T : class, new()
+        => Attach(viewModel, validation, null);
+
+    public RadBinding<T> Attach<T>(ViewModel<T> viewModel, ValidationAdapter<T> validation,
+        IFieldPresentationPolicy? presentationPolicy) where T : class, new()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_binding is not null) throw new InvalidOperationException("An editor is already attached.");
-        var binding = new RadBinding<T>(viewModel, validation, _dataSource);
+        var binding = new RadBinding<T>(viewModel, validation, _dataSource, null, presentationPolicy);
         _binding = binding;
         return binding;
     }

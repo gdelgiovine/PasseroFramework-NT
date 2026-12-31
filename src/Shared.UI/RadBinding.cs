@@ -18,6 +18,7 @@ public sealed class RadBinding<T> : IDisposable where T : class, new()
     private readonly BindingSource? _nativeSource;
     private readonly List<Slot> _slots = [];
     private readonly CultureInfo _culture;
+    private readonly IFieldPresentationPolicy? _presentationPolicy;
     private T? _bound;
     private bool _refreshing, _disposed;
     public event EventHandler? EditorPending;
@@ -25,7 +26,16 @@ public sealed class RadBinding<T> : IDisposable where T : class, new()
 
     public RadBinding(ViewModel<T> vm, ValidationAdapter<T> validation,
         BindingSource? source = null, CultureInfo? culture = null)
+        : this(vm, validation, source, culture, null) { }
+
+    /// <summary>Restrictive UI policy is supported only for direct editors, never a native
+    /// BindingSource that could independently republish a hidden value.</summary>
+    public RadBinding(ViewModel<T> vm, ValidationAdapter<T> validation, BindingSource? source,
+        CultureInfo? culture, IFieldPresentationPolicy? presentationPolicy)
     {
+        if (presentationPolicy is not null && source is not null)
+            throw new ArgumentException("Presentation policies require direct controls without a BindingSource.", nameof(source));
+        _presentationPolicy = presentationPolicy;
         _vm = vm ?? throw new ArgumentNullException(nameof(vm));
         _validation = validation ?? throw new ArgumentNullException(nameof(validation));
         validation.CheckOwner(vm);
@@ -176,8 +186,7 @@ public sealed class RadBinding<T> : IDisposable where T : class, new()
         _refreshing = true;
         try
         {
-            slot.Write(_bound is null ? null : field.GetValue(_bound));
-            slot.State(Writable(slot));
+            ApplyPresentation(slot, resetValue: true);
             subscribe(slot.Handler);
             _slots.Add(slot);
         }
@@ -185,7 +194,47 @@ public sealed class RadBinding<T> : IDisposable where T : class, new()
         finally { _refreshing = false; }
     }
 
-    private bool Writable(Slot slot) => !slot.ReadOnly && _vm.CanEditMember(slot.Field.Name, slot.AllowKey);
+    private FieldPresentation Presentation(Slot slot)
+    {
+        if (_presentationPolicy is null) return FieldPresentation.Editable;
+        try
+        {
+            if (_vm.IsDisposed || !_vm.CanAccess(_vm.IsReadOnlyQuery ? DataOperation.SqlRead : DataOperation.Read))
+                return FieldPresentation.Hidden;
+            var state = _presentationPolicy.GetPresentation(new(_vm.SessionContext, typeof(T), slot.Field.Name,
+                _vm.AddNewState ? DataOperation.Insert : DataOperation.Update));
+            return Enum.IsDefined(state) ? state : FieldPresentation.Hidden;
+        }
+        catch (Exception) { return FieldPresentation.Hidden; }
+    }
+
+    private bool Writable(Slot slot) => !slot.ReadOnly && !slot.RevokedPending &&
+        Presentation(slot) == FieldPresentation.Editable && _vm.CanEditMember(slot.Field.Name, slot.AllowKey);
+
+    private void ApplyPresentation(Slot slot, bool resetValue)
+    {
+        var access = Presentation(slot);
+        if (_presentationPolicy is not null)
+        {
+            if (slot.Dirty && access != FieldPresentation.Editable) slot.RevokedPending = true;
+            bool hidden = access == FieldPresentation.Hidden;
+            if (hidden)
+            {
+                slot.Write(null);
+                slot.Control.Visible = false;
+            }
+            else
+            {
+                if (resetValue || slot.Hidden || slot.RevokedPending)
+                    slot.Write(_bound is null ? null : slot.Field.GetValue(_bound));
+                if (slot.Hidden) slot.Control.Visible = slot.InitiallyVisible;
+            }
+            slot.Hidden = hidden;
+        }
+        else if (resetValue) slot.Write(_bound is null ? null : slot.Field.GetValue(_bound));
+        slot.State(access == FieldPresentation.Editable && !slot.ReadOnly && !slot.RevokedPending &&
+            _vm.CanEditMember(slot.Field.Name, slot.AllowKey));
+    }
     private void ModelChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName == nameof(ViewModel<T>.ModelItem) && !ReferenceEquals(_bound, _vm.ModelItem))
@@ -196,7 +245,7 @@ public sealed class RadBinding<T> : IDisposable where T : class, new()
     {
         if (_disposed || _refreshing) return;
         _refreshing = true;
-        try { foreach (var slot in _slots) slot.State(Writable(slot)); }
+        try { foreach (var slot in _slots) ApplyPresentation(slot, resetValue: false); }
         finally { _refreshing = false; }
     }
 
@@ -211,9 +260,8 @@ public sealed class RadBinding<T> : IDisposable where T : class, new()
             _bound = _vm.ModelItem;
             foreach (var slot in _slots)
             {
-                slot.Write(_bound is null ? null : slot.Field.GetValue(_bound));
-                slot.Dirty = false;
-                slot.State(Writable(slot));
+                slot.Dirty = slot.RevokedPending = false;
+                ApplyPresentation(slot, resetValue: true);
             }
         }
         finally { _refreshing = false; }
@@ -300,7 +348,15 @@ public sealed class RadBinding<T> : IDisposable where T : class, new()
         _vm.CommandsChanged -= CommandsChanged;
         foreach (var slot in _slots) slot.Unsubscribe(slot.Handler);
         _source?.Dispose();
-        foreach (var slot in _slots) slot.Restore();
+        foreach (var slot in _slots)
+        {
+            if (_presentationPolicy is not null)
+            {
+                slot.Write(null);
+                if (slot.Hidden) slot.Control.Visible = slot.InitiallyVisible;
+            }
+            slot.Restore();
+        }
         _slots.Clear();
         EditorPending = null;
         _bound = null;
@@ -320,6 +376,9 @@ public sealed class RadBinding<T> : IDisposable where T : class, new()
         public bool ReadOnly { get; } = readOnly;
         public bool AllowKey { get; } = allowKey;
         public bool Dirty { get; set; }
+        public bool RevokedPending { get; set; }
+        public bool Hidden { get; set; }
+        public bool InitiallyVisible { get; } = control.Visible;
         public EventHandler Handler { get; set; } = null!;
     }
 }
