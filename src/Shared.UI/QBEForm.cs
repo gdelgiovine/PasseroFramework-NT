@@ -13,6 +13,9 @@ public class QBEForm<T> : Form where T : class, new()
 {
     private readonly QbeSession<T> _session;
     private readonly QbeSelectionMode? _selectionMode;
+    private readonly QbeResultMode? _resultMode;
+    private readonly QbeResultTarget<T>? _resultTarget;
+    private readonly Func<QbeResult<T>, CancellationToken, Task>? _resultCallback;
     private readonly List<Editor> _editors = [];
     public DataGridView QueryGrid { get; } = new()
     {
@@ -83,16 +86,34 @@ public class QBEForm<T> : Form where T : class, new()
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public IReadOnlyList<T>? AcceptedSelection { get; private set; }
 
-    public QBEForm(QbeSession<T> session) : this(session, null) { }
+    public QBEForm(QbeSession<T> session) : this(session, (QbeSelectionMode?)null) { }
 
     public QBEForm(QbeSession<T> session, QbeSelectionMode selectionMode) : this(session, (QbeSelectionMode?)selectionMode) { }
 
-    private QBEForm(QbeSession<T> session, QbeSelectionMode? selectionMode)
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public ExecutionResult<QbeResult<T>>? LastResult { get; private set; }
+
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public QbeResult<T>? AcceptedResult { get; private set; }
+
+    public QBEForm(QbeSession<T> session, QbeResultMode mode, QbeResultTarget<T>? target = null,
+        Func<QbeResult<T>, CancellationToken, Task>? callback = null) : this(session, null, mode, target, callback) { }
+
+    private QBEForm(QbeSession<T> session, QbeSelectionMode? selectionMode, QbeResultMode? resultMode = null,
+        QbeResultTarget<T>? resultTarget = null, Func<QbeResult<T>, CancellationToken, Task>? resultCallback = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
         if (selectionMode.HasValue && !Enum.IsDefined(selectionMode.Value)) throw new ArgumentOutOfRangeException(nameof(selectionMode));
         _selectionMode = selectionMode;
-        if (selectionMode == QbeSelectionMode.Single) ResultGrid.MultiSelect = false;
+        if (resultMode.HasValue && !Enum.IsDefined(resultMode.Value)) throw new ArgumentOutOfRangeException(nameof(resultMode));
+        _resultMode = resultMode;
+        _resultTarget = resultTarget;
+        _resultCallback = resultCallback;
+        bool single = selectionMode == QbeSelectionMode.Single ||
+            resultMode is QbeResultMode.BoundControls or QbeResultMode.SingleRowItem or QbeResultMode.SingleRowSQLQuery;
+        if (single) ResultGrid.MultiSelect = false;
         Text = "Find";
         Width = 940;
         Height = 680;
@@ -132,7 +153,7 @@ public class QBEForm<T> : Form where T : class, new()
         };
         var autoSize = new Button { Text = "Autosize", AutoSize = true };
         autoSize.Click += (_, _) => ResultGrid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCells;
-        if (selectionMode != QbeSelectionMode.Single) resultHeader.Controls.Add(selectAll);
+        if (!single) resultHeader.Controls.Add(selectAll);
         else selectAll.Dispose();
         resultHeader.Controls.Add(autoSize);
         _split.Panel1.Controls.Add(ResultGrid);
@@ -185,11 +206,16 @@ public class QBEForm<T> : Form where T : class, new()
         Controls.Add(_split);
         Controls.Add(_toolbar);
         UpdatePosition();
-        _apply.Enabled = session.HasTarget || selectionMode.HasValue;
+        _apply.Enabled = session.HasTarget || selectionMode.HasValue || resultMode.HasValue;
         _search.Click += async (_, _) => await RunFromUi(false);
         _apply.Click += async (_, _) =>
         {
-            if (_selectionMode is null) await RunFromUi(true);
+            if (_resultMode.HasValue)
+            {
+                var result = await CompleteResultAsync();
+                if (!_disposed && result.Success) Close();
+            }
+            else if (_selectionMode is null) await RunFromUi(true);
             else
             {
                 try { AcceptSelection(); Close(); }
@@ -346,6 +372,8 @@ public class QBEForm<T> : Form where T : class, new()
         EnsureIdle();
         var query = BuildQuery();
         AcceptedSelection = null;
+        AcceptedResult = null;
+        LastResult = null;
         SetRunning(true);
         try
         {
@@ -381,7 +409,7 @@ public class QBEForm<T> : Form where T : class, new()
     public async Task<OperationOutcome> ApplyAsync(CancellationToken ct = default)
     {
         EnsureIdle();
-        if (_selectionMode.HasValue) throw new InvalidOperationException("This form accepts selected rows.");
+        if (_selectionMode.HasValue || _resultMode.HasValue) throw new InvalidOperationException("Use the configured result completion method.");
         var query = BuildQuery();
         SetRunning(true);
         LastApplyOutcome = OperationOutcome.None;
@@ -393,6 +421,39 @@ public class QBEForm<T> : Form where T : class, new()
             return outcome;
         }
         finally { if (!_disposed) SetRunning(false); else _running = false; }
+    }
+
+    public async Task<ExecutionResult<QbeResult<T>>> CompleteResultAsync(CancellationToken ct = default)
+    {
+        EnsureIdle();
+        var mode = _resultMode ?? throw new InvalidOperationException("No result mode configured.");
+        AcceptedResult = null;
+        AcceptedSelection = null;
+        LastError = null;
+        LastApplyOutcome = OperationOutcome.None;
+        try
+        {
+            bool directQuery = mode == QbeResultMode.AllRowsSQLQuery && _resultTarget is null;
+            if (!directQuery && ResultGrid.Rows.Count != Results.Count)
+                throw new InvalidOperationException("Result grid no longer matches the preview.");
+            var query = directQuery ? BuildQuery() : null;
+            var positions = ResultGrid.SelectedRows.Cast<DataGridViewRow>().Select(row => row.Index).ToArray();
+            SetRunning(true);
+            LastResult = await _session.CompleteResultAsync(mode, Results, positions, query, _resultTarget, _resultCallback, ct);
+        }
+        catch (Exception ex)
+        {
+            // UI validation errors also use the unified result contract.
+            LastResult = ExecutionResult<QbeResult<T>>.Failure("QBE.Complete", ex, ct.IsCancellationRequested);
+        }
+        finally { if (_running && !_disposed) SetRunning(false); else _running = false; }
+        LastApplyOutcome = LastResult.Outcome;
+        LastError = LastResult.Exception ?? LastResult.CleanupError;
+        AcceptedResult = LastResult.Value;
+        if (AcceptedResult is not null && mode is QbeResultMode.SingleRowItem or QbeResultMode.MultipleRowsItems or QbeResultMode.AllRowsItems)
+            AcceptedSelection = AcceptedResult.Rows;
+        if (!_disposed) _status.Text = LastResult.Warning ? "Completed with warning." : LastResult.ResultMessage;
+        return LastResult;
     }
 
     private async Task RunFromUi(bool apply)
@@ -418,11 +479,12 @@ public class QBEForm<T> : Form where T : class, new()
         _running = running;
         _modes.Enabled = _sort.Enabled = _descending.Enabled = _limit.Enabled = !running;
         _saveFilters.Enabled = _loadFilters.Enabled = !running;
+        ResultGrid.Enabled = !running;
         _export.Enabled = !running && Results.Count > 0;
         UpdatePosition();
         _any.Enabled = !running && !UseQueryBuilder;
         _search.Enabled = _clear.Enabled = !running;
-        _apply.Enabled = !running && (_session.HasTarget || _selectionMode.HasValue);
+        _apply.Enabled = !running && (_session.HasTarget || _selectionMode.HasValue || _resultMode.HasValue);
         _cancel.Enabled = running;
         if (running) _status.Text = "Searching…";
         OnRunningChanged(running);

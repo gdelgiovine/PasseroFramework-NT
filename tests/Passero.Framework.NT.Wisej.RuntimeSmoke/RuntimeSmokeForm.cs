@@ -215,6 +215,24 @@ namespace Passero.Framework.NT.Wisej.RuntimeSmoke
                         var outcome = await dialog.ApplyAsync(ct);
                         Require(outcome == OperationOutcome.Succeeded && vm.Count == 1, "QBE scoped apply");
                     }
+                    using (var picker = new QBEForm<Item>(qbe, QbeResultMode.SingleRowItem))
+                    {
+                        picker.SetCondition(nameof(Item.Description), "F17*");
+                        await picker.SearchAsync(ct);
+                        picker.ResultGrid.ClearSelection();
+                        picker.ResultGrid.Rows[0].Selected = true;
+                        var picked = await picker.CompleteResultAsync(ct);
+                        Require(picked.Success && picker.AcceptedResult!.Rows.Single().Id == 1 &&
+                            picker.AcceptedSelection!.Count == 1 && !picker.ResultGrid.MultiSelect, "QBE single item result");
+                    }
+                    using (var picker = new QBEForm<Item>(qbe, QbeResultMode.AllRowsItems))
+                    {
+                        picker.SetCondition(nameof(Item.Description), "F17*");
+                        await picker.SearchAsync(ct);
+                        picker.ResultGrid.ClearSelection();
+                        var picked = await picker.CompleteResultAsync(ct);
+                        Require(picked.Success && picker.AcceptedResult!.Rows.Count == 1, "QBE all items ignores selection");
+                    }
     #if F17_RDL
                     var template = Environment.GetEnvironmentVariable("PASSERO_SMOKE_RDLC")
                         ?? throw new InvalidOperationException("Set PASSERO_SMOKE_RDLC.");

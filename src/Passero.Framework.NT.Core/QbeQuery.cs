@@ -301,8 +301,19 @@ public sealed class QbeSession<T> where T : class, new()
         if (IsBusy) throw new InvalidOperationException("Search already running.");
         if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
         CheckAuthorization();
+        return SelectCore(preview, positions, mode);
+    }
+
+    private void CheckPreview(IReadOnlyList<T> preview)
+    {
+        ArgumentNullException.ThrowIfNull(preview);
         if (_latestPreview is null || !_latestPreview.TryGetTarget(out var latest) || !ReferenceEquals(preview, latest))
             throw new InvalidOperationException("Selection is not from the latest preview.");
+    }
+
+    private IReadOnlyList<T> SelectCore(IReadOnlyList<T> preview, IEnumerable<int> positions, QbeSelectionMode mode)
+    {
+        CheckPreview(preview);
         var indices = positions.ToArray();
         if (indices.Length == 0 || mode == QbeSelectionMode.Single && indices.Length != 1)
             throw new ArgumentException("Select the required number of rows.", nameof(positions));
@@ -310,6 +321,81 @@ public sealed class QbeSession<T> where T : class, new()
             throw new ArgumentException("Invalid or duplicate preview row.", nameof(positions));
         Array.Sort(indices);
         return Array.AsReadOnly(indices.Select(i => preview[i]).ToArray());
+    }
+
+    public async Task<ExecutionResult<QbeResult<T>>> CompleteResultAsync(QbeResultMode mode,
+        IReadOnlyList<T>? preview = null, IEnumerable<int>? positions = null, QuerySpec? query = null,
+        QbeResultTarget<T>? target = null, Func<QbeResult<T>, CancellationToken, Task>? callback = null,
+        CancellationToken ct = default)
+    {
+        const string context = "QBE.Complete";
+        CancellationTokenSource? operation = null;
+        try
+        {
+            operation = Begin(ct);
+            var token = operation.Token;
+            CheckAuthorization();
+            if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
+            bool sql = mode is QbeResultMode.SingleRowSQLQuery or QbeResultMode.MultipleRowsSQLQuery or QbeResultMode.AllRowsSQLQuery;
+            bool bound = mode == QbeResultMode.BoundControls;
+            bool directQuery = mode == QbeResultMode.AllRowsSQLQuery && target is null;
+            if (!directQuery && (sql || bound) && (target is null || target.IsQuery != sql) ||
+                !sql && !bound && target is not null)
+                throw new ArgumentException("A compatible destination is required for this result mode.", nameof(target));
+            IReadOnlyList<T> rows = Array.Empty<T>();
+            if (!directQuery)
+            {
+                ArgumentNullException.ThrowIfNull(preview);
+                CheckPreview(preview);
+                rows = mode is QbeResultMode.AllRowsItems or QbeResultMode.AllRowsSQLQuery ? preview :
+                    SelectCore(preview, positions ?? [], mode is QbeResultMode.SingleRowItem or QbeResultMode.SingleRowSQLQuery or QbeResultMode.BoundControls
+                        ? QbeSelectionMode.Single : QbeSelectionMode.Multiple);
+            }
+            token.ThrowIfCancellationRequested();
+            ExecutionResult metadata;
+            QuerySpec? resultQuery = null;
+            if (directQuery)
+            {
+                ArgumentNullException.ThrowIfNull(query);
+                var vm = _target ?? throw new InvalidOperationException("No target ViewModel.");
+                CheckTarget(vm);
+                if (_source is null && vm.IsReadOnlyQuery)
+                    throw new InvalidOperationException("An entity search cannot replace an active custom SQL context.");
+                _flush?.Invoke();
+                CheckTarget(vm);
+                token.ThrowIfCancellationRequested();
+                metadata = _source is null ? await vm.LoadWithResultAsync(query, token) :
+                    await vm.LoadSqlWithResultAsync(Definition.Compose(_source, query, _provider), token);
+                resultQuery = query;
+            }
+            else if (target is not null)
+                (resultQuery, metadata) = await target.Apply(rows, token);
+            else
+                metadata = ExecutionResult.FromOutcome(context, OperationOutcome.Succeeded);
+            if (metadata.Failed) return ExecutionResult<QbeResult<T>>.WithoutValue(metadata);
+            var value = new QbeResult<T>(mode, rows, resultQuery, sql || bound);
+            if (callback is not null)
+            {
+                try { await callback(value, token); }
+                catch (Exception ex)
+                {
+                    // The destination may already have changed; never report it as rolled back.
+                    var warning = metadata.CleanupError is null ? ex : new AggregateException(metadata.CleanupError, ex);
+                    return ExecutionResult<QbeResult<T>>.WithValue(ExecutionResult.FromOutcome(context,
+                        metadata.Outcome, cleanupError: warning), value with { CallbackError = ex });
+                }
+            }
+            return ExecutionResult<QbeResult<T>>.WithValue(metadata, value);
+        }
+        catch (Exception ex)
+        {
+            return ExecutionResult<QbeResult<T>>.WithoutValue(ExecutionResult.FromException(context, ex,
+                operation?.IsCancellationRequested ?? ct.IsCancellationRequested));
+        }
+        finally
+        {
+            if (operation is not null) { _operation = null; operation.Dispose(); }
+        }
     }
 
     public async Task<OperationOutcome> ApplyAsync(QuerySpec query, CancellationToken ct = default)

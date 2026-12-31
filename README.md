@@ -4,6 +4,16 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.3.5 — QBEForm Result Modes and Target Mapping (0.31.0)
+
+Seven Dev-compatible result modes, typed cross-model mapping, guarded query loads
+and bound edits, asynchronous callbacks, and ExecutionResult completion shared
+by both UI adapters. SQL modes use structured parameterized QuerySpec. Existing
+QBE APIs and QBEReport remain compatible. See [QBE result modes](docs/F21.3.5-QBE-Result-Modes.md).
+Local .NET 10 regression run: 82 PASS checks, including SQLite Dapper/EF and
+both Hybrid routes; both UI runtime smoke projects compile. CI verification and
+PDF/CHM export pending; full browser WASM AOT remains excluded.
+
 ## F21.3.4 — Unified Execution Result (0.31.0)
 
 Opt-in typed and untyped execution outcomes across repositories, ViewModels,

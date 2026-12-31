@@ -73,8 +73,16 @@ internal static class HybridTests
         Check(detail.LastOutcome == OperationOutcome.Committed, "detail saved");
         var qbe = QbeQuery<F08Detail>.ForEntity(fixedQuery: new QuerySpec(
             Filters: [new(nameof(F08Detail.MasterId), master.ModelItem.Id)]));
-        var preview = await new QbeSession<F08Detail>(qbe, detail.Repository).PreviewAsync(qbe.Build([]));
+        var lookup = new QbeSession<F08Detail>(qbe, detail.Repository);
+        var preview = await lookup.PreviewAsync(qbe.Build([]));
         Check(preview.Single().Mark == 101, "mixed detail QBE");
+        await using var mappedMaster = new ViewModel<F08Master>(master.Repository);
+        var mapping = new QbeTargetMapping<F08Detail, F08Master>(
+            QbePropertyMapping<F08Detail, F08Master>.Create(x => x.MasterId, x => x.Id));
+        var mappedResult = await lookup.CompleteResultAsync(QbeResultMode.SingleRowSQLQuery, preview, [0],
+            target: QbeResultTarget<F08Detail>.ForQuery(mappedMaster, mapping));
+        Check(mappedResult.Success && mappedMaster.ModelItem!.Id == master.ModelItem.Id,
+            "cross-model QBE result through both Hybrid engine directions");
         // A linked detail may stage many edits, but cannot write a row under another master.
         master.BeginCollectionEdit();
         Check(master.LastOutcome == OperationOutcome.Vetoed && !master.IsCollectionEditing, "linked master remains single-record");

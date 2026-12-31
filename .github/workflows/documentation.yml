@@ -53,6 +53,7 @@ jobs:
           grep -F 'Catalog coverage' /tmp/passero-manual.txt
           grep -F 'NuGet distribution and migration' /tmp/passero-manual.txt
           grep -F 'Unified Execution Result' /tmp/passero-manual.txt
+          grep -F 'QBEForm Result Modes and Target Mapping' /tmp/passero-manual.txt
           grep -F 'IPasseroRepository' /tmp/passero-manual.txt
           grep -F 'System.Drawing.Managed' /tmp/passero-manual.txt
           test "$(find artifacts/manual -maxdepth 1 -type f | wc -l)" -eq 3
