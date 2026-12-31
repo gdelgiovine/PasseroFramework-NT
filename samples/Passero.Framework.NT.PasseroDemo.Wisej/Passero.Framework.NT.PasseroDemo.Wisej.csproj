@@ -25,6 +25,9 @@
     <ProjectReference Condition="'$(EnableRdl)' == 'true'" Include="../../src/Passero.Framework.NT.Reports.Wisej/Passero.Framework.NT.Reports.Wisej.csproj" />
     <None Include="../Shared.PasseroDemo.UI/DemoTitles.rdlc" Link="DemoTitles.rdlc" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Compile Include="../Shared.PasseroDemo.UI/MasterDetailPage.cs" Link="MasterDetailPage.cs" />
+    <Compile Include="../Shared.PasseroDemo.UI/ScaffoldStoreSmoke.cs" Link="ScaffoldStoreSmoke.cs" />
+    <Compile Update="Generated/StoreForm.cs" SubType="Form" />
+    <Compile Update="Generated/StoreForm.Designer.cs" DependentUpon="StoreForm.cs" />
     <Compile Update="TitleAuthorsForm.cs" SubType="Form" />
     <Compile Update="TitleAuthorsForm.Designer.cs" DependentUpon="TitleAuthorsForm.cs" />
     <Compile Update="RoyaltyForm.cs" SubType="Form" />

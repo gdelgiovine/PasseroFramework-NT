@@ -28,7 +28,15 @@ try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   page.on('pageerror', error => console.error(error));
   await page.goto(url);
-  for (const entity of ['Publishers', 'Authors', 'Titles and Authors', 'Titles and Royalties', 'Sales Orders']) {
+  if (process.env.PASSERO_DEMO_SCAFFOLD === '1') {
+    const pass = page.getByText('PASS F21.4.6 generated Store editor', { exact: true }).filter({ visible: true });
+    const fail = page.getByText(/^Error: /).filter({ visible: true });
+    await pass.or(fail).first().waitFor({ timeout: 90000 });
+    if (await fail.count() || !(await pass.count())) throw new Error('Generated Store editor failed: ' + (await fail.allTextContents()).join(' | '));
+    await page.getByRole('button', { name: 'Close editor', exact: true }).click();
+    await pass.waitFor({ state: 'hidden', timeout: 30000 });
+    console.log('PASS generated Store editor');
+  } else for (const entity of ['Publishers', 'Authors', 'Titles and Authors', 'Titles and Royalties', 'Sales Orders']) {
     await page.getByRole('button', { name: entity, exact: true }).click({ timeout: 90000 });
     await page.getByText('Ready ' + entity, { exact: true }).filter({ visible: true }).waitFor({ timeout: 90000 });
     await page.getByRole('button', { name: 'Test ' + entity, exact: true }).click({ timeout: 45000 });

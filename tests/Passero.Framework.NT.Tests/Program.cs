@@ -15,6 +15,12 @@ static async Task Throws(Func<Task> action, string message)
     throw new Exception(message);
 }
 
+if (args is ["--generate-demo-scaffolds" or "--verify-demo-scaffolds", var scaffoldRoot])
+{
+    ScaffoldTests.Demo(scaffoldRoot, args[0] == "--verify-demo-scaffolds");
+    return;
+}
+
 if (args is ["--reflection-accessors"])
 {
     AppContext.SetSwitch("Passero.Framework.NT.DisableCompiledAccessors", true);
@@ -47,6 +53,7 @@ await SessionTests.RunAsync();
 await MvvmContractTests.RunAsync();
 await RadBindingTests.RunAsync();
 await SchemaUtilityTests.RunAsync();
+ScaffoldTests.Run();
 await PerformanceTests.RunAsync();
 
 if (args.Length != 0)

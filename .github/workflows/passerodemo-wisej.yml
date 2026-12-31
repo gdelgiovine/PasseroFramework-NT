@@ -77,3 +77,30 @@ jobs:
           PASSERO_DEMO_SMOKE: '1'
           PASSERO_DEMO_READER: '1'
         run: node scripts/passerodemo-wisej.mjs
+
+      - name: Generated Store editor Dapper reader=0
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.driver.outcome == 'success' && (runner.os != 'Windows' || steps.designer.outcome == 'success') }}
+        env:
+          PASSERO_DEMO_ORM: 'Dapper'
+          PASSERO_DEMO_SMOKE: '1'
+          PASSERO_DEMO_SCAFFOLD: '1'
+          PASSERO_DEMO_READER: '0'
+        run: node scripts/passerodemo-wisej.mjs
+
+      - name: Generated Store editor EF reader=1
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.driver.outcome == 'success' && (runner.os != 'Windows' || steps.designer.outcome == 'success') }}
+        env:
+          PASSERO_DEMO_ORM: 'EF'
+          PASSERO_DEMO_SMOKE: '1'
+          PASSERO_DEMO_SCAFFOLD: '1'
+          PASSERO_DEMO_READER: '1'
+        run: node scripts/passerodemo-wisej.mjs
+
+      - name: Generated Store editor Hybrid reader=0
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.driver.outcome == 'success' && (runner.os != 'Windows' || steps.designer.outcome == 'success') }}
+        env:
+          PASSERO_DEMO_ORM: 'Hybrid'
+          PASSERO_DEMO_SMOKE: '1'
+          PASSERO_DEMO_SCAFFOLD: '1'
+          PASSERO_DEMO_READER: '0'
+        run: node scripts/passerodemo-wisej.mjs
