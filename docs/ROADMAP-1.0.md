@@ -15,7 +15,7 @@ Baseline 0.31.0: F18.1, F19 and F20.1 integrated with functional CI passing. Exe
 | F21.3.3 | Collection Editing and Shadow Tracking, editable grid binding | Implementation and CI verification |
 | F21.3.4 | Unified Execution Result across repository, ViewModel, UnitOfWork and UI | Implementation and CI verification |
 | F21.3.5 | QBEForm result modes, typed target mapping and asynchronous completion | Validated (14/14 workflows, 86/86 jobs; post-merge 7/7, 50/50) |
-| F21.3.6 | CI/CD optimization and test deduplication | Implementation and comparative CI verification |
+| F21.3.6 | CI/CD optimization and test deduplication | Validated (14/14 suites, 46/46 jobs; 37.17% measured runner-time reduction) |
 | F21.4 | Full regression, limitations and release candidate | Planned |
 | 1.0.0 | Stable release after acceptance | Planned |
 

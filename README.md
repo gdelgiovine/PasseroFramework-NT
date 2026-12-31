@@ -7,14 +7,15 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 ## F21.3.6 — CI/CD Optimization and Test Deduplication (0.31.0)
 
 One always-run [CI quality gate](.github/workflows/full-regression.yml) orchestrates
-14 reusable suites. Full validation is designed for 46 jobs rather than 86,
+14 reusable suites. Full validation executes 46 jobs rather than 86,
 retaining every test variant; platform-compatible UI builds and LIVE test
 artifacts are reused. Markdown-only changes run Core and documentation; a
 manual quality-gate dispatch always executes the full regression.
 Baseline measured runner time: 8,265 seconds. Local .NET 10 tests: 82 PASS
 in each of the normal and reflection-accessor runs; CI scope/gate tests 7/7,
-workflow lint and shell syntax passed. Candidate runner-time measurement and
-full CI validation pending. See [CI optimization and coverage inventory](docs/F21.3.6-CI-Optimization.md).
+workflow lint and shell syntax passed. [PR #48 validation](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52929767417):
+46/46 jobs passed across all 14 suites (commit `12e7171`); runner time 5,193
+seconds versus 8,265 seconds, a measured 37.17% reduction. See [CI optimization and coverage inventory](docs/F21.3.6-CI-Optimization.md).
 Full browser WASM AOT remains excluded.
 
 ## F21.3.5 — QBEForm Result Modes and Target Mapping (0.31.0)
