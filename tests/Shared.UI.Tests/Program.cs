@@ -55,12 +55,18 @@ static async Task RunLookupTests()
     editor.SearchText = "Second";
     Check((await editor.LookUpAsync()).Success && editor.ReadValue<int>() == 2, "typed lookup");
     Check((await editor.SearchAsync()).Success && editor.DisplayText == "Second", "QBE picker re-read");
-    repo.BlockRead = true;
+    // A real UI pumps its owning synchronization context. Complete the fake provider on
+    // this same headless test thread instead of posting a timer continuation to an idle loop.
+    var late = new TaskCompletionSource();
+    repo.LookupGate = late;
     editor.SearchText = "First";
     var stale = editor.LookUpAsync();
+    Check(!stale.IsCompleted, "lookup actually pending");
     editor.ClearLookup();
+    late.SetResult();
+    Check(stale.IsCompleted, "headless late lookup completed on owning test context");
     Check((await stale).IsCanceled && editor.Value is null && editor.DisplayText == "", "clear cancels old lookup");
-    repo.BlockRead = false;
+    repo.LookupGate = null;
     repo.Denied = DataOperation.Read;
     editor.SearchText = "First";
     Check((await editor.LookUpAsync()).ErrorKind == ExecutionErrorKind.Authorization, "source permission");
@@ -527,6 +533,7 @@ sealed class MemoryRepository : ICollectionChangeRepository<Row>, ISqlQueryRepos
     private readonly List<Row> data = [new() { Id = 1, Name = "First" }, new() { Id = 2, Name = "Second" }];
     public bool Fail { get; set; }
     public bool BlockRead { get; set; }
+    public TaskCompletionSource? LookupGate { get; set; }
     public bool UnknownCommit { get; set; }
     public DataOperation? Denied { get; set; }
     public int QueryCalls { get; private set; }
@@ -538,6 +545,7 @@ sealed class MemoryRepository : ICollectionChangeRepository<Row>, ISqlQueryRepos
     {
         QueryCalls++;
         if (BlockRead) await Task.Delay(Timeout.Infinite, cancellationToken);
+        if (LookupGate is { } pending) await pending.Task;
         return data.Where(row => query.Filters is null || query.Filters.All(f =>
             f.Property == nameof(Row.Id) ? Equals(row.Id, f.Value) : Equals(row.Name, f.Value)))
             .Take(query.Limit).Select(Copy).ToArray();
