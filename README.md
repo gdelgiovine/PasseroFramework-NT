@@ -11,8 +11,12 @@ and bound edits, asynchronous callbacks, and ExecutionResult completion shared
 by both UI adapters. SQL modes use structured parameterized QuerySpec. Existing
 QBE APIs and QBEReport remain compatible. See [QBE result modes](docs/F21.3.5-QBE-Result-Modes.md).
 Local .NET 10 regression run: 82 PASS checks, including SQLite Dapper/EF and
-both Hybrid routes; both UI runtime smoke projects compile. CI verification and
-PDF/CHM export pending; full browser WASM AOT remains excluded.
+both Hybrid routes; both UI runtime smoke projects compile. PR #47 implementation
+commit [`8612d20`](https://github.com/gdelgiovine/PasseroFramework-NT/commit/8612d20f876122999552991965d1812793387ad2):
+14/14 workflows and 86/86 jobs passed, including live databases, UI runtime,
+NuGet consumers, deployment, and English MD/PDF/CHM generation. Mapped all-row
+modes operate on the bounded preview; QuerySpec complexity limits apply.
+Full browser WASM AOT remains excluded.
 
 ## F21.3.4 — Unified Execution Result (0.31.0)
 
