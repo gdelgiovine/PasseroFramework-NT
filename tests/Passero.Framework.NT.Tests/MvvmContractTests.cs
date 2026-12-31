@@ -55,7 +55,12 @@ internal static class MvvmContractTests
         await Reject<InvalidOperationException>(() => Task.FromResult(qbe.SelectRows(preview, [0], QbeSelectionMode.Single)));
         repo.Denied = true;
         await Reject<PasseroAuthorizationException>(() => Task.FromResult(qbe.SelectRows(next, [0], QbeSelectionMode.Single)));
+        var denied = await qbe.CompleteResultAsync(QbeResultMode.AllRowsItems, next);
+        Check(denied.ErrorKind == ExecutionErrorKind.Authorization && !denied.HasValue, "result authorization rechecked");
         repo.Denied = false;
+        var accepted = await qbe.CompleteResultAsync(QbeResultMode.MultipleRowsItems, next, [2, 0]);
+        Check(accepted.Success && accepted.Value!.Rows.Count == 2 && repo.Reads == reads + 1 && repo.Writes == 0,
+            "result modes do not issue a second query or write");
         await target.LoadAsync();
         var original = target.ModelItem!;
         var chosen = qbe.SelectRows(next, [2], QbeSelectionMode.Single).Single();

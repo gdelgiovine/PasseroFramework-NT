@@ -135,5 +135,8 @@ public sealed class ExecutionResult<T> : ExecutionResult
     internal static ExecutionResult<T> WithValue(ExecutionResult metadata, T value) => new(metadata, value, metadata.Success);
     internal static ExecutionResult<T> WithoutValue(ExecutionResult metadata) => new(metadata, default, false);
 
+    public static ExecutionResult<T> Failure(string context, Exception error, bool cancellationRequested = false) =>
+        WithoutValue(FromException(context, error, cancellationRequested));
+
     public ExecutionResult ToExecutionResult() => this;
 }
