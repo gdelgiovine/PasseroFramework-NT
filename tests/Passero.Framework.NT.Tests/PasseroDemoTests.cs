@@ -100,6 +100,14 @@ internal static class PasseroDemoTests
             var html = System.Text.Encoding.UTF8.GetString(output.Bytes);
             Check(output.Request.DataSets["Items"].Count == 1 && html.Contains("Database systems") && !html.Contains("Software design"), "scoped report");
 
+            using (var lookupSession = new LookupSession<Title>(session.CreateRepository<Title>()))
+            {
+                var found = await lookupSession.FindAsync([new(nameof(Title.title_id), "T00001"), new(nameof(Title.pub_id), "P001")]);
+                Check(found.Success && found.Value?.Item?.title_id == "T00001", "F21.4.3 composite lookup");
+                var selected = await lookupSession.SelectAsync(_ => Task.FromResult<Title?>(new() { title_id = "T00001" }),
+                    row => [new(nameof(Title.title_id), row.title_id)]);
+                Check(selected.Value?.Item?.title == found.Value?.Item?.title && selected.Value?.Item is not null, "F21.4.3 picker revalidation");
+            }
             var lookup = editors.Lookups();
             Check((await lookup.AuthorAsync("100-10-0001")).Item?.au_fullname == "Anna Rossi", "author lookup");
             Check((await lookup.PublisherAsync("P001")).Outcome == LookupOutcome.Found, "publisher lookup");

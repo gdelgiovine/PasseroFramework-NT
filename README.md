@@ -4,6 +4,16 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.4.3 — DbLookUp controls (0.31.0)
+
+Shared designable DbLookUpTextBox and DbLookUpTextBoxN for Wisej.NET 4.1
+and WinForms-NT, with typed value/display lookup, optional dynamic repository,
+search and clear tools, QBE picker revalidation, structured fixed criteria,
+cancellation and explicit Model/DTO target mapping. See [F21.4.3](docs/F21.4.3-DbLookup-Controls.md).
+No raw SQL, implicit writes or dependency changes. Local CI classifier/gate
+tests passed 7/7; .NET SDK not available locally. [PR #51 validation](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52942882357): all 14 suites and 46/46 jobs passed at `e187f95`, including Linux, macOS, Windows, Dapper, EF Core, Hybrid and documentation.
+Interactive designer certification and full browser WASM AOT remain excluded.
+
 ## F21.4.2 — RAD Binding and Model/DTO Mapping (0.31.0)
 
 Metadata-driven staged editor binding, ModelComponent, explicit Model/DTO

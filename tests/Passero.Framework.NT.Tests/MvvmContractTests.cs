@@ -41,6 +41,46 @@ internal static class MvvmContractTests
         canceled.Cancel();
         await Reject<OperationCanceledException>(() => lookup.FindAsync(nameof(Parent.Id), 1, canceled.Token));
 
+        using (var control = new LookupSession<Parent>(repo))
+        {
+            var empty = await control.FindAsync([new(nameof(Parent.Id), null)]);
+            Check(empty.Warning && empty.Value?.Outcome == LookupOutcome.EmptyKey, "lookup result empty");
+            Check((await control.FindAsync([new(nameof(Parent.Name), "A")])).Value?.Outcome == LookupOutcome.Ambiguous, "lookup result ambiguous");
+            repo.BlockRead = true;
+            var older = control.FindAsync([new(nameof(Parent.Id), 1)]);
+            repo.BlockRead = false;
+            var newer = await control.FindAsync([new(nameof(Parent.Id), 3)]);
+            Check((await older).IsCanceled && newer.Value?.Item?.Id == 3, "superseded serialized lookup");
+            Check((await control.SelectAsync(_ => Task.FromResult<Parent?>(new() { Id = 3, Name = "untrusted" }),
+                row => [new(nameof(Parent.Id), row.Id), new(nameof(Parent.Name), "B")])).Value?.Item?.Name == "B", "picker re-read composite key");
+            repo.Denied = true;
+            bool opened = false;
+            var deniedLookup = await control.SelectAsync(_ => { opened = true; return Task.FromResult<Parent?>(null); },
+                row => [new(nameof(Parent.Id), row.Id)]);
+            Check(!opened && deniedLookup.ErrorKind == ExecutionErrorKind.Authorization, "denied picker");
+            repo.Denied = false;
+            Check((await control.FindAsync([new(nameof(Parent.Id), 1)], canceled.Token)).IsCanceled, "lookup cancellation");
+        }
+
+        var dynamicSource = repo;
+        using (var dynamicLookup = new LookupSession<Parent>(() => dynamicSource))
+        {
+            Check((await dynamicLookup.FindAsync([new(nameof(Parent.Id), 3)])).Value?.Item?.Name == "B", "dynamic source first");
+            dynamicSource = new MemoryRepo<Parent>([new() { Id = 3, Name = "C" }]);
+            Check((await dynamicLookup.FindAsync([new(nameof(Parent.Id), 3)])).Value?.Item?.Name == "C", "dynamic source resolved per request");
+        }
+        using (var scopedLookup = new LookupSession<Parent>(repo, new QuerySpec { Criteria = Criterion.Where(nameof(Parent.Name), "B") }))
+        {
+            Check((await scopedLookup.FindAsync([new(nameof(Parent.Id), 1)])).Value?.Outcome == LookupOutcome.NotFound &&
+                (await scopedLookup.FindAsync([new(nameof(Parent.Id), 3)])).Value?.Outcome == LookupOutcome.Found, "lookup fixed scope");
+        }
+        using (var scopedLookup = new LookupSession<Parent>(repo, new QuerySpec(
+            Filters: [new(nameof(Parent.Name), "A"), new(nameof(Parent.Name), "B")], Match: FilterMatch.Any)))
+        {
+            Check((await scopedLookup.FindAsync([new(nameof(Parent.Id), 3)])).Value?.Item?.Id == 3 &&
+                (await scopedLookup.FindAsync([new(nameof(Parent.Id), 99)])).Value?.Outcome == LookupOutcome.NotFound,
+                "OR scope must not widen exact key");
+        }
         await using var target = new ViewModel<Parent>(repo);
         var qbe = new QbeSession<Parent>(QbeQuery<Parent>.ForEntity(), repo, target);
         var preview = await qbe.PreviewAsync(new QuerySpec());
@@ -74,6 +114,16 @@ internal static class MvvmContractTests
         Check(target.IsDirty && target.ModelItem!.Name == "B" && target.ModelItemShadow!.Name == "A" && repo.Writes == 0,
             "accepted lookup mapped to edit buffer only");
         await Reject<InvalidOperationException>(() => { target.EditCurrent(original, row => row.Name = "stale"); return Task.CompletedTask; });
+        target.Undo();
+        var map = new ModelDtoMap<Parent, Parent>(row => row,
+            ModelDtoMember<Parent, Parent>.Create(row => row.Name, row => row.Name));
+        var apply = LookupTarget.ForEdit<Parent, Parent, Parent>(target, map, row => row);
+        target.MoveNext();
+        Check(apply(chosen).Outcome == OperationOutcome.Vetoed && repo.Writes == 0, "stale target veto");
+        apply = LookupTarget.ForEdit<Parent, Parent, Parent>(target, map, row => row, () => new Parent());
+        Check(apply(chosen).Success && target.ModelItem!.Name == "B" && repo.Writes == 0, "typed staged target");
+        apply = LookupTarget.ForEdit<Parent, Parent, Parent>(target, map, row => row, () => new Parent());
+        Check(apply(null).Success && target.ModelItem!.Name == "" && repo.Writes == 0, "explicit staged clear");
         target.Undo();
     }
 
