@@ -67,6 +67,8 @@ internal static class LiveTests
         foreach (var statement in MasterDetailTests.Schema(provider))
             await ExecuteAsync(fixture, statement);
 
+        await SchemaUtilityTests.RunProviderAsync(options, () => Connect(options));
+
         foreach (var engine in Enum.GetValues<OrmEngine>())
         {
             IRepositoryFactory dapper = new DapperRepositoryFactory(options);
