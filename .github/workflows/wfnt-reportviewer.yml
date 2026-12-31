@@ -1,7 +1,10 @@
 name: F12 ReportViewerCore-NT source build
 on:
-  pull_request:
   workflow_dispatch:
+  workflow_call:
+concurrency:
+  group: passero-wfnt-reportviewer-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -13,9 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: ./.github/actions/dotnet-cache
         with:
-          dotnet-version: '10.0.x'
+          scope: wfnt-reportviewer
       - uses: actions/checkout@v4
         with:
           repository: gdelgiovine/ReportViewerCore-NT
@@ -92,9 +95,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: ./.github/actions/dotnet-cache
         with:
-          dotnet-version: '10.0.x'
+          scope: wfnt-reportviewer
       - uses: actions/checkout@v4
         with:
           repository: gdelgiovine/ReportViewerCore-NT

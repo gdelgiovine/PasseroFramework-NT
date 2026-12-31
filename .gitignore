@@ -7,3 +7,5 @@ obj/
 *.db-wal
 *.db-shm
 TestResults/
+__pycache__/
+*.pyc

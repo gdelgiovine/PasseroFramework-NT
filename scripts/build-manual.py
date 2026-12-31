@@ -37,6 +37,7 @@ CHAPTERS = [
     ("migration", "Migration from PasseroFramework.Dev", "docs/F21.3-Migration.md"),
     ("deployment", "Deployment and compatibility", "docs/F21.2-Deployment.md"),
     ("api", "API contract reference", "docs/F21.3-API-reference.md"),
+    ("ci", "CI/CD Optimization and Test Deduplication", "docs/F21.3.6-CI-Optimization.md"),
     ("roadmap", "Roadmap to 1.0", "docs/ROADMAP-1.0.md"),
 ]
 STYLE = """
@@ -71,7 +72,7 @@ hr { border: none; border-top: 1px solid #ccd8e2; }
   size: A4;
   margin: 16mm 16mm 17mm;
   @top-left { content: "PASSEROFRAMEWORK-NT  /  DEVELOPER MANUAL"; font: 8pt Arial; color: #61778c; }
-  @bottom-left { content: "0.31.0  |  F21.3.5"; font: 8pt Arial; color: #61778c; }
+  @bottom-left { content: "0.31.0  |  F21.3.6"; font: 8pt Arial; color: #61778c; }
   @bottom-right { content: counter(page) " / " counter(pages); font: 8pt Arial; color: #61778c; }
 }
 @media print {
@@ -263,7 +264,7 @@ def main():
     print(f"Manual word count (before generated declarations): {prose_words}; total including catalog: {sum(len(c.split()) for _, _, c in chapters)}", flush=True)
     overview = f"""**PasseroFramework-NT** is a modular .NET 10 / C# 14 MVVM framework for data-driven applications. This is a full developer reference and usage/architecture manual, including a practical MVVM tutorial: design and dependencies, model mapping, portable editing and transactions, queries, UI and designer conventions, security, reports, PasseroDemo, operations, migration, deployment and a source-generated declaration catalog.
 
-- Baseline: **{version}**, phase **F21.3.5**.
+- Baseline: **{version}**, phase **F21.3.6**.
 - License: [MIT]({REPO}/blob/{ref}/LICENSE). Third-party licenses are separate.
 - Architecture: portable Core and metadata, separate repository and DI assemblies, and two independent UI adapters. Three complete NuGet distributions bundle the same unmodified first-party DLLs and analyzer. Dapper and EF Core can share a session and one local Unit of Work through the included Hybrid assembly.
 - Validated implementation snapshot: [25fd3ed]({REPO}/commit/25fd3ed949f6c848db43585f8ad38b7253bd30ac), 13/13 workflows and 85/85 executed jobs. Full WinForms-NT browser AOT is deferred; the LLVM bitcode issue is not resolved.

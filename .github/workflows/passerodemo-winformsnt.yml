@@ -1,14 +1,10 @@
 name: PasseroDemo WinForms-NT CRUD
 on:
-  pull_request:
-  push:
-    branches: [main]
-    paths:
-      - 'samples/**'
-      - 'src/**'
-      - '.github/workflows/passerodemo-winformsnt.yml'
-      - 'Directory.*.props'
   workflow_dispatch:
+  workflow_call:
+concurrency:
+  group: passero-passerodemo-winformsnt-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -17,25 +13,43 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        orm: [Dapper, EF, Hybrid]
-        reader: ['0', '1']
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: ./.github/actions/dotnet-cache
         with:
-          dotnet-version: '10.0.x'
-      - name: Run actual designer controls in headless mode
-        shell: pwsh
+          scope: passerodemo-winformsnt
+      - name: Build actual designer controls once
+        id: build
+        run: dotnet build samples/Passero.Framework.NT.PasseroDemo.WinFormsNT -c Release
+      - name: Run Dapper reader=0
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
-          WINFORMS_NT_PLATFORM: headless
-          PASSERO_DEMO_ORM: ${{ matrix.orm }}
-          PASSERO_DEMO_READER: ${{ matrix.reader }}
-        run: |
-          $smokeArgs = @('--smoke')
-          if ($env:PASSERO_DEMO_ORM -eq 'EF') { $smokeArgs += '--ef' }
-          if ($env:PASSERO_DEMO_ORM -eq 'Hybrid') { $smokeArgs += '--hybrid' }
-          if ($env:PASSERO_DEMO_READER -eq '1') { $smokeArgs += '--reader' }
-          dotnet run --project samples/Passero.Framework.NT.PasseroDemo.WinFormsNT -c Release -- @smokeArgs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          WINFORMS_NT_PLATFORM: 'headless'
+        run: dotnet run --project samples/Passero.Framework.NT.PasseroDemo.WinFormsNT -c Release --no-build -- --smoke
+      - name: Run Dapper reader=1
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          WINFORMS_NT_PLATFORM: 'headless'
+        run: dotnet run --project samples/Passero.Framework.NT.PasseroDemo.WinFormsNT -c Release --no-build -- --smoke --reader
+      - name: Run EF reader=0
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          WINFORMS_NT_PLATFORM: 'headless'
+        run: dotnet run --project samples/Passero.Framework.NT.PasseroDemo.WinFormsNT -c Release --no-build -- --smoke --ef
+      - name: Run EF reader=1
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          WINFORMS_NT_PLATFORM: 'headless'
+        run: dotnet run --project samples/Passero.Framework.NT.PasseroDemo.WinFormsNT -c Release --no-build -- --smoke --ef --reader
+      - name: Run Hybrid reader=0
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          WINFORMS_NT_PLATFORM: 'headless'
+        run: dotnet run --project samples/Passero.Framework.NT.PasseroDemo.WinFormsNT -c Release --no-build -- --smoke --hybrid
+      - name: Run Hybrid reader=1
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          WINFORMS_NT_PLATFORM: 'headless'
+        run: dotnet run --project samples/Passero.Framework.NT.PasseroDemo.WinFormsNT -c Release --no-build -- --smoke --hybrid --reader

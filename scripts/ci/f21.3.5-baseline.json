@@ -1,0 +1,86 @@
+[
+  {
+    "workflow": "PasseroDemo WinForms-NT CRUD",
+    "id": 52879202388,
+    "jobs": 18,
+    "runner_seconds": 1072.0
+  },
+  {
+    "workflow": "F04.1 deployment and benchmarks",
+    "id": 52879202379,
+    "jobs": 5,
+    "runner_seconds": 359.0
+  },
+  {
+    "workflow": "F19 Pubs Wisej runtime",
+    "id": 52879202365,
+    "jobs": 4,
+    "runner_seconds": 318.0
+  },
+  {
+    "workflow": "F19.1 Pubs reporting integration",
+    "id": 52879202251,
+    "jobs": 10,
+    "runner_seconds": 1571.0
+  },
+  {
+    "workflow": "PasseroDemo Wisej CRUD",
+    "id": 52879202134,
+    "jobs": 12,
+    "runner_seconds": 1255.0
+  },
+  {
+    "workflow": "Developer documentation",
+    "id": 52879202153,
+    "jobs": 1,
+    "runner_seconds": 43.0
+  },
+  {
+    "workflow": "F21 NuGet packages and consumers",
+    "id": 52879202254,
+    "jobs": 1,
+    "runner_seconds": 104.0
+  },
+  {
+    "workflow": ".NET 10 CI",
+    "id": 52879202252,
+    "jobs": 3,
+    "runner_seconds": 314.0
+  },
+  {
+    "workflow": "F21.2 deployment audit",
+    "id": 52879202181,
+    "jobs": 5,
+    "runner_seconds": 692.0
+  },
+  {
+    "workflow": "F12 ReportViewerCore-NT source build",
+    "id": 52879202146,
+    "jobs": 3,
+    "runner_seconds": 374.0
+  },
+  {
+    "workflow": "LIVE database integration",
+    "id": 52879202238,
+    "jobs": 4,
+    "runner_seconds": 228.0
+  },
+  {
+    "workflow": "F17 Wisej runtime integration",
+    "id": 52879202188,
+    "jobs": 2,
+    "runner_seconds": 409.0
+  },
+  {
+    "workflow": "F18 WinForms-NT runtime integration",
+    "id": 52879202243,
+    "jobs": 6,
+    "runner_seconds": 814.0
+  },
+  {
+    "workflow": "PasseroDemo LIVE schema and CRUD",
+    "id": 52879202148,
+    "jobs": 12,
+    "runner_seconds": 712.0
+  }
+]

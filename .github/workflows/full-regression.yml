@@ -1,0 +1,96 @@
+name: Passero CI quality gate
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: passero-gate-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  scope:
+    name: Classify changes (fail-safe)
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate CI scope and case inventory
+        run: |
+          python3 -m unittest discover -s scripts/ci -p 'test_*.py'
+      - id: plan
+        name: Determine validation mode
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 scripts/ci/scope.py
+  aot_benchmarks:
+    needs: scope
+    if: ${{ needs.scope.outputs.mode == 'full' }}
+    uses: ./.github/workflows/aot-benchmarks.yml
+  ci:
+    needs: scope
+    uses: ./.github/workflows/ci.yml
+  documentation:
+    needs: scope
+    uses: ./.github/workflows/documentation.yml
+  f18_winformsnt_runtime:
+    needs: scope
+    if: ${{ needs.scope.outputs.mode == 'full' }}
+    uses: ./.github/workflows/f18-winformsnt-runtime.yml
+  f19_pubs_report:
+    needs: scope
+    if: ${{ needs.scope.outputs.mode == 'full' || needs.scope.outputs.mode == 'main' }}
+    uses: ./.github/workflows/f19-pubs-report.yml
+  f19_pubs_wisej:
+    needs: scope
+    if: ${{ needs.scope.outputs.mode == 'full' || needs.scope.outputs.mode == 'main' }}
+    uses: ./.github/workflows/f19-pubs-wisej.yml
+  f21_2_deployment:
+    needs: scope
+    if: ${{ needs.scope.outputs.mode == 'full' }}
+    uses: ./.github/workflows/f21-2-deployment.yml
+  live_databases:
+    needs: scope
+    if: ${{ needs.scope.outputs.mode == 'full' }}
+    uses: ./.github/workflows/live-databases.yml
+  packages:
+    needs: scope
+    if: ${{ needs.scope.outputs.mode == 'full' }}
+    uses: ./.github/workflows/packages.yml
+  passerodemo_live_schema:
+    needs: scope
+    if: ${{ needs.scope.outputs.mode == 'full' }}
+    uses: ./.github/workflows/passerodemo-live-schema.yml
+  passerodemo_winformsnt:
+    needs: scope
+    if: ${{ needs.scope.outputs.mode == 'full' || needs.scope.outputs.mode == 'main' }}
+    uses: ./.github/workflows/passerodemo-winformsnt.yml
+  passerodemo_wisej:
+    needs: scope
+    if: ${{ needs.scope.outputs.mode == 'full' || needs.scope.outputs.mode == 'main' }}
+    uses: ./.github/workflows/passerodemo-wisej.yml
+  wfnt_reportviewer:
+    needs: scope
+    if: ${{ needs.scope.outputs.mode == 'full' }}
+    uses: ./.github/workflows/wfnt-reportviewer.yml
+  wisej_runtime:
+    needs: scope
+    if: ${{ needs.scope.outputs.mode == 'full' || needs.scope.outputs.mode == 'main' }}
+    uses: ./.github/workflows/wisej-runtime.yml
+  quality_gate:
+    name: Validation quality gate
+    if: always()
+    needs: [scope, aot_benchmarks, ci, documentation, f18_winformsnt_runtime, f19_pubs_report, f19_pubs_wisej, f21_2_deployment, live_databases, packages, passerodemo_live_schema, passerodemo_winformsnt, passerodemo_wisej, wfnt_reportviewer, wisej_runtime]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify all required suites and intentional skips
+        env:
+          SUITES: ${{ toJSON(needs) }}
+        run: python3 scripts/ci/gate.py

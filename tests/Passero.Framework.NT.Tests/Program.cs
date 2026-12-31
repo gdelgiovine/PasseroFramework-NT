@@ -27,6 +27,12 @@ if (args is ["--demo-live", var demoProvider, var demoEngine])
     return;
 }
 
+if (args is ["--live-only", var liveProvider])
+{
+    await LiveTests.RunAsync(liveProvider);
+    return;
+}
+
 MetadataTests.Run();
 GeneratedMetadataTests.Run();
 PackagingQueryTests.Run();
