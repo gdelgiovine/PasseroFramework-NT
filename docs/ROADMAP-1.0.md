@@ -20,7 +20,7 @@ Baseline 0.31.0: F18.1, F19 and F20.1 integrated with functional CI passing. Exe
 | F21.4.1 | [DEV-to-NT functional and RAD source audit](F21.4.1-Dev-NT-parity.md) | Source review and inventory; runtime parity not certified |
 | F21.4.2 | [RAD Binding and Model/DTO Mapping](F21.4.2-RAD-Binding-Model-DTO.md) | Merged; 14 suites, 46/46 jobs passed in PR #50 |
 | F21.4.3 | [DbLookUp controls](F21.4.3-DbLookup-Controls.md) | Merged; 14 suites, 46/46 jobs passed in PR #51 |
-| F21.4.4 | [Navigator, QBE and UI utilities](F21.4.4-Navigator-QBE-UI.md) | Implementation; full CI pending |
+| F21.4.4 | [Navigator, QBE and UI utilities](F21.4.4-Navigator-QBE-UI.md) | Validated; 14 suites, 46/46 jobs passed in PR #52 |
 | F21.4.5–F21.4.8 | Utility, schema, scaffolding, reporting and optional integration work | Proposed; not started |
 | F21.4.9 | Release candidate, regression and compatibility acceptance | Proposed; not started |
 | 1.0.0 | Stable release after acceptance | Planned |
