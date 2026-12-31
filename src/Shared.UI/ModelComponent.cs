@@ -10,7 +10,7 @@ namespace Passero.Framework.NT.WinFormsNT;
 /// <summary>Toolbox component for a caller-owned designer BindingSource and runtime Model editor.
 /// Construction never connects to a repository or loads data.</summary>
 [ToolboxItem(true)]
-public sealed class ModelComponent : Component
+public sealed class ModelComponent : System.ComponentModel.Component
 {
     private BindingSource? _dataSource;
     private IDisposable? _binding;
