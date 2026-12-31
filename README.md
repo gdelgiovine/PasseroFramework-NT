@@ -18,7 +18,7 @@ Local SDK 10.0.405: Release Core/test and both UI host builds succeeded;
 default and forced-reflection Core/ORM suites each reported 86 PASS messages,
 WinForms-NT demo smoke passed all six Dapper/EF/Hybrid editor/reader combinations,
 CI classifier/gate 7/7. Wisej browser test could not run locally (Chromium
-unavailable and Playwright download blocked); full CI pending.
+unavailable and Playwright download blocked). [PR #54 validation](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53010519809): all 14 suites and 46/46 jobs passed at `d599dff`, including Linux, macOS, Windows, Dapper, EF Core, Hybrid, live server databases, packages and documentation. Generated Store browser smoke passed on Windows and Linux (Dapper editor, EF reader and Hybrid editor); the Wisej Windows designer target compiled. Interactive visual designer opening/editing remains unverified.
 
 ## F21.4.5 — Library functions and DB schema tools (0.31.0)
 
