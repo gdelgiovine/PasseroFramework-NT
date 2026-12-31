@@ -18,6 +18,12 @@ public sealed class QbeField<T> where T : class, new()
     public IReadOnlyList<FilterOperator> Operators { get; }
     public IReadOnlyList<QbeLookupItem> LookupItems { get; }
 
+    /// <summary>Opt-in for codes stored in uppercase; affects literals, never database collation.</summary>
+    public bool IsCode { get; init; }
+
+    /// <summary>Opt-in default equality instead of Contains for text grid input.</summary>
+    public bool ExactText { get; init; }
+
     public QbeField(string property, string caption, Type valueType, Func<T, object?> getValue, IEnumerable<QbeLookupItem>? lookupItems = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(property);
@@ -52,6 +58,14 @@ public sealed class QbeField<T> where T : class, new()
         return new(property, caption ?? property, typeof(TValue), item => getValue(item), lookupItems);
     }
 
+    public static QbeField<T> CreateCode(string property, Func<T, string?> getValue, string? caption = null,
+        IEnumerable<QbeLookupItem>? lookupItems = null)
+    {
+        ArgumentNullException.ThrowIfNull(getValue);
+        return new(property, caption ?? property, typeof(string), item => getValue(item), lookupItems)
+        { IsCode = true, ExactText = true };
+    }
+
     internal static bool IsOrdered(Type t) => t == typeof(byte) || t == typeof(short) || t == typeof(int) ||
         t == typeof(long) || t == typeof(float) || t == typeof(double) || t == typeof(decimal) ||
         t == typeof(DateTime) || t == typeof(DateOnly) || t == typeof(TimeOnly) || t == typeof(DateTimeOffset);
@@ -62,7 +76,7 @@ public sealed class QbeField<T> where T : class, new()
     internal object Parse(string value, CultureInfo culture)
     {
         var t = Nullable.GetUnderlyingType(ValueType) ?? ValueType;
-        if (t == typeof(string)) return value;
+        if (t == typeof(string)) return IsCode ? value.ToUpperInvariant() : value;
         if (t == typeof(bool)) return bool.Parse(value);
         if (t == typeof(Guid)) return Guid.Parse(value);
         if (t == typeof(byte)) return byte.Parse(value, NumberStyles.Integer, culture);
@@ -111,6 +125,10 @@ public sealed class QbeQuery<T> where T : class, new()
     public IReadOnlyList<QbeField<T>> Fields { get; }
     public bool IsProjection => _metadata is null;
 
+    /// <summary>Resolve relative date tokens against the application work date.
+    /// Evaluated once per query build; null keeps the legacy literal-only behavior.</summary>
+    public Func<DateOnly>? WorkDateProvider { get; set; }
+
     private QbeQuery(IEnumerable<QbeField<T>> fields, IEntityMetadata<T>? metadata, QuerySpec? fixedQuery)
     {
         ArgumentNullException.ThrowIfNull(fields);
@@ -152,7 +170,8 @@ public sealed class QbeQuery<T> where T : class, new()
         culture ??= CultureInfo.CurrentCulture;
         var list = inputs.Take(101).ToArray();
         if (list.Length > 100) throw new ArgumentException("Too many QBE inputs.", nameof(inputs));
-        var conditions = list.Select(i => BuildInput(i, culture)).ToArray();
+        var workDate = WorkDateProvider?.Invoke();
+        var conditions = list.Select(i => BuildInput(i, culture, workDate)).ToArray();
         var user = conditions.Length == 0 ? null : new CriterionGroup(match, Array.AsReadOnly(conditions));
         return Finish(user, sorts, limit, offset);
     }
@@ -163,6 +182,7 @@ public sealed class QbeQuery<T> where T : class, new()
     {
         ArgumentNullException.ThrowIfNull(root);
         culture ??= CultureInfo.InvariantCulture;
+        var workDate = WorkDateProvider?.Invoke();
         int budget = 0;
         Criterion? Convert(QbeGroupInput group, int depth)
         {
@@ -173,7 +193,7 @@ public sealed class QbeQuery<T> where T : class, new()
             foreach (var rule in group.Rules)
             {
                 if (++budget > 100) throw new ArgumentException("Too many QueryBuilder rules.");
-                children.Add(BuildInput(rule, culture));
+                children.Add(BuildInput(rule, culture, workDate));
             }
             foreach (var child in group.Groups)
                 if (Convert(child, depth + 1) is { } predicate) children.Add(predicate);
@@ -201,7 +221,7 @@ public sealed class QbeQuery<T> where T : class, new()
         return QueryCompiler<T>.Compose(source, query, provider);
     }
 
-    private Criterion BuildInput(QbeInput input, CultureInfo culture)
+    private Criterion BuildInput(QbeInput input, CultureInfo culture, DateOnly? workDate)
     {
         ArgumentNullException.ThrowIfNull(input);
         if (!_fields.TryGetValue(input.Property, out var field))
@@ -210,7 +230,25 @@ public sealed class QbeQuery<T> where T : class, new()
             throw new QbeValidationException(input.Property, "Operator is not supported for this field.");
         try
         {
-            object Parse(string? s) => field.Parse(s ?? throw new FormatException("Value required."), culture);
+            object Parse(string? s)
+            {
+                if (s is null) throw new FormatException("Value required.");
+                var type = Nullable.GetUnderlyingType(field.ValueType) ?? field.ValueType;
+                if (workDate is { } date && (type == typeof(DateOnly) || type == typeof(DateTime)))
+                {
+                    DateOnly? resolved = s.Trim().ToUpperInvariant() switch
+                    {
+                        "T" or "TODAY" or "W" or "WORKDATE" => date,
+                        "CM" => new DateOnly(date.Year, date.Month, 1),
+                        "CY" => new DateOnly(date.Year, 1, 1),
+                        "CW" => date.AddDays(-((int)date.DayOfWeek + 6) % 7),
+                        _ => null
+                    };
+                    if (resolved is { } day)
+                        return type == typeof(DateOnly) ? (object)day : day.ToDateTime(TimeOnly.MinValue);
+                }
+                return field.Parse(s, culture);
+            }
             object? value = input.Operator switch
             {
                 FilterOperator.IsNull or FilterOperator.IsNotNull when input.Value is null && input.Upper is null && input.Values is null => null,

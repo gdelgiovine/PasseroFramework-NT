@@ -55,6 +55,7 @@ public sealed class DataNavigator : System.ComponentModel.Component
     private bool _disposed, _publishing, _changing;
     private int _dispatchDepth;
     private Func<DataNavigatorViewModel, NavigatorResult, CancellationToken, Task>? _afterDispatch;
+    private readonly Dictionary<NavigationAction, Func<DataNavigatorViewModel, NavigatorResult, CancellationToken, Task>> _commandCallbacks = new();
 
     public DataNavigator() => ViewModels = new ReadOnlyDictionary<string, DataNavigatorViewModel>(_entries);
     public IReadOnlyDictionary<string, DataNavigatorViewModel> ViewModels { get; }
@@ -296,6 +297,18 @@ public sealed class DataNavigator : System.ComponentModel.Component
         _afterDispatch = callback;
     }
 
+    /// <summary>Register an awaited follow-up for one standard command. No callback runs for cancellation requests.
+    /// The global follow-up, if any, runs first. Observer failures do not change the command result.</summary>
+    public void ConfigureAfterDispatch(NavigationAction action,
+        Func<DataNavigatorViewModel, NavigatorResult, CancellationToken, Task>? callback)
+    {
+        EnsureMutable();
+        if (!Enum.IsDefined(action) || action == NavigationAction.CancelOperation)
+            throw new ArgumentOutOfRangeException(nameof(action));
+        if (callback is null) _commandCallbacks.Remove(action);
+        else _commandCallbacks[action] = callback;
+    }
+
     private async Task<NavigatorResult> Dispatch(NavigationAction action, Func<INavigatorController, Task<NavigatorResult>> run, CancellationToken ct)
     {
         if (_disposed || _publishing || _changing || _active is not { } entry ||
@@ -305,14 +318,20 @@ public sealed class DataNavigator : System.ComponentModel.Component
         try
         {
             var result = await run(entry.Controller);
-            if (!_disposed && action != NavigationAction.CancelOperation && _afterDispatch is { } followUp)
+            if (!_disposed && action != NavigationAction.CancelOperation)
             {
-                try { await followUp(entry, result, ct); }
-                catch (Exception ex)
+                async Task Notify(Func<DataNavigatorViewModel, NavigatorResult, CancellationToken, Task> followUp)
                 {
-                    LastObserverError = ex;
-                    if (!_disposed) Publish(Error, h => h(this, new(ex)));
+                    try { await followUp(entry, result, ct); }
+                    catch (Exception ex)
+                    {
+                        LastObserverError = ex;
+                        if (!_disposed) Publish(Error, h => h(this, new(ex)));
+                    }
                 }
+                if (_afterDispatch is { } followUp) await Notify(followUp);
+                if (!_disposed && _commandCallbacks.TryGetValue(action, out var commandFollowUp))
+                    await Notify(commandFollowUp);
             }
             return result;
         }
@@ -394,6 +413,7 @@ public sealed class DataNavigator : System.ComponentModel.Component
             foreach (var entry in _entries.Values) entry.Controller.Dispose();
             _entries.Clear();
             _afterDispatch = null;
+            _commandCallbacks.Clear();
             StateChanged = null; ActiveViewModelChanged = null; ActionFinished = null; Error = null;
         }
         base.Dispose(disposing);

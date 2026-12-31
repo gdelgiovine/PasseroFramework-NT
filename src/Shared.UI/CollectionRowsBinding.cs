@@ -79,6 +79,34 @@ public sealed class CollectionRowsBinding<T> : IDisposable where T : class, new(
         if (_vm.Position != position) _vm.MoveAt(position);
     }
 
+    /// <summary>Resolve the actual bound record, not a visual grid/repeater index.
+    /// Reject replaced rows, detached sources and stale revisions, including after a sort/filter.</summary>
+    public bool TryResolvePosition(object? displayedRow, long revision, out int position)
+    {
+        position = -1;
+        if (_disposed || _vm.IsDisposed || !(_vm.IsCollectionEditing && !_refreshing) || _list is null ||
+            displayedRow is not T || revision != Revision || revision != _vm.RowsRevision ||
+            !ReferenceEquals(_source.DataSource, _list)) return false;
+        for (int i = 0; i < _list.Count; i++)
+            if (ReferenceEquals(_list[i], displayedRow))
+            {
+                position = i;
+                return true;
+            }
+        return false;
+    }
+
+    /// <summary>Dispatch through the active navigator so editor and permission guards remain in force.</summary>
+    public Task<NavigatorResult> SelectRowAsync(DataNavigator navigator, DataNavigatorViewModel entry,
+        object? displayedRow, long revision, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(navigator);
+        ArgumentNullException.ThrowIfNull(entry);
+        return ReferenceEquals(entry.ViewModel, _vm) && TryResolvePosition(displayedRow, revision, out int position)
+            ? navigator.SelectPositionAsync(entry, position, revision, ct)
+            : Task.FromResult(new NavigatorResult(NavigationAction.SelectPosition, NavigatorDisposition.Unavailable, OperationOutcome.None));
+    }
+
     public void Dispose()
     {
         if (_disposed) return;

@@ -4,6 +4,20 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.4.4 — DataNavigator, QBE and UI utilities (0.31.0)
+
+Shared configurable navigator button layout, captions, compact mode, explicit
+F-key routing, guarded custom host actions and scoped awaited command hooks.
+Bound grid/repeater selection checks actual row identity and revision; editable
+cell traversal skips unavailable cells. QBE supports opt-in work-date tokens,
+uppercase code fields and culture-aware typed parsing without raw SQL.
+See [F21.4.4](docs/F21.4.4-Navigator-QBE-UI.md).
+No package or dependency changes. Local .NET SDK 10.0.405: Core, both UI binding
+projects and default Core/ORM SQLite regressions passed; CI classifier/gate
+7/7. Initial parallel local solution build returned exit 1 without compiler
+diagnostics; targeted serial builds succeeded. [PR #52 validation](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52998531949): all 14 suites and 46/46 jobs passed at `0146c50`, including Linux, macOS, Windows, Dapper, EF Core, Hybrid and documentation.
+Interactive designer certification and full browser WASM AOT remain excluded.
+
 ## F21.4.3 — DbLookUp controls (0.31.0)
 
 Shared designable DbLookUpTextBox and DbLookUpTextBoxN for Wisej.NET 4.1

@@ -18,6 +18,7 @@ internal static class QbeFormTests
 
     public static async Task RunEntityAsync(IPasseroRepository<Customer> repo)
     {
+        TestRadDateAndCode();
         var definition = QbeQuery<Customer>.ForEntity(fixedQuery: new QuerySpec
         {
             Criteria = Criterion.Between(nameof(Customer.Id), 911, 915)
@@ -110,6 +111,53 @@ internal static class QbeFormTests
         await Expect<OperationCanceledException>(() => session.PreviewAsync(query, cts.Token));
         Check(!session.IsBusy, "cancellation releases busy state");
         Console.WriteLine("PASS F11 QBE entity grid/tree, typed filters, preview and guarded apply");
+    }
+
+    private static void TestRadDateAndCode()
+    {
+        var date = new DateOnly(2026, 12, 27); // Sunday: CW is the preceding Monday.
+        var calls = 0;
+        var definition = QbeQuery<RadQueryRow>.ForProjection([
+            QbeField<RadQueryRow>.Create(nameof(RadQueryRow.Day), r => r.Day),
+            QbeField<RadQueryRow>.Create(nameof(RadQueryRow.Stamp), r => r.Stamp),
+            QbeField<RadQueryRow>.CreateCode(nameof(RadQueryRow.Code), r => r.Code),
+            QbeField<RadQueryRow>.Create(nameof(RadQueryRow.Amount), r => r.Amount)
+        ], new QuerySpec { Criteria = Criterion.Where(nameof(RadQueryRow.Code), "FIXED") });
+        definition.WorkDateProvider = () => { calls++; return date; };
+        var culture = CultureInfo.GetCultureInfo("it-IT");
+        var query = definition.Build([
+            new(nameof(RadQueryRow.Day), FilterOperator.Between, "CW", "T"),
+            new(nameof(RadQueryRow.Stamp), FilterOperator.Equal, "CM"),
+            new(nameof(RadQueryRow.Code), FilterOperator.Equal, "ab-01"),
+            new(nameof(RadQueryRow.Amount), FilterOperator.Equal, "12,50")
+        ], FilterMatch.Any, culture: culture);
+        var root = (CriterionGroup)query.Criteria!;
+        var user = (CriterionGroup)root.Children[1];
+        object? Value(int i) => ((FilterCriterion)user.Children[i]).Filter.Value;
+        Check(calls == 1 && root.Match == FilterMatch.All && user.Match == FilterMatch.Any,
+            "relative date build snapshots work date once and retains fixed AND scope");
+        Check(((IEnumerable<object>)Value(0)!).SequenceEqual(new object[] { new DateOnly(2026,12,21), date }),
+            "Sunday week boundary and typed range");
+        Check(Equals(Value(1), new DateTime(2026, 12, 1)) && Equals(Value(2), "AB-01") && Equals(Value(3), 12.50m),
+            "typed month, uppercase code and culture");
+        var nested = new QbeGroupInput(FilterMatch.All,
+            [new(nameof(RadQueryRow.Day), FilterOperator.Equal, "CY")], []);
+        var tree = (CriterionGroup)definition.BuildTree(QbeRuleSetJson.Deserialize(QbeRuleSetJson.Serialize(nested))).Criteria!;
+        Check(Equals(((FilterCriterion)((CriterionGroup)tree.Children[1]).Children[0]).Filter.Value, new DateOnly(2026, 1, 1)),
+            "relative preset remains symbolic and resolves in query tree");
+        definition.WorkDateProvider = null;
+        try { definition.Build([new(nameof(RadQueryRow.Day), FilterOperator.Equal, "CY")], culture: culture); }
+        catch (QbeValidationException) { return; }
+        throw new InvalidOperationException("Relative date tokens must be opt-in.");
+    }
+
+    private sealed class RadQueryRow
+    {
+        public RadQueryRow() { }
+        public DateOnly Day { get; set; }
+        public DateTime Stamp { get; set; }
+        public string Code { get; set; } = "";
+        public decimal Amount { get; set; }
     }
 
     private static async Task RunResultModesAsync(IPasseroRepository<Customer> repo)

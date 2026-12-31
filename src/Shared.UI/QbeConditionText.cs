@@ -104,6 +104,6 @@ internal static class QbeConditionText
             if (text.Contains('%') || text.Contains('_')) throw Invalid("Use an explicit LIKE pattern or quote the literal.");
             return Rule(FilterOperator.Like, text.Replace('*', '%').Replace('?', '_'));
         }
-        return Rule(type == typeof(string) && contains ? FilterOperator.Contains : FilterOperator.Equal, Scalar(text));
+        return Rule(type == typeof(string) && contains && !field.IsCode && !field.ExactText ? FilterOperator.Contains : FilterOperator.Equal, Scalar(text));
     }
 }

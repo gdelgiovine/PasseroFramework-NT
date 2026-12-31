@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.ComponentModel;
 using System.Text.Json;
 #if WISEJ
 using Wisej.Web;
@@ -33,6 +34,13 @@ public sealed class QbeQueryBuilder<T> : UserControl where T : class, new()
     public bool UseNativeEditor { get; private set; }
     public System.Windows.Forms.QueryBuilder NativeBuilder => _native;
 #endif
+
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<DateOnly>? WorkDateProvider
+    {
+        get => _validation.WorkDateProvider;
+        set => _validation.WorkDateProvider = value;
+    }
 
     public QbeQueryBuilder(IEnumerable<QbeField<T>> fields)
     {
