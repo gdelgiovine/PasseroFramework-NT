@@ -283,7 +283,7 @@ public partial class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChang
             : ExecutionResult.FromOutcome("ViewModel." + transition, LastOutcome, error,
                 native?.CleanupError ?? (error as RollbackFailedException)?.CleanupError);
         _persistenceResult = null;
-        Notify(nameof(LastExecutionResult));
+        // Publish the snapshot before the established lifecycle notifications; do not add a binding event.
         Notify(nameof(LastOutcome));
         Notify(nameof(LastOperationError));
         Notify(nameof(WasOperationCanceled));

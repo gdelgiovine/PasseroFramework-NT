@@ -72,7 +72,18 @@ internal static class ExecutionResultTests
         try { failure.ThrowIfFailed(); throw new Exception("missing throw"); }
         catch (InvalidOperationException ex) { Check(ReferenceEquals(error, ex), "rethrow original"); }
         await using var vm = new ViewModel<Customer>(repo);
-        Check((await vm.LoadWithResultAsync()).Failed && ReferenceEquals(error, vm.LastExecutionResult!.Exception), "VM failed query");
+        ExecutionResult? notifiedResult = null, eventResult = null;
+        int extraNotifications = 0;
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(vm.LastOutcome)) notifiedResult = vm.LastExecutionResult;
+            if (e.PropertyName == nameof(vm.LastExecutionResult)) extraNotifications++;
+        };
+        vm.TransitionFinished += (_, e) => eventResult = e.ExecutionResult;
+        var load = await vm.LoadWithResultAsync();
+        Check(load.Failed && ReferenceEquals(error, vm.LastExecutionResult!.Exception), "VM failed query");
+        Check(extraNotifications == 0 && ReferenceEquals(load, notifiedResult) &&
+            ReferenceEquals(load, eventResult), "result available through unchanged lifecycle notifications");
         var result = ExecutionResult.FromOutcome("test", OperationOutcome.Committed, cleanupError: error);
         Check(result is { Warning: true, Success: true, IsCommitted: true }, "cleanup warning does not hide commit");
         Check(ExecutionResult.FromException("test", new CommittedPublicationException(error)) is { Failed: true, IsCommitted: true, RequiresReconciliation: true }, "committed but unpublished");
