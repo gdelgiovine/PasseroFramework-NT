@@ -264,9 +264,10 @@ public partial class ViewModel<T> where T : class, new()
         if (_collection!.Any(row => row.OriginalPosition == originalPosition)) { NoOp(); return; }
         RunLocal(ViewModelTransition.RestoreCollectionRow, () =>
         {
-            var index = _collection.FindIndex(row => row.OriginalPosition is not int original || original > originalPosition);
-            if (index < 0) index = _collection.Count;
-            _collection.Insert(index, new(originalPosition, _map.Clone(_items[originalPosition])));
+            var collection = _collection ?? throw new InvalidOperationException("Begin collection editing first.");
+            var index = collection.FindIndex(row => row.OriginalPosition is not int original || original > originalPosition);
+            if (index < 0) index = collection.Count;
+            collection.Insert(index, new(originalPosition, _map.Clone(_items[originalPosition])));
             SelectCollectionPosition(index);
             PublishCollectionRows();
         });
