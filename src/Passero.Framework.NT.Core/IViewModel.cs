@@ -12,4 +12,5 @@ public interface IViewModel
     bool HasErrors { get; }
     bool RequiresReconciliation { get; }
     bool IsDisposed { get; }
+    ExecutionResult? LastExecutionResult => null;
 }

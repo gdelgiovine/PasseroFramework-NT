@@ -35,6 +35,7 @@ await LifecycleTests.RunStateAsync();
 await LifecycleTests.RunBoundaryAsync();
 await BatchUpdateTests.RunPublicationAsync();
 await CollectionEditingTests.RunStateAsync();
+await ExecutionResultTests.RunStateAsync();
 await UnitOfWorkTests.RunStateTestsAsync();
 await SessionTests.RunAsync();
 await MvvmContractTests.RunAsync();
@@ -119,9 +120,11 @@ foreach (var engine in Enum.GetValues<OrmEngine>())
         IRepositoryFactory other = engine == OrmEngine.Dapper ? new EfRepositoryFactory(options) : new DapperRepositoryFactory(options);
         await BatchUpdateTests.RunAsync(repo, other.Create<Customer>());
         await CollectionEditingTests.RunAsync(repo, other.Create<Customer>());
+        await ExecutionResultTests.RunAsync((IUnitOfWorkFactory)factory);
         var hybrid = new Passero.Framework.NT.Hybrid.HybridRepositoryFactory(options,
             new Dictionary<Type, OrmEngine> { [typeof(Customer)] = engine });
         await CollectionEditingTests.RunAsync(hybrid.Create<Customer>(), other.Create<Customer>());
+        await ExecutionResultTests.RunAsync(hybrid);
         await LifecycleTests.RunProviderAsync(options, engine);
         await SessionTests.RunProviderAsync(options, engine);
         await PerformanceTests.RunProviderAsync(options, engine);

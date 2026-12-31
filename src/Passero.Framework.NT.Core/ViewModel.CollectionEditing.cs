@@ -264,9 +264,10 @@ public partial class ViewModel<T> where T : class, new()
         if (_collection!.Any(row => row.OriginalPosition == originalPosition)) { NoOp(); return; }
         RunLocal(ViewModelTransition.RestoreCollectionRow, () =>
         {
-            var index = _collection.FindIndex(row => row.OriginalPosition is not int original || original > originalPosition);
-            if (index < 0) index = _collection.Count;
-            _collection.Insert(index, new(originalPosition, _map.Clone(_items[originalPosition])));
+            var collection = _collection ?? throw new InvalidOperationException("Begin collection editing first.");
+            var index = collection.FindIndex(row => row.OriginalPosition is not int original || original > originalPosition);
+            if (index < 0) index = collection.Count;
+            collection.Insert(index, new(originalPosition, _map.Clone(_items[originalPosition])));
             SelectCollectionPosition(index);
             PublishCollectionRows();
         });
@@ -296,7 +297,6 @@ public partial class ViewModel<T> where T : class, new()
         RequireCollection(_collection);
         ct.ThrowIfCancellationRequested();
         var rows = _collection!;
-        var repository = (ICollectionChangeRepository<T>)Repository;
         // Freeze the complete change set before asynchronous callbacks. No
         // working or committed object is handed to the repository.
         var retained = new bool[_items.Count];
@@ -345,7 +345,7 @@ public partial class ViewModel<T> where T : class, new()
                 };
                 if (!CanAccess(operation)) throw new PasseroAuthorizationException();
             }
-            var persisted = await repository.ApplyAndReturnAsync(changes, token);
+            var persisted = await ApplyWithNativeResultAsync(changes, token);
             PublishCommitted(() =>
             {
                 if (persisted.Count != changes.Count)

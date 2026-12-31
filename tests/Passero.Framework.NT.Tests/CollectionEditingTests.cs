@@ -172,12 +172,14 @@ internal static class CollectionEditingTests
         task = vm.SaveCollectionAsync();
         vm.CancelOperation();
         await Reject<OperationCanceledException>(() => task);
+        Check(vm.LastExecutionResult is { IsCanceled: true, Failed: true, Exception: OperationCanceledException }, "unified cancellation retains original exception");
         Check(vm.IsDirty && vm.ModelItemsShadow[0].Name == "Submitted" && vm.WasOperationCanceled, "cancellation");
         repo.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         repo.Unknown = true;
         task = vm.SaveCollectionAsync();
         repo.Gate.SetResult();
         await Reject<CommitOutcomeUnknownException>(() => task);
+        Check(vm.LastExecutionResult is { RequiresReconciliation: true, IsCommitted: false, Failed: true }, "unified unknown outcome");
         Check(vm.RequiresReconciliation && !vm.CanExecute(ViewModelCommand.Save), "ambiguous commit blocks writes");
         await Reject<InvalidOperationException>(() => vm.SaveCollectionAsync());
         await vm.ReconcileAsync();

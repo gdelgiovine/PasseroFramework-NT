@@ -26,6 +26,7 @@ public sealed class DataNavigator<T> : System.ComponentModel.Component, INavigat
     public event EventHandler? StateChanged;
     public event EventHandler<NavigatorResult>? ActionFinished;
     public NavigatorResult? LastResult { get; private set; }
+    public ExecutionResult? LastExecutionResult => LastResult?.ExecutionResult;
     public Exception? LastObserverError { get; private set; }
     public bool HasPendingEditor { get => _editorPending || _validation?.HasConversionErrors == true; private set => _editorPending = value; }
     public bool IsBusy => _running || _flushing || _vm.IsBusy;
@@ -241,6 +242,12 @@ public sealed class DataNavigator<T> : System.ComponentModel.Component, INavigat
     public Task<NavigatorResult> SelectPositionAsync(int position, long revision, CancellationToken ct = default)
         => DispatchAsync(NavigationAction.SelectPosition, position, revision, ct);
 
+    public async Task<ExecutionResult> ExecuteWithExecutionResultAsync(NavigationAction action, CancellationToken ct = default) =>
+        (await ExecuteWithResultAsync(action, ct)).ExecutionResult;
+
+    public async Task<ExecutionResult> SelectPositionWithExecutionResultAsync(int position, long revision, CancellationToken ct = default) =>
+        (await SelectPositionAsync(position, revision, ct)).ExecutionResult;
+
     private async Task<NavigatorResult> DispatchAsync(NavigationAction action, int? position, long? revision, CancellationToken ct)
     {
         // Observers cannot recursively initiate transitions. Cancellation is a separate
@@ -314,7 +321,7 @@ public sealed class DataNavigator<T> : System.ComponentModel.Component, INavigat
                     var outcome = transition?.Outcome ?? OperationOutcome.NoOp;
                     if ((action is NavigationAction.Undo or NavigationAction.Reconcile) &&
                         outcome == OperationOutcome.Succeeded) HasPendingEditor = false;
-                    result = new(action, NavigatorDisposition.Executed, outcome);
+                    result = new(action, NavigatorDisposition.Executed, outcome) { UnifiedResult = transition?.ExecutionResult };
                 }
             }
         }
@@ -330,7 +337,8 @@ public sealed class DataNavigator<T> : System.ComponentModel.Component, INavigat
 
     private static NavigatorResult Failure(NavigationAction action, Exception ex, TransitionFinishedEventArgs? transition)
         => new(action, NavigatorDisposition.Failed,
-            transition?.Outcome ?? (ex is OperationCanceledException ? OperationOutcome.Canceled : OperationOutcome.Failed), ex);
+            transition?.Outcome ?? (ex is OperationCanceledException ? OperationOutcome.Canceled : OperationOutcome.Failed), ex)
+        { UnifiedResult = transition?.ExecutionResult };
 
     private NavigatorResult Finish(NavigatorResult result)
     {
@@ -394,7 +402,19 @@ public sealed class DataNavigator<T> : System.ComponentModel.Component, INavigat
 public enum NavigationAction { First, Previous, Next, Last, New, Save, Delete, Undo, Refresh, Edit, CancelOperation, Reconcile, SelectPosition }
 public enum NavigatorDisposition { Unavailable, Executed, CancellationRequested, EditorDiscarded, Failed }
 public sealed record NavigatorResult(NavigationAction Action, NavigatorDisposition Disposition,
-    OperationOutcome Outcome, Exception? Error = null);
+    OperationOutcome Outcome, Exception? Error = null)
+{
+    public ExecutionResult? UnifiedResult { get; init; }
+    public ExecutionResult ExecutionResult => UnifiedResult ?? (Disposition switch
+    {
+        NavigatorDisposition.Unavailable => Passero.Framework.NT.ExecutionResult.FromOutcome(
+            "Navigator." + Action, OperationOutcome.None, errorKind: ExecutionErrorKind.Unavailable),
+        NavigatorDisposition.CancellationRequested => Passero.Framework.NT.ExecutionResult.FromOutcome(
+            "Navigator." + Action, OperationOutcome.NoOp),
+        _ => Passero.Framework.NT.ExecutionResult.FromOutcome("Navigator." + Action, Outcome, Error,
+            (Error as RollbackFailedException)?.CleanupError)
+    });
+}
 public sealed class NavigatorErrorEventArgs(Exception exception) : EventArgs
 {
     public Exception Exception { get; } = exception;

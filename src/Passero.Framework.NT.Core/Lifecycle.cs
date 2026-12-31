@@ -17,6 +17,7 @@ public sealed class TransitionFinishedEventArgs(ViewModelTransition transition, 
     public ViewModelTransition Transition { get; } = transition;
     public OperationOutcome Outcome { get; } = outcome;
     public Exception? Error { get; } = error;
+    public ExecutionResult? ExecutionResult { get; init; }
 }
 
 public sealed class CommitOutcomeUnknownException(Exception inner)
@@ -75,7 +76,7 @@ internal static class StandalonePersistence
     internal static async Task<IReadOnlyList<T>> ExecuteAsync<T>(
         IPersistenceInterceptor? interceptor, IReadOnlyList<Change<T>> changes,
         Func<IReadOnlyList<Change<T>>, Change<T>[]> prepare,
-        Func<Change<T>[], CancellationToken, Task<StandaloneTransaction<T>>> begin, CancellationToken ct, OrmEngine? engine = null) where T : class, new()
+        Func<Change<T>[], CancellationToken, Task<StandaloneTransaction<T>>> begin, CancellationToken ct, OrmEngine? engine = null, Action<PersistenceCompletion>? capture = null) where T : class, new()
     {
         var operation = new PersistenceOperation(Guid.NewGuid(), false);
         var telemetry = PasseroTelemetry.Start("persistence", "write", engine, operation.Id);
@@ -139,7 +140,9 @@ internal static class StandalonePersistence
                 try { await tx.Dispose(); }
                 catch (Exception ex) { cleanup = cleanup is null ? ex : new AggregateException(cleanup, ex); }
             }
-            PersistenceHooks.Complete(interceptor, new(operation, outcome, error, cleanup));
+            var completion = new PersistenceCompletion(operation, outcome, error, cleanup);
+            PersistenceHooks.Complete(interceptor, completion);
+            capture?.Invoke(completion);
             telemetry?.Complete(outcome, outcome == OperationOutcome.Committed ? committedRows : null, cleanup is not null);
         }
     }
