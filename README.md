@@ -12,8 +12,7 @@ EF Core and Hybrid. Shared WinForms-NT/Wisej bindings support existing
 designer Text/Checked bindings and opt-in tagged controls; Publisher/Author
 demo editors use the new component. See [F21.4.2](docs/F21.4.2-RAD-Binding-Model-DTO.md).
 No implicit persistence or dependency changes. Local CI classifier/gate tests
-7/7; SDK installation blocked by network access, actual .NET validation pending
-on GitHub. Interactive designer certification and full browser WASM AOT remain excluded.
+7/7; local SDK installation blocked by network access. [PR #50 validation](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52938748557): all 14 suites and 46/46 jobs passed at `35e5dcd`, including Linux, macOS, Windows, both ORMs and documentation. Interactive designer certification and full browser WASM AOT remain excluded.
 
 ## F21.4.1 — DEV-to-NT functional and RAD parity assessment (0.31.0)
 
@@ -24,7 +23,7 @@ and 156 NT C# files were hash-verified and indexed. The register identifies
 specialized controls, reusable utilities, form scaffolding and remaining
 PasseroDemo forms. These are source findings, not certified per-member runtime
 equivalence; no production code or packages changed. Local CI classifier/gate
-unit tests: 7/7 passed; GitHub validation pending on the audit branch.
+unit tests: 7/7 passed; [PR #49 CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/52936398884) passed.
 Baseline and the full browser WASM AOT exclusion are unchanged.
 
 ## F21.3.6 — CI/CD Optimization and Test Deduplication (0.31.0)
