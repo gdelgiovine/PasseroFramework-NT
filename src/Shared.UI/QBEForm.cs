@@ -71,6 +71,13 @@ public class QBEForm<T> : Form where T : class, new()
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public CultureInfo FilterCulture { get; set; } = CultureInfo.CurrentCulture;
+
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<DateOnly>? WorkDateProvider
+    {
+        get => _session.Definition.WorkDateProvider;
+        set { EnsureIdle(); _session.Definition.WorkDateProvider = QueryBuilder.WorkDateProvider = value; }
+    }
     public DataGridView ResultGrid { get; } = new()
     {
         Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false,
@@ -117,7 +124,7 @@ public class QBEForm<T> : Form where T : class, new()
         Text = "Find";
         Width = 940;
         Height = 680;
-        QueryBuilder = new QbeQueryBuilder<T>(session.Definition.Fields) { Dock = DockStyle.Fill };
+        QueryBuilder = new QbeQueryBuilder<T>(session.Definition.Fields) { Dock = DockStyle.Fill, WorkDateProvider = session.Definition.WorkDateProvider };
         _queryGridPage.Controls.Add(QueryGrid);
         _contains.Dock = DockStyle.Top;
         _queryGridPage.Controls.Add(_contains);

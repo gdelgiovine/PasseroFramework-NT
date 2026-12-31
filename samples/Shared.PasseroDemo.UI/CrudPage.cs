@@ -45,6 +45,7 @@ internal sealed class CrudPage<T> : IDisposable where T : class, new()
         Nav.StateChanged += UpdateFields;
         Nav.Error += Failed;
         toolbar.ConfigureHostActions(find: () => OpenAuxiliary(owner, false), print: () => OpenAuxiliary(owner, true));
+        toolbar.RegisterCustomAction("ClearSelection", "Clear selection", grid.ClearSelection);
     }
 
     private async void OpenAuxiliary(Form owner, bool report)
@@ -91,8 +92,8 @@ internal sealed class CrudPage<T> : IDisposable where T : class, new()
 
     private async void SelectRow(object? sender, DataGridViewCellEventArgs e)
     {
-        if (_ready && e.RowIndex >= 0)
-            await Nav.SelectPositionAsync(_entry, e.RowIndex, _rows.Revision);
+        if (_ready && e.RowIndex >= 0 && e.RowIndex < _grid.Rows.Count)
+            await _rows.SelectRowAsync(Nav, _entry, _grid.Rows[e.RowIndex].DataBoundItem, _rows.Revision);
     }
 
     private void Failed(object? sender, NavigatorErrorEventArgs e)

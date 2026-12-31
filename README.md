@@ -4,6 +4,17 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.4.4 — DataNavigator, QBE and UI utilities (0.31.0)
+
+Shared configurable navigator button layout, captions, compact mode, explicit
+F-key routing, guarded custom host actions and scoped awaited command hooks.
+Bound grid/repeater selection checks actual row identity and revision; editable
+cell traversal skips unavailable cells. QBE supports opt-in work-date tokens,
+uppercase code fields and culture-aware typed parsing without raw SQL.
+See [F21.4.4](docs/F21.4.4-Navigator-QBE-UI.md).
+No package or dependency changes. Local .NET SDK unavailable; full CI pending.
+Interactive designer certification and full browser WASM AOT remain excluded.
+
 ## F21.4.3 — DbLookUp controls (0.31.0)
 
 Shared designable DbLookUpTextBox and DbLookUpTextBoxN for Wisej.NET 4.1

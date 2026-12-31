@@ -209,6 +209,78 @@ await RunDirectNavigatorTests();
 await RunValidationTests();
 await RunMultiNavigatorTests();
 await RunCollectionNavigatorTests();
+await RunRadNavigatorTests();
+
+static async Task RunRadNavigatorTests()
+{
+    var repo = new MemoryRepository();
+    await using var master = new ViewModel<Row>(repo);
+    await using var detail = new ViewModel<OtherRow>(new OtherRepository());
+    using var source = new BindingSource();
+    using var detailSource = new BindingSource();
+    using var rowsSource = new BindingSource();
+    using var rows = new CommittedRowsBinding<Row>(master, rowsSource);
+    using var bar = new DataNavigatorBar();
+    var nav = bar.Navigator;
+    var masterEntry = nav.AddViewModel(master, source, name: "master");
+    var detailEntry = nav.AddViewModel(detail, detailSource, name: "detail");
+    await master.LoadAsync();
+    await detail.LoadAsync();
+    Check(nav.SetActiveViewModel(master), "RAD activate master");
+    int customCalls = 0, nextCalls = 0, allCalls = 0;
+    bar.RegisterCustomAction("Inspect", "Inspect", () => customCalls++);
+    nav.ConfigureAfterDispatch((_, _, _) => { allCalls++; return Task.CompletedTask; });
+    nav.ConfigureAfterDispatch(NavigationAction.Next, (entry, _, _) =>
+    {
+        Check(ReferenceEquals(entry, masterEntry), "command callback captures registration");
+        nextCalls++;
+        return Task.CompletedTask;
+    });
+    bar.ConfigureButtons([
+        new("Next", "Avanti", Keys.F7), new("Previous", "Indietro", Keys.Shift | Keys.F7),
+        new("Inspect", "Inspect", Keys.F8), new("Undo", "Annulla", Keys.F9)
+    ], compact: true);
+    Reject<ArgumentException>(() => bar.ConfigureButtons([new("Next", Shortcut: Keys.F7), new("Inspect", Shortcut: Keys.F7)]));
+    var shortcut = new KeyEventArgs(Keys.F7);
+    Check(await bar.HandleShortcutAsync(shortcut) && shortcut.Handled && master.Position == 1 &&
+        detail.Position == 0 && nextCalls == 1 && allCalls == 1, "one shortcut dispatch and command hook");
+    Check(!await bar.HandleShortcutAsync(shortcut) && allCalls == 1, "already handled event not dispatched twice");
+    Check(await bar.HandleShortcutAsync(new KeyEventArgs(Keys.Shift | Keys.F7)) && master.Position == 0 &&
+        nextCalls == 1 && allCalls == 2, "modified shortcut and scoped callback");
+    Check(await bar.HandleShortcutAsync(new KeyEventArgs(Keys.F8)) && customCalls == 1, "custom action");
+    nav.MarkEditorPending();
+    Check(await bar.HandleShortcutAsync(new KeyEventArgs(Keys.F8)) && customCalls == 1 &&
+        !bar.TryInvokeCustomAction("Inspect"), "pending editor prevents custom command");
+    await bar.HandleShortcutAsync(new KeyEventArgs(Keys.F9));
+    Check(!nav.HasPendingEditor && repo.WriteCalls == 0, "Undo shortcut has no implicit save");
+    var displayed = ((System.Collections.IList)rowsSource.DataSource!)[1];
+    long revision = rows.Revision;
+    Check(rows.TryResolvePosition(displayed, revision, out int position) && position == 1 &&
+        !rows.TryResolvePosition(new Row { Id = 2 }, revision, out _), "bound identity, not equivalent detached row");
+    Check(nav.SetActiveViewModel(detail) &&
+        (await rows.SelectRowAsync(nav, masterEntry, displayed, revision)).Disposition == NavigatorDisposition.Unavailable &&
+        (await rows.SelectRowAsync(nav, detailEntry, displayed, revision)).Disposition == NavigatorDisposition.Unavailable,
+        "foreign active registration rejected");
+    Check(nav.SetActiveViewModel(master) && (await rows.SelectRowAsync(nav, masterEntry, displayed, revision)).Disposition ==
+        NavigatorDisposition.Executed && master.Position == 1, "grid/repeater selection routes through active navigator");
+    await master.ReloadAsync();
+    Check(!rows.TryResolvePosition(displayed, revision, out _) &&
+        !rows.TryResolvePosition(displayed, rows.Revision, out _), "stale row and stale revision rejected");
+    bar.ConfigureButtons(null);
+    Check(!await bar.HandleShortcutAsync(new KeyEventArgs(Keys.F7)), "default layout removes shortcuts");
+
+    using var grid = new DataGridView { AllowUserToAddRows = false, AutoGenerateColumns = false };
+    grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "ReadOnly", ReadOnly = true });
+    grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Editable" });
+    grid.Rows.Add("A", "B"); grid.Rows.Add("C", "D");
+    var cell = GridEditorNavigation.FindNextEditableCell(grid, -1, -1);
+    Check(cell is not null && cell.RowIndex == 0 && cell.ColumnIndex == 1 &&
+        GridEditorNavigation.FindNextEditableCell(grid, 0, 1)?.RowIndex == 1 &&
+        GridEditorNavigation.FindNextEditableCell(grid, 1, 1) is null &&
+        GridEditorNavigation.FindNextEditableCell(grid, -1, -1, backwards: true)?.RowIndex == 1,
+        "bounded editable-cell traversal");
+    Console.WriteLine("PASS F21.4.4 navigator layout, shortcuts, command hooks and row helpers");
+}
 
 static async Task RunCollectionNavigatorTests()
 {
@@ -220,6 +292,7 @@ static async Task RunCollectionNavigatorTests()
     using var rows = new CollectionRowsBinding<Row>(vm, source);
     using var nav = new DataNavigator<Row>(vm, rows.EndEdit, rows.Refresh);
     var list = (System.Collections.IList)source.DataSource!;
+    Check(rows.TryResolvePosition(list[1], rows.Revision, out var workingPosition) && workingPosition == 1, "working row identity");
     ((Row)list[0]!).Name = "Edited first";
     rows.EndEdit();
     Check(vm.IsDirty && vm.ModelItemsShadow[0].Name == "First" && nav.CanExecute(NavigationAction.Next),
