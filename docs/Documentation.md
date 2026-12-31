@@ -23,6 +23,7 @@
 - [Deployment and compatibility](F21.2-Deployment.md)
 - [API contract reference](F21.3-API-reference.md)
 - [CI/CD Optimization and Test Deduplication](F21.3.6-CI-Optimization.md)
+- [DEV-to-NT functional and RAD parity assessment](F21.4.1-Dev-NT-parity.md) — source audit and gap register (separate from the compiled developer manual).
 - [Roadmap to 1.0](ROADMAP-1.0.md)
 
 The generated **Source API catalog** is appended to the exports, covering Core, both ORM engines, Hybrid, DI, source generator, Wisej and WinForms-NT (including shared controls), and the optional report adapters. It lists actual source-declared public/protected types and members, overload signatures, XML summaries where available, and line links to the exact source SHA. It intentionally excludes inherited/synthesized members, external framework/binary APIs, internal implementation and consumer-specific generated code. The semantic reference and usage chapters describe the behavioral contracts.

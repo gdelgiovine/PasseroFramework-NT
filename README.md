@@ -4,6 +4,18 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.4.1 — DEV-to-NT functional and RAD parity assessment (0.31.0)
+
+The [source audit and prioritized gap register](docs/F21.4.1-Dev-NT-parity.md)
+compares the fixed DEV master and NT main revisions after PR #48. All 320 DEV
+and 156 NT C# files were hash-verified and indexed. The register identifies
+35 capability areas, with the largest outstanding gaps in RAD binding,
+specialized controls, reusable utilities, form scaffolding and remaining
+PasseroDemo forms. These are source findings, not certified per-member runtime
+equivalence; no production code or packages changed. Local CI classifier/gate
+unit tests: 7/7 passed; GitHub validation pending on the audit branch.
+Baseline and the full browser WASM AOT exclusion are unchanged.
+
 ## F21.3.6 — CI/CD Optimization and Test Deduplication (0.31.0)
 
 One always-run [CI quality gate](.github/workflows/full-regression.yml) orchestrates

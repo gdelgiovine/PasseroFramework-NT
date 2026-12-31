@@ -16,7 +16,10 @@ Baseline 0.31.0: F18.1, F19 and F20.1 integrated with functional CI passing. Exe
 | F21.3.4 | Unified Execution Result across repository, ViewModel, UnitOfWork and UI | Implementation and CI verification |
 | F21.3.5 | QBEForm result modes, typed target mapping and asynchronous completion | Validated (14/14 workflows, 86/86 jobs; post-merge 7/7, 50/50) |
 | F21.3.6 | CI/CD optimization and test deduplication | Validated (14/14 suites, 46/46 jobs; 37.17% measured runner-time reduction) |
-| F21.4 | Full regression, limitations and release candidate | Planned |
+| F21.4 | DEV functional/RAD parity, full regression, limitations and release candidate | In progress |
+| F21.4.1 | [DEV-to-NT functional and RAD source audit](F21.4.1-Dev-NT-parity.md) | Source review and inventory; runtime parity not certified |
+| F21.4.2–F21.4.8 | Prioritized RAD, lookup, UI, utility, scaffolding, reporting and optional integration work | Proposed; not started |
+| F21.4.9 | Release candidate, regression and compatibility acceptance | Proposed; not started |
 | 1.0.0 | Stable release after acceptance | Planned |
 
 
