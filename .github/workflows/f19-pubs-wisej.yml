@@ -1,44 +1,45 @@
 name: F19 Pubs Wisej runtime
 on:
-  pull_request:
-    paths:
-      - 'samples/**'
-      - 'src/**'
-      - '.github/workflows/f19-pubs-wisej.yml'
-      - 'Directory.*.props'
-  push:
-    branches: [main]
-    paths:
-      - 'samples/**'
-      - 'src/**'
-      - '.github/workflows/f19-pubs-wisej.yml'
-      - 'Directory.*.props'
   workflow_dispatch:
+  workflow_call:
+concurrency:
+  group: passero-f19-pubs-wisej-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
   browser:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-latest]
-        orm: [Dapper, EF]
-    env:
-      PASSERO_PUBS_ORM: ${{ matrix.orm }}
-      PASSERO_PUBS_SMOKE: '1'
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: ./.github/actions/dotnet-cache
         with:
-          dotnet-version: '10.0.x'
+          scope: f19-pubs-wisej
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: dotnet build samples/Passero.Framework.NT.Pubs.Wisej -c Release
-      - run: |
+      - name: Build Wisej host once
+        id: build
+        run: dotnet build samples/Passero.Framework.NT.Pubs.Wisej -c Release
+      - name: Install Chromium driver once
+        id: driver
+        run: |
           npm install --no-save playwright@1.58.2
           npx playwright install chromium
-      - name: Exercise actual Wisej runtime
+      - name: Exercise actual Wisej runtime (Dapper)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.driver.outcome == 'success' }}
+        env:
+          PASSERO_PUBS_ORM: 'Dapper'
+          PASSERO_PUBS_SMOKE: '1'
+        run: node scripts/f19-pubs-wisej.mjs
+      - name: Exercise actual Wisej runtime (EF)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.driver.outcome == 'success' }}
+        env:
+          PASSERO_PUBS_ORM: 'EF'
+          PASSERO_PUBS_SMOKE: '1'
         run: node scripts/f19-pubs-wisej.mjs

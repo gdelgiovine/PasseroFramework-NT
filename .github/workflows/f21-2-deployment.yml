@@ -1,7 +1,10 @@
 name: F21.2 deployment audit
 on:
-  pull_request:
   workflow_dispatch:
+  workflow_call:
+concurrency:
+  group: passero-f21-2-deployment-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:

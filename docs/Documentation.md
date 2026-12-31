@@ -1,6 +1,6 @@
 # PasseroFramework-NT developer manual
 
-**Baseline:** 0.31.0, including F21.3.1 Hybrid ORM, F21.3.2 NuGet consolidation, F21.3.3 collection editing F21.3.4 Unified Execution Result and F21.3.5 QBEForm Result Modes. The manual is an architecture and application development guide combined with a contract reference and source-generated API catalog. Its Markdown chapters are the source of truth; the same material is exported to a consolidated Markdown, printable bookmarked PDF and compiled HTML Help.
+**Baseline:** 0.31.0, including F21.3.1 Hybrid ORM, F21.3.2 NuGet consolidation, F21.3.3 collection editing, F21.3.4 Unified Execution Result, F21.3.5 QBEForm Result Modes and F21.3.6 CI/CD optimization. The manual is an architecture and application development guide combined with a contract reference and source-generated API catalog. Its Markdown chapters are the source of truth; the same material is exported to a consolidated Markdown, printable bookmarked PDF and compiled HTML Help.
 
 ## Contents and reading paths
 
@@ -22,6 +22,7 @@
 - [Migration from PasseroFramework.Dev](F21.3-Migration.md)
 - [Deployment and compatibility](F21.2-Deployment.md)
 - [API contract reference](F21.3-API-reference.md)
+- [CI/CD Optimization and Test Deduplication](F21.3.6-CI-Optimization.md)
 - [Roadmap to 1.0](ROADMAP-1.0.md)
 
 The generated **Source API catalog** is appended to the exports, covering Core, both ORM engines, Hybrid, DI, source generator, Wisej and WinForms-NT (including shared controls), and the optional report adapters. It lists actual source-declared public/protected types and members, overload signatures, XML summaries where available, and line links to the exact source SHA. It intentionally excludes inherited/synthesized members, external framework/binary APIs, internal implementation and consumer-specific generated code. The semantic reference and usage chapters describe the behavioral contracts.
@@ -30,7 +31,7 @@ Start with the practical MVVM guide for a step-by-step introduction, or Architec
 
 ## Reproducible export
 
-The [Developer documentation workflow](../.github/workflows/documentation.yml) builds from the checked-out revision. Download its artifact from the [Actions workflow runs](https://github.com/gdelgiovine/PasseroFramework-NT/actions/workflows/documentation.yml):
+The [Developer documentation workflow](../.github/workflows/documentation.yml) builds from the checked-out revision. Download its artifact from the [CI quality gate runs](https://github.com/gdelgiovine/PasseroFramework-NT/actions/workflows/full-regression.yml), or from the [standalone documentation workflow](https://github.com/gdelgiovine/PasseroFramework-NT/actions/workflows/documentation.yml) when dispatched individually:
 
 - `PasseroFramework-NT_0.31.0_Developer_Manual.md` — consolidated Markdown, chapter links and generated declaration catalog.
 - `PasseroFramework-NT_0.31.0_Developer_Manual.pdf` — printable PDF with detailed contents and document outline.

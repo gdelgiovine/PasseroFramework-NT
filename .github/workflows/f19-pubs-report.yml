@@ -1,21 +1,10 @@
 name: F19.1 Pubs reporting integration
 on:
-  pull_request:
-    paths:
-      - 'samples/**'
-      - 'src/**'
-      - 'scripts/f19-pubs-wisej.mjs'
-      - '.github/workflows/f19-pubs-report.yml'
-      - 'Directory.*.props'
-  push:
-    branches: [main]
-    paths:
-      - 'samples/**'
-      - 'src/**'
-      - 'scripts/f19-pubs-wisej.mjs'
-      - '.github/workflows/f19-pubs-report.yml'
-      - 'Directory.*.props'
   workflow_dispatch:
+  workflow_call:
+concurrency:
+  group: passero-f19-pubs-report-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -24,14 +13,13 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        orm: [Dapper, EF]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: ./.github/actions/dotnet-cache
         with:
-          dotnet-version: '10.0.x'
+          scope: f19-pubs-report
       - uses: actions/checkout@v4
         with:
           repository: gdelgiovine/ReportViewerCore-NT
@@ -41,42 +29,54 @@ jobs:
       - name: Isolate upstream MSBuild configuration
         shell: pwsh
         run: Move-Item .external-reportviewer "$env:RUNNER_TEMP/ReportViewerCore-NT"
-      - name: Exercise Pubs with native WinForms-NT reporting
+      - name: Build Pubs WinForms-NT with RDL
+        id: build_pubs
+        shell: pwsh
+        run: dotnet build samples/Passero.Framework.NT.Pubs.WinFormsNT -c Release -p:EnableRdl=true "-p:ReportViewerCoreRoot=$env:RUNNER_TEMP/ReportViewerCore-NT" -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
+      - name: Build PasseroDemo WinForms-NT with RDL
+        id: build_passerodemo
+        shell: pwsh
+        run: dotnet build samples/Passero.Framework.NT.PasseroDemo.WinFormsNT -c Release -p:EnableRdl=true "-p:ReportViewerCoreRoot=$env:RUNNER_TEMP/ReportViewerCore-NT" -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
+      - name: Exercise Pubs RDL (Dapper)
+        if: ${{ !cancelled() && steps.build_pubs.outcome == 'success' }}
         shell: pwsh
         env:
-          WINFORMS_NT_PLATFORM: headless
-          PASSERO_PUBS_ORM: ${{ matrix.orm }}
-        run: |
-          $smokeArgs = @('--smoke', '--require-report')
-          if ($env:PASSERO_PUBS_ORM -eq 'EF') { $smokeArgs += '--ef' }
-          dotnet run --project samples/Passero.Framework.NT.Pubs.WinFormsNT -c Release -p:EnableRdl=true "-p:ReportViewerCoreRoot=$env:RUNNER_TEMP/ReportViewerCore-NT" -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false -- @smokeArgs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Exercise PasseroDemo with RDL enabled
+          WINFORMS_NT_PLATFORM: 'headless'
+          PASSERO_PUBS_ORM: 'Dapper'
+        run: dotnet run --project samples/Passero.Framework.NT.Pubs.WinFormsNT -c Release -p:EnableRdl=true "-p:ReportViewerCoreRoot=$env:RUNNER_TEMP/ReportViewerCore-NT" -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false --no-build -- --smoke --require-report
+      - name: Exercise PasseroDemo RDL (Dapper)
+        if: ${{ !cancelled() && steps.build_passerodemo.outcome == 'success' }}
         shell: pwsh
         env:
-          WINFORMS_NT_PLATFORM: headless
-        run: |
-          $smokeArgs = @('--smoke')
-          if ('${{ matrix.orm }}' -eq 'EF') { $smokeArgs += '--ef' }
-          dotnet run --project samples/Passero.Framework.NT.PasseroDemo.WinFormsNT -c Release -p:EnableRdl=true "-p:ReportViewerCoreRoot=$env:RUNNER_TEMP/ReportViewerCore-NT" -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false -- @smokeArgs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          WINFORMS_NT_PLATFORM: 'headless'
+          PASSERO_PUBS_ORM: 'Dapper'
+        run: dotnet run --project samples/Passero.Framework.NT.PasseroDemo.WinFormsNT -c Release -p:EnableRdl=true "-p:ReportViewerCoreRoot=$env:RUNNER_TEMP/ReportViewerCore-NT" -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false --no-build -- --smoke
+      - name: Exercise Pubs RDL (EF)
+        if: ${{ !cancelled() && steps.build_pubs.outcome == 'success' }}
+        shell: pwsh
+        env:
+          WINFORMS_NT_PLATFORM: 'headless'
+          PASSERO_PUBS_ORM: 'EF'
+        run: dotnet run --project samples/Passero.Framework.NT.Pubs.WinFormsNT -c Release -p:EnableRdl=true "-p:ReportViewerCoreRoot=$env:RUNNER_TEMP/ReportViewerCore-NT" -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false --no-build -- --smoke --require-report --ef
+      - name: Exercise PasseroDemo RDL (EF)
+        if: ${{ !cancelled() && steps.build_passerodemo.outcome == 'success' }}
+        shell: pwsh
+        env:
+          WINFORMS_NT_PLATFORM: 'headless'
+          PASSERO_PUBS_ORM: 'EF'
+        run: dotnet run --project samples/Passero.Framework.NT.PasseroDemo.WinFormsNT -c Release -p:EnableRdl=true "-p:ReportViewerCoreRoot=$env:RUNNER_TEMP/ReportViewerCore-NT" -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false --no-build -- --smoke --ef
   browser:
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-latest]
-        orm: [Dapper, EF]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    env:
-      PASSERO_PUBS_ORM: ${{ matrix.orm }}
-      PASSERO_PUBS_SMOKE: '1'
-      PASSERO_PUBS_REPORT: '1'
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: ./.github/actions/dotnet-cache
         with:
-          dotnet-version: '10.0.x'
+          scope: f19-pubs-report
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -90,23 +90,43 @@ jobs:
         shell: pwsh
         run: Move-Item .external-reportviewer "$env:RUNNER_TEMP/ReportViewerCore-NT"
       - name: Build Pubs Wisej with RDL
+        id: build_pubs
         shell: pwsh
+        run: dotnet build samples/Passero.Framework.NT.Pubs.Wisej -c Release -p:EnableRdl=true "-p:ReportViewerCoreRoot=$env:RUNNER_TEMP/ReportViewerCore-NT" -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
+      - name: Build PasseroDemo Wisej with RDL
+        id: build_passerodemo
+        shell: pwsh
+        run: dotnet build samples/Passero.Framework.NT.PasseroDemo.Wisej -c Release -p:EnableRdl=true "-p:ReportViewerCoreRoot=$env:RUNNER_TEMP/ReportViewerCore-NT" -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
+      - name: Install Chromium driver once
+        id: driver
         run: |
-          dotnet build samples/Passero.Framework.NT.Pubs.Wisej -c Release -p:EnableRdl=true "-p:ReportViewerCoreRoot=$env:RUNNER_TEMP/ReportViewerCore-NT" -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - run: |
           npm install --no-save playwright@1.58.2
           npx playwright install chromium
-      - name: Exercise actual Wisej runtime with reporting
-        run: node scripts/f19-pubs-wisej.mjs
-      - name: Build PasseroDemo Wisej with RDL
-        shell: pwsh
-        run: |
-          dotnet build samples/Passero.Framework.NT.PasseroDemo.Wisej -c Release -p:EnableRdl=true "-p:ReportViewerCoreRoot=$env:RUNNER_TEMP/ReportViewerCore-NT" -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Exercise PasseroDemo Wisej with RDL
+      - name: Exercise Pubs Wisej RDL (Dapper)
+        if: ${{ !cancelled() && steps.build_pubs.outcome == 'success' && steps.driver.outcome == 'success' }}
         env:
-          PASSERO_DEMO_ORM: ${{ matrix.orm }}
+          PASSERO_PUBS_ORM: 'Dapper'
+          PASSERO_PUBS_SMOKE: '1'
+          PASSERO_PUBS_REPORT: '1'
+        run: node scripts/f19-pubs-wisej.mjs
+      - name: Exercise PasseroDemo Wisej RDL (Dapper)
+        if: ${{ !cancelled() && steps.build_passerodemo.outcome == 'success' && steps.driver.outcome == 'success' }}
+        env:
+          PASSERO_DEMO_ORM: 'Dapper'
+          PASSERO_DEMO_SMOKE: '1'
+          PASSERO_DEMO_READER: '0'
+        run: node scripts/passerodemo-wisej.mjs
+      - name: Exercise Pubs Wisej RDL (EF)
+        if: ${{ !cancelled() && steps.build_pubs.outcome == 'success' && steps.driver.outcome == 'success' }}
+        env:
+          PASSERO_PUBS_ORM: 'EF'
+          PASSERO_PUBS_SMOKE: '1'
+          PASSERO_PUBS_REPORT: '1'
+        run: node scripts/f19-pubs-wisej.mjs
+      - name: Exercise PasseroDemo Wisej RDL (EF)
+        if: ${{ !cancelled() && steps.build_passerodemo.outcome == 'success' && steps.driver.outcome == 'success' }}
+        env:
+          PASSERO_DEMO_ORM: 'EF'
           PASSERO_DEMO_SMOKE: '1'
           PASSERO_DEMO_READER: '0'
         run: node scripts/passerodemo-wisej.mjs

@@ -1,0 +1,18 @@
+name: Setup .NET 10 with NuGet cache
+description: Restore only the global package cache; never cache build output or local package feeds.
+inputs:
+  scope:
+    description: Build configuration namespace
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '10.0.x'
+    - uses: actions/cache@v4
+      with:
+        path: ~/.nuget/packages
+        key: nuget-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.scope }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', '**/packages.lock.json', '**/NuGet.Config', '**/nuget.config', '**/global.json') }}
+        restore-keys: |
+          nuget-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.scope }}-

@@ -1,23 +1,10 @@
 name: Developer documentation
 on:
-  pull_request:
-    paths:
-      - 'docs/**'
-      - 'src/**'
-      - 'tools/Passero.ApiCatalog/**'
-      - 'scripts/build-manual.py'
-      - '.github/workflows/documentation.yml'
-      - 'Directory.Build.props'
-  push:
-    branches: [main]
-    paths:
-      - 'docs/**'
-      - 'src/**'
-      - 'tools/Passero.ApiCatalog/**'
-      - 'scripts/build-manual.py'
-      - '.github/workflows/documentation.yml'
-      - 'Directory.Build.props'
   workflow_dispatch:
+  workflow_call:
+concurrency:
+  group: passero-documentation-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -54,6 +41,7 @@ jobs:
           grep -F 'NuGet distribution and migration' /tmp/passero-manual.txt
           grep -F 'Unified Execution Result' /tmp/passero-manual.txt
           grep -F 'QBEForm Result Modes and Target Mapping' /tmp/passero-manual.txt
+          grep -F 'CI/CD Optimization and Test Deduplication' /tmp/passero-manual.txt
           grep -F 'IPasseroRepository' /tmp/passero-manual.txt
           grep -F 'System.Drawing.Managed' /tmp/passero-manual.txt
           test "$(find artifacts/manual -maxdepth 1 -type f | wc -l)" -eq 3

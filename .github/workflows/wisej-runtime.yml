@@ -1,30 +1,21 @@
 name: F17 Wisej runtime integration
 on:
-  pull_request:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'src/Shared.UI/**'
-      - 'src/Passero.Framework.NT.Wisej/**'
-      - 'tests/Passero.Framework.NT.Wisej.RuntimeSmoke/**'
-      - '.github/workflows/wisej-runtime.yml'
-      - 'Directory.Packages.props'
+  workflow_call:
+concurrency:
+  group: passero-wisej-runtime-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
   browser:
-    strategy:
-      fail-fast: false
-      matrix:
-        orm: [Dapper, EF]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: ./.github/actions/dotnet-cache
         with:
-          dotnet-version: '10.0.x'
+          scope: wisej-runtime
       - uses: actions/checkout@v4
         with:
           repository: gdelgiovine/ReportViewerCore-NT
@@ -34,40 +25,43 @@ jobs:
       - name: Isolate upstream MSBuild configuration
         run: mv .external-reportviewer "$RUNNER_TEMP/ReportViewerCore-NT"
       - name: Build actual Wisej application with native RDL source
+        id: build
         run: >-
           dotnet build tests/Passero.Framework.NT.Wisej.RuntimeSmoke -c Release
           -p:EnableRdl=true -p:ReportViewerCoreRoot="$RUNNER_TEMP/ReportViewerCore-NT"
           -p:TargetFrameworks=net10.0 -p:GeneratePackageOnBuild=false
       - name: Install Chromium test driver
+        id: driver
         run: |
           npm install --prefix "$RUNNER_TEMP/f17-browser" --no-audit --no-fund playwright@1.58.2
           "$RUNNER_TEMP/f17-browser/node_modules/.bin/playwright" install --with-deps chromium
-      - name: Start Wisej host and exercise two isolated browser sessions
+      - name: Exercise two isolated browser sessions (Dapper)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.driver.outcome == 'success' }}
         shell: bash
         env:
-          PASSERO_SMOKE_ORM: ${{ matrix.orm }}
+          PASSERO_SMOKE_ORM: 'Dapper'
           PASSERO_SMOKE_CAPTURE: '1'
-        run: |
-          export PASSERO_SMOKE_RDLC="$RUNNER_TEMP/ReportViewerCore-NT/ReportViewerCore.Sample.WinForms/Report.rdlc"
-          export NODE_PATH="$RUNNER_TEMP/f17-browser/node_modules"
-          (
-            cd tests/Passero.Framework.NT.Wisej.RuntimeSmoke
-            dotnet bin/Release/net10.0/Passero.Framework.NT.Wisej.RuntimeSmoke.dll
-          ) > "$RUNNER_TEMP/f17-server.log" 2>&1 &
-          server=$!
-          trap 'kill "$server" 2>/dev/null || true; cat "$RUNNER_TEMP/f17-server.log"' EXIT
-          for i in {1..60}; do
-            if curl -fsS http://127.0.0.1:5187/Default.html >/dev/null; then break; fi
-            sleep 1
-          done
-          node tests/Passero.Framework.NT.Wisej.RuntimeSmoke/browser.cjs
-      - name: Upload browser and host diagnostics
+        run: bash scripts/ci/f17-browser-case.sh
+      - name: Exercise two isolated browser sessions (EF)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.driver.outcome == 'success' }}
+        shell: bash
+        env:
+          PASSERO_SMOKE_ORM: 'EF'
+          PASSERO_SMOKE_CAPTURE: '1'
+        run: bash scripts/ci/f17-browser-case.sh
+      - name: Upload browser and host diagnostics (Dapper)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: f17-wisej-${{ matrix.orm }}
-          path: |
-            ${{ runner.temp }}/f17-server.log
-            ${{ runner.temp }}/f17-*.png
+          name: f17-wisej-Dapper
+          path: ${{ runner.temp }}/f17-diagnostics/Dapper/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload browser and host diagnostics (EF)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: f17-wisej-EF
+          path: ${{ runner.temp }}/f17-diagnostics/EF/
           if-no-files-found: warn
           retention-days: 14
