@@ -4,6 +4,17 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.4.2 — RAD Binding and Model/DTO Mapping (0.31.0)
+
+Metadata-driven staged editor binding, ModelComponent, explicit Model/DTO
+projection and reverse mapping, and advisory field authorization for Dapper,
+EF Core and Hybrid. Shared WinForms-NT/Wisej bindings support existing
+designer Text/Checked bindings and opt-in tagged controls; Publisher/Author
+demo editors use the new component. See [F21.4.2](docs/F21.4.2-RAD-Binding-Model-DTO.md).
+No implicit persistence or dependency changes. Local CI classifier/gate tests
+7/7; SDK installation blocked by network access, actual .NET validation pending
+on GitHub. Interactive designer certification and full browser WASM AOT remain excluded.
+
 ## F21.4.1 — DEV-to-NT functional and RAD parity assessment (0.31.0)
 
 The [source audit and prioritized gap register](docs/F21.4.1-Dev-NT-parity.md)

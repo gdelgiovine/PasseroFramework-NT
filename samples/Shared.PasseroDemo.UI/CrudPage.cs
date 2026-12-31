@@ -15,6 +15,8 @@ internal sealed class CrudPage<T> : IDisposable where T : class, new()
     private readonly BindingSource _editSource;
     private readonly CommittedRowsBinding<T> _rows;
     private readonly ValidationAdapter<T> _validation;
+    private readonly ModelComponent _model;
+    private readonly RadBinding<T> _binding;
     private readonly DataGridView _grid;
     private readonly Label _status;
     private readonly bool _reader;
@@ -32,7 +34,10 @@ internal sealed class CrudPage<T> : IDisposable where T : class, new()
         Nav = toolbar.Navigator;
         _validation = new(Vm);
         _validation.BindSummary(message => validation.Text = message);
-        _entry = Nav.AddValidatedViewModel(Vm, editSource, _validation, typeof(T).Name, "editor");
+        _model = new() { DataSource = editSource, Name = typeof(T).Name };
+        _binding = _model.Attach(Vm, _validation);
+        _entry = Nav.AddValidatedViewModel(Vm, _binding.Flush, _binding.WriteControls, _validation, typeof(T).Name, "editor");
+        _binding.EditorPending += Pending;
         if (!Nav.SetActiveViewModel(Vm)) throw new InvalidOperationException("Cannot activate editor.");
         _rows = new(Vm, committedSource);
         grid.DataSource = committedSource;
@@ -59,20 +64,18 @@ internal sealed class CrudPage<T> : IDisposable where T : class, new()
     public void TextField(TextBox control, string member)
     {
         Bind(control, "Text", member);
-        control.TextChanged += Pending;
     }
 
     public void CheckField(CheckBox control, string member)
     {
         Bind(control, "Checked", member);
-        control.CheckedChanged += Pending;
     }
 
     private void Bind(Control control, string property, string member)
     {
         control.DataBindings.Add(property, _editSource, member, true, DataSourceUpdateMode.OnPropertyChanged);
         _fields.Add(control);
-        control.Enabled = false;
+        _binding.BindDesignerControls(control);
     }
 
     private void Pending(object? sender, EventArgs e)
@@ -83,14 +86,7 @@ internal sealed class CrudPage<T> : IDisposable where T : class, new()
 
     private void UpdateFields(object? sender, EventArgs e)
     {
-        var writable = _ready && !_reader && !Nav.IsBusy && Vm.HasCurrent && !Vm.RequiresReconciliation
-            && Vm.CanAccess(Vm.AddNewState ? DataOperation.Insert : DataOperation.Update);
-        foreach (var field in _fields)
-        {
-            // Readers may inspect and copy text but cannot modify the underlying buffer.
-            if (field is TextBox box) { box.Enabled = _ready && Vm.HasCurrent; box.ReadOnly = !writable; }
-            else field.Enabled = writable;
-        }
+        _binding.RefreshState();
     }
 
     private async void SelectRow(object? sender, DataGridViewCellEventArgs e)
@@ -173,14 +169,14 @@ internal sealed class CrudPage<T> : IDisposable where T : class, new()
         _disposed = true;
         foreach (var field in _fields)
         {
-            if (field is TextBox box) box.TextChanged -= Pending;
-            if (field is CheckBox check) check.CheckedChanged -= Pending;
             field.DataBindings.Clear();
         }
         _grid.CellDoubleClick -= SelectRow;
         Nav.StateChanged -= UpdateFields;
         Nav.Error -= Failed;
+        _binding.EditorPending -= Pending;
         Nav.Dispose();
+        _model.Dispose();
         _grid.DataSource = null;
         _rows.Dispose();
         _validation.Dispose();

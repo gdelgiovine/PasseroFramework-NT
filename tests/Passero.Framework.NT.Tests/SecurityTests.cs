@@ -135,6 +135,11 @@ internal static class SecurityTests
 
         var vm = sa.CreateViewModel<CompositeRecord>();
         await vm.LoadAsync();
+        Check(vm.CanEditMember(nameof(CompositeRecord.Label)) &&
+            !vm.CanEditMember(nameof(CompositeRecord.Code), allowExistingKeyEdit: true), "RAD member grant hint");
+        policyA.Revoked = true;
+        Check(!vm.CanEditMember(nameof(CompositeRecord.Label)), "RAD revoked member grant");
+        policyA.Revoked = false;
         policyA.DenyDelete = true;
         Check(!vm.CanExecute(ViewModelCommand.Delete), "UI hint reflects policy");
         await Expect<PasseroAuthorizationException>(() => vm.DeleteAsync());
