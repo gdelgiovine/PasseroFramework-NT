@@ -69,7 +69,7 @@ internal static class MvvmContractTests
             dynamicSource = new MemoryRepo<Parent>([new() { Id = 3, Name = "C" }]);
             Check((await dynamicLookup.FindAsync([new(nameof(Parent.Id), 3)])).Value?.Item?.Name == "C", "dynamic source resolved per request");
         }
-        using (var scopedLookup = new LookupSession<Parent>(repo, new QuerySpec(Criteria: Criterion.Where(nameof(Parent.Name), "B"))))
+        using (var scopedLookup = new LookupSession<Parent>(repo, new QuerySpec { Criteria = Criterion.Where(nameof(Parent.Name), "B") }))
         {
             Check((await scopedLookup.FindAsync([new(nameof(Parent.Id), 1)])).Value?.Outcome == LookupOutcome.NotFound &&
                 (await scopedLookup.FindAsync([new(nameof(Parent.Id), 3)])).Value?.Outcome == LookupOutcome.Found, "lookup fixed scope");
