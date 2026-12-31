@@ -238,8 +238,9 @@ namespace Passero.Framework.NT.Wisej.RuntimeSmoke
                         ?? throw new InvalidOperationException("Set PASSERO_SMOKE_RDLC.");
                     var renderer = new SsrsReportRenderer();
                     var reportSession = new QbeSession<Item>(query, vm.Repository);
+                    var outputPolicy = new OutputPolicyProbe();
                     var report = new QbeReport<Item>("F17", "Runtime smoke", template, "Items", reportSession, renderer,
-                        parameters: new Dictionary<string, IReadOnlyList<string>> { ["Title"] = new[] { "F17 smoke" } });
+                        secondary: null, parameters: new Dictionary<string, IReadOnlyList<string>> { ["Title"] = new[] { "F17 smoke" } }, outputPolicy: outputPolicy);
                     var presenter = new PreviewProbe();
                     using var reportForm = new QBEReport<Item>(report, presenter);
                     var reportTabs = reportForm.Controls.OfType<SplitContainer>().Single().Panel2.Controls.OfType<TabControl>().Single();
@@ -254,6 +255,26 @@ namespace Passero.Framework.NT.Wisej.RuntimeSmoke
                     Require(content.Contains("F17 saved") && !content.Contains("F17 hidden"), "scoped report HTML");
                     var pdf = await reportForm.RenderAsync(QbeReportFormat.Pdf, ct: ct);
                     Require(pdf.Bytes.AsSpan().StartsWith("%PDF-"u8) && presenter.Count == 2, "native PDF preview");
+                    outputPolicy.Allowed = false;
+                    reportForm.RefreshOutputOptions();
+                    Require(reportForm.LastOutput is null, "revoked output clears report cache");
+                    try { await reportForm.RenderAsync(QbeReportFormat.Pdf, true, ct); throw new InvalidOperationException("Denied export accepted."); }
+                    catch (PasseroAuthorizationException) { }
+                    try { await reportForm.PreviewAsync(ct); throw new InvalidOperationException("Denied preview accepted."); }
+                    catch (PasseroAuthorizationException) { }
+                    Reject(() => reportForm.ExportResults(QbeExportFormat.CSV));
+                    using var manager = new QBEReportManager { DefaultReport = "Restricted" };
+                    int created = 0;
+                    manager.Register<Item>("Restricted", () => { created++; return new QBEReport<Item>(report, presenter); }, () => outputPolicy.Allowed);
+                    Require(manager.AvailableReports.Count == 0, "denied catalog hidden");
+                    Reject(manager.OpenDefault);
+                    outputPolicy.Allowed = true;
+                    manager.RefreshReports();
+                    Require(manager.AvailableReports.SequenceEqual(new[] { "Restricted" }), "catalog permission refreshed");
+                    outputPolicy.Allowed = false;
+                    Reject(manager.OpenSelected);
+                    Require(created == 0, "catalog rechecks before factory");
+                    Console.WriteLine("PASS F21.4.7 report output and catalog authorization");
     #endif
                 });
                 grid.DataSource = null;
@@ -297,6 +318,12 @@ namespace Passero.Framework.NT.Wisej.RuntimeSmoke
         { if (!value) throw new InvalidOperationException("F17 " + what); }
 
     #if F17_RDL
+        private sealed class OutputPolicyProbe : IReportOutputPolicy
+        {
+            public bool Allowed { get; set; } = true;
+            public bool IsAllowed(ReportOutputAccess request) => Allowed;
+        }
+
         private sealed class PreviewProbe : IQbeReportPresenter
         {
             public int Count { get; private set; }

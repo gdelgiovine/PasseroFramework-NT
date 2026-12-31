@@ -117,6 +117,76 @@ static async Task RunRadBindingTests()
     Console.WriteLine("PASS F21.4.2 RAD binding and designer component");
 }
 
+await RunPresentationPolicyTests();
+static async Task RunPresentationPolicyTests()
+{
+    var repo = new MemoryRepository();
+    await using var vm = new ViewModel<Row>(repo);
+    using var validation = new ValidationAdapter<Row>(vm);
+    using var component = new ModelComponent();
+    var policy = new TestFieldPolicy();
+    var binding = component.Attach(vm, validation, policy);
+    using var name = new TextBox();
+    using var id = new TextBox();
+    binding.BindText(name, nameof(Row.Name));
+    binding.BindText(id, nameof(Row.Id));
+    using var nav = new DataNavigator<Row>(vm, binding.Flush, binding.WriteControls);
+    nav.AttachValidation(validation);
+    binding.EditorPending += (_, _) => nav.MarkEditorPending();
+    await vm.LoadAsync();
+    Check(name.Text == "First" && !name.ReadOnly && id.ReadOnly, "Policy cannot grant existing key edits");
+    name.Text = "Pending";
+    policy.NameState = FieldPresentation.Hidden;
+    binding.RefreshState();
+    Check(name.Text == "" && !name.Visible && name.ReadOnly && binding.HasPendingEditor, "Revoked field clears and remains pending");
+    Reject<PasseroAuthorizationException>(binding.Flush);
+    policy.NameState = FieldPresentation.Editable;
+    binding.RefreshState();
+    Check(name.Visible && name.ReadOnly && name.Text == "First", "Regrant requires explicit discard");
+    Reject<PasseroAuthorizationException>(binding.Flush);
+    await nav.ExecuteAsync(NavigationAction.Undo);
+    Check(!name.ReadOnly && !binding.HasPendingEditor && vm.ModelItem!.Name == "First" && repo.WriteCalls == 0,
+        "Undo discards without write");
+    policy.NameState = FieldPresentation.ReadOnly;
+    binding.RefreshState();
+    Check(name.ReadOnly && name.Visible && name.Text == "First", "Read-only policy");
+    policy.NameState = FieldPresentation.Editable;
+    repo.Denied = DataOperation.Read;
+    binding.RefreshState();
+    Check(!name.Visible && name.Text == "", "Repository read denial clears direct editor");
+    repo.Denied = null;
+    policy.Fault = true;
+    binding.RefreshState();
+    Check(!name.Visible && name.Text == "", "Policy failure closes presentation");
+    policy.Fault = false;
+    binding.RefreshState();
+    Check(name.Visible && !name.ReadOnly && name.Text == "First", "Recovery repopulates current buffer");
+    using var source = new BindingSource();
+    Reject<ArgumentException>(() => new RadBinding<Row>(vm, validation, source, null, policy));
+    component.Detach();
+    Check(name.Visible && name.Text == "" && !name.ReadOnly, "Policy detach clears fields and restores state");
+
+    using var panel = new ResponsiveFieldPanel { MinimumItemWidth = 100, MaximumColumns = 3, Spacing = 8, Width = 480 };
+    using var first = new Panel { Height = 50 };
+    using var second = new Panel { Height = 60 };
+    panel.Controls.Add(first);
+    panel.Controls.Add(second);
+    panel.Reflow();
+    Check(panel.CurrentPlan.Columns == 3 && first.Width == second.Width && first.Height == 50 && second.Height == 60,
+        "Native responsive layout preserves heights");
+    panel.Width = 180;
+    panel.Reflow();
+    Check(panel.CurrentPlan.Columns == 1 && first.Width == panel.CurrentPlan.ItemWidth, "Narrow native layout");
+    panel.Width = 480;
+    panel.Reflow();
+    Check(panel.CurrentPlan.Columns == 3 && first.Width == panel.CurrentPlan.ItemWidth, "Layout reflow is reversible");
+    var props = TypeDescriptor.GetProperties(typeof(ResponsiveFieldPanel));
+    Check(props[nameof(ResponsiveFieldPanel.MinimumItemWidth)]!.Attributes[typeof(DefaultValueAttribute)] is DefaultValueAttribute { Value: 240 } &&
+        props[nameof(ResponsiveFieldPanel.CurrentPlan)]!.SerializationVisibility == DesignerSerializationVisibility.Hidden,
+        "Responsive designer contract");
+    Console.WriteLine("PASS F21.4.7 restrictive field policy and native responsive layout");
+}
+
 var repo = new MemoryRepository();
 await using var vm = new ViewModel<Row>(repo);
 using var editSource = new BindingSource();
@@ -651,3 +721,13 @@ sealed class MemoryRepository : ICollectionChangeRepository<Row>, ISqlQueryRepos
     }
 }
 
+
+
+sealed class TestFieldPolicy : IFieldPresentationPolicy
+{
+    public FieldPresentation NameState { get; set; } = FieldPresentation.Editable;
+    public bool Fault { get; set; }
+    public FieldPresentation GetPresentation(FieldPresentationContext context)
+        => Fault ? throw new InvalidOperationException("Policy failed")
+            : context.Member == nameof(Row.Name) ? NameState : FieldPresentation.Editable;
+}

@@ -115,10 +115,32 @@ internal static class DemoQueryUi
         }
         if (await find.ApplyAsync() != OperationOutcome.Succeeded || vm.Count != find.Results.Count)
             throw new InvalidOperationException("QBE apply failed.");
-        using var report = Report(vm, Scope(vm.CurrentQuery), new Probe());
+        var outputPolicy = new OutputProbePolicy();
+        var reportDefinition = DemoReports.Create(vm.Repository, Scope(vm.CurrentQuery), outputPolicy);
+        using var report = new QBEReport<T>(reportDefinition, new Probe());
         var output = await report.RenderAsync(DemoReports.Html);
         if (output.Request.DataSets["Items"].Count != vm.Count || output.Bytes.Length == 0)
             throw new InvalidOperationException("QBEReport dataset mismatch.");
+        outputPolicy.Allowed = false;
+        report.RefreshOutputOptions();
+        if (report.LastOutput is not null) throw new InvalidOperationException("Revoked report output retained.");
+        try { await report.RenderAsync(DemoReports.Html, true); throw new InvalidOperationException("Unauthorized export."); }
+        catch (PasseroAuthorizationException) { }
+        try { await report.PreviewAsync(); throw new InvalidOperationException("Unauthorized preview."); }
+        catch (PasseroAuthorizationException) { }
+        using (var manager = new QBEReportManager { DefaultReport = "Restricted" })
+        {
+            int created = 0;
+            manager.Register<T>("Restricted", () => { created++; return new QBEReport<T>(reportDefinition, new Probe()); }, () => outputPolicy.Allowed);
+            if (manager.AvailableReports.Count != 0) throw new InvalidOperationException("Denied catalog entry visible.");
+            outputPolicy.Allowed = true;
+            manager.RefreshReports();
+            if (manager.AvailableReports.Count != 1) throw new InvalidOperationException("Catalog not refreshed.");
+            outputPolicy.Allowed = false;
+            try { manager.OpenSelected(); throw new InvalidOperationException("Denied catalog entry opened."); }
+            catch (PasseroAuthorizationException) { }
+            if (created != 0) throw new InvalidOperationException("Denied factory invoked.");
+        }
 #if DEMO_RDL
         if (typeof(T) == typeof(Title))
         {
@@ -131,6 +153,12 @@ internal static class DemoQueryUi
         await vm.LoadAsync(originalQuery);
         if (vm.LastOutcome != OperationOutcome.Succeeded || vm.Count != originalCount)
             throw new InvalidOperationException("QBE smoke reload failed.");
+    }
+
+    private sealed class OutputProbePolicy : IReportOutputPolicy
+    {
+        public bool Allowed { get; set; } = true;
+        public bool IsAllowed(ReportOutputAccess request) => Allowed;
     }
 
     private sealed class Probe : IQbeReportPresenter

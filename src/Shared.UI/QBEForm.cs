@@ -518,9 +518,12 @@ public class QBEForm<T> : Form where T : class, new()
     }
 
     /// <summary>Export only the authorized query preview, not a second query.</summary>
+    protected virtual void EnsureResultExportAllowed(QbeExportFormat format) { }
+
     public byte[] ExportResults(QbeExportFormat format)
     {
         EnsureIdle();
+        EnsureResultExportAllowed(format);
         return QbeResultExport.Create(format, _session.Definition.Fields.Select(f => f.Caption).ToArray(),
             Results.Select(item => _session.Definition.Fields.Select(f => f.GetValue(item)).ToArray()).ToArray());
     }

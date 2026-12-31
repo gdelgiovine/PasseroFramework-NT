@@ -4,6 +4,15 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.4.7 — Reporting, UI security and responsive controls (0.31.0)
+
+Session-scoped report output and catalog policies, opt-in RAD field presentation
+restrictions, and native responsive field layout for WinForms-NT and Wisej.NET 4.1.
+Database authorization remains authoritative; no new dependencies. See
+[F21.4.7](docs/F21.4.7-Reporting-Field-Policy-Responsive.md) for APIs, security
+boundaries and limitations. Authentication/administration and the optional
+TextBoxFramed port are not included.
+
 ## F21.4.6 — Form scaffolding and code generation (0.31.0)
 
 Metadata-driven previewable source generation for WinForms-NT and Wisej.NET

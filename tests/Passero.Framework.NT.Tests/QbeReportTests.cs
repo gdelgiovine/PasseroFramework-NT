@@ -20,13 +20,32 @@ internal static class QbeReportTests
         public IReadOnlyList<QbeReportFormat> Formats => [QbeReportFormat.Pdf, QbeReportFormat.Excel];
         public int Calls;
         public bool Fail;
+        public Action? OnRender;
         public Task<byte[]> RenderAsync(QbeReportRequest request, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             Calls++;
             if (Fail) throw new InvalidOperationException("Renderer failure");
+            OnRender?.Invoke();
             // Transport probe: deliberately not a real PDF or Excel renderer.
             return Task.FromResult(new byte[] { 1, 2, 3 });
+        }
+    }
+
+    private sealed class OutputPolicy : IReportOutputPolicy
+    {
+        public bool Preview = true, Export, Native;
+        public bool Fail;
+        public bool IsAllowed(ReportOutputAccess request)
+        {
+            if (Fail) throw new InvalidOperationException("Policy unavailable");
+            return request.Action switch
+            {
+                ReportOutputAction.Preview => Preview,
+                ReportOutputAction.Export => Export,
+                ReportOutputAction.NativePreview => Native,
+                _ => false
+            };
         }
     }
 
@@ -80,6 +99,44 @@ internal static class QbeReportTests
             "native viewer does not render an intermediate PDF");
         await Expect<ArgumentException>(() => Task.FromResult(new QbeReport<Customer>("X", "", "x", "Main", primary, renderer,
             [QbeReportDataSet.Create("main", secondary, secondaryQuery)])));
+        var policy = new OutputPolicy();
+        var guardedRenderer = new Renderer();
+        var guarded = new QbeReport<Customer>("Restricted", "", "test.rdl", "Main", primary, guardedRenderer, null, null, policy);
+        Check(guarded.AvailableFormats(ReportOutputAction.Preview).SequenceEqual([QbeReportFormat.Pdf]) &&
+            guarded.AvailableFormats(ReportOutputAction.Export).Count == 0, "Output-specific formats");
+        await Expect<PasseroAuthorizationException>(() => guarded.RenderAsync(query, QbeReportFormat.Pdf));
+        await Expect<ArgumentException>(() => guarded.RenderForAsync(query, QbeReportFormat.Excel, ReportOutputAction.Preview));
+        await Expect<PasseroAuthorizationException>(() => guarded.PresentNativeAsync(query, QbeReportFormat.Pdf, (_, _) => Task.CompletedTask));
+        Check(guardedRenderer.Calls == 0 && !guarded.IsBusy, "Denied outputs do not render");
+        Check((await guarded.RenderForAsync(query, QbeReportFormat.Pdf, ReportOutputAction.Preview)).Bytes.Length == 3, "Permitted preview");
+        EventHandler<QbeReportRenderingEventArgs> revoke = (_, _) => policy.Preview = false;
+        guarded.ReportRenderRequest += revoke;
+        await Expect<PasseroAuthorizationException>(() => guarded.RenderForAsync(query, QbeReportFormat.Pdf, ReportOutputAction.Preview));
+        Check(guardedRenderer.Calls == 1, "Revocation before render");
+        guarded.ReportRenderRequest -= revoke;
+        policy.Preview = true;
+        guardedRenderer.OnRender = () => policy.Preview = false;
+        await Expect<PasseroAuthorizationException>(() => guarded.RenderForAsync(query, QbeReportFormat.Pdf, ReportOutputAction.Preview));
+        Check(guardedRenderer.Calls == 2 && !guarded.IsBusy, "Revocation after render before publication");
+        guardedRenderer.OnRender = null;
+        policy.Preview = true;
+        EventHandler<QbeReportRenderedEventArgs> revokeAfter = (_, _) => policy.Preview = false;
+        guarded.ReportAfterRender += revokeAfter;
+        await Expect<PasseroAuthorizationException>(() => guarded.RenderForAsync(query, QbeReportFormat.Pdf, ReportOutputAction.Preview));
+        guarded.ReportAfterRender -= revokeAfter;
+        Check(!guarded.IsBusy, "Revocation in completion callback");
+        policy.Export = true;
+        Check((await guarded.RenderAsync(query, QbeReportFormat.Excel)).Request.Format == QbeReportFormat.Excel, "Explicit export grant");
+        policy.Native = true;
+        await guarded.PresentNativeAsync(query, QbeReportFormat.Pdf, (_, _) => Task.CompletedTask);
+        policy.Fail = true;
+        Check(guarded.AvailableFormats(ReportOutputAction.Export).Count == 0, "Policy exception fails closed");
+        Check(ReportOutputSelection.PreferredPreview([QbeReportFormat.Excel], true) is null, "Export-only renderer not previewable");
+        Check(ResponsiveLayout.Calculate(488, 240, 8) == new ResponsiveLayoutPlan(2, 240, 8) &&
+            ResponsiveLayout.Calculate(487, 240, 8).Columns == 1 &&
+            ResponsiveLayout.Calculate(1400, 240, 8, 3).Columns == 3 &&
+            ResponsiveLayout.Calculate(0, 240, 8).ItemWidth == 0, "Responsive logical breakpoints");
+        Console.WriteLine("PASS F21.4.7 output policy, revocation and logical layout planning");
         Console.WriteLine("PASS F12 report datasets, sorts, renderer dispatch, veto/failure/cancellation");
     }
 
