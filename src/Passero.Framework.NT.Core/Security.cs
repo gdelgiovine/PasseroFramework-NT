@@ -45,6 +45,12 @@ public interface IRepositoryAuthorization
     bool CanAccess(DataOperation operation);
 }
 
+/// <summary>Optional field-level editor hints; not a substitute for repository authorization.</summary>
+public interface IRepositoryMemberAuthorization : IRepositoryAuthorization
+{
+    bool CanWriteMember(DataOperation operation, string member);
+}
+
 /// <summary>Exposes the identity captured by an authorization-enabled factory for session consistency.</summary>
 public interface IAuthorizationBoundFactory
 {
@@ -89,6 +95,21 @@ public sealed class DataAuthorization(PasseroSessionContext identity, IDataAutho
             return true;
         }
         catch (Exception) { return false; } // advisory only; actual operations fail closed
+    }
+
+    internal bool CanWriteMember<T>(DataOperation operation, string member) where T : class, new()
+    {
+        if (operation is not (DataOperation.Insert or DataOperation.Update)) return false;
+        try
+        {
+            _ = Grant<T>(DataOperation.Read);
+            var grant = Grant<T>(operation);
+            var map = EntityMap<T>.Instance;
+            if (!map.Insertable.Any(p => p.Name == member))
+                return false;
+            return grant.Members is null || grant.Members.Contains(member, StringComparer.Ordinal);
+        }
+        catch (Exception) { return false; }
     }
 
     internal void AuthorizeSql<T>(SqlQuerySpec query) where T : class, new()

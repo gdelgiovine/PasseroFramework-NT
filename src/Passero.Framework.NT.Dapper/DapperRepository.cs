@@ -17,7 +17,7 @@ public sealed class DapperRepositoryFactory(DatabaseOptions options) : IUnitOfWo
     public ISqlQueryRepository<T> CreateSqlQuery<T>() where T : class, new() => new DapperSqlQueryRepository<T>(options);
 }
 
-public sealed class DapperRepository<T> : ICollectionChangeRepository<T>, IExecutionResultRepository<T>, ISqlQueryRepository<T>, IRepositoryAuthorization where T : class, new()
+public sealed class DapperRepository<T> : ICollectionChangeRepository<T>, IExecutionResultRepository<T>, ISqlQueryRepository<T>, IRepositoryMemberAuthorization where T : class, new()
 {
     private readonly DatabaseOptions _options;
     private readonly EntityMap<T> _map = EntityMap<T>.Instance;
@@ -29,6 +29,7 @@ public sealed class DapperRepository<T> : ICollectionChangeRepository<T>, IExecu
         _dialect = new(options.Provider);
     }
     public bool CanAccess(DataOperation operation) => _options.Authorization?.CanAccess<T>(operation) ?? true;
+    public bool CanWriteMember(DataOperation operation, string member) => _options.Authorization?.CanWriteMember<T>(operation, member) ?? true;
     private DbConnection CreateConnection() => CreateConnection(_options);
     internal static DbConnection CreateConnection(DatabaseOptions options) => DapperConnectionFactory.Create(options);
     public (string Sql, DynamicParameters Parameters) BuildQuery(QuerySpec query)

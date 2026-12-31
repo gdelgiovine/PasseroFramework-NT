@@ -75,12 +75,13 @@ public sealed class PasseroDbContext<T>(DbContextOptions<PasseroDbContext<T>> op
 }
 
 /// <summary>Fresh context per operation, with detached results and atomic batches.</summary>
-public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRepository<T>? sqlRepository) : ICollectionChangeRepository<T>, IExecutionResultRepository<T>, ISqlQueryRepository<T>, IRepositoryAuthorization where T : class, new()
+public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRepository<T>? sqlRepository) : ICollectionChangeRepository<T>, IExecutionResultRepository<T>, ISqlQueryRepository<T>, IRepositoryMemberAuthorization where T : class, new()
 {
     public EfRepository(Func<DbContext> contextFactory) : this(contextFactory, null) { }
     public IPersistenceInterceptor? PersistenceInterceptor { get; init; }
     public DataAuthorization? Authorization { get; init; }
     public bool CanAccess(DataOperation operation) => Authorization?.CanAccess<T>(operation) ?? true;
+    public bool CanWriteMember(DataOperation operation, string member) => Authorization?.CanWriteMember<T>(operation, member) ?? true;
     private readonly EntityMap<T> _map = EntityMap<T>.Instance;
     public async Task<IReadOnlyList<T>> QueryAsync(QuerySpec query, CancellationToken cancellationToken = default)
     {

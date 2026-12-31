@@ -1,6 +1,6 @@
 # PasseroFramework-NT developer manual
 
-**Baseline:** 0.31.0, including F21.3.1 Hybrid ORM, F21.3.2 NuGet consolidation, F21.3.3 collection editing, F21.3.4 Unified Execution Result, F21.3.5 QBEForm Result Modes and F21.3.6 CI/CD optimization. The manual is an architecture and application development guide combined with a contract reference and source-generated API catalog. Its Markdown chapters are the source of truth; the same material is exported to a consolidated Markdown, printable bookmarked PDF and compiled HTML Help.
+**Baseline:** 0.31.0, including F21.4.2 RAD Binding and Model/DTO Mapping, F21.3.1 Hybrid ORM, F21.3.2 NuGet consolidation, F21.3.3 collection editing, F21.3.4 Unified Execution Result, F21.3.5 QBEForm Result Modes and F21.3.6 CI/CD optimization. The manual is an architecture and application development guide combined with a contract reference and source-generated API catalog. Its Markdown chapters are the source of truth; the same material is exported to a consolidated Markdown, printable bookmarked PDF and compiled HTML Help.
 
 ## Contents and reading paths
 
@@ -15,6 +15,7 @@
 - [QBEForm Result Modes and Target Mapping](F21.3.5-QBE-Result-Modes.md)
 - [Sessions, dependency injection and authorization](manual/06-Sessions-and-security.md)
 - [Hybrid ORM](F21.3.1-Hybrid-ORM.md)
+- [RAD Binding and Model/DTO Mapping](F21.4.2-RAD-Binding-Model-DTO.md)
 - [Presentation development with Wisej.NET and WinForms-NT](manual/05-UI-and-binding.md)
 - [QBEReport, report catalogs and output](manual/07-Reporting.md)
 - [PasseroDemo application manual](manual/08-PasseroDemo.md)

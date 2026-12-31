@@ -37,6 +37,47 @@ Check(navigatorProps[nameof(DataNavigatorBar.Navigator)] is { IsBrowsable: false
 Check(qbeProps[nameof(QBEForm<Row>.AcceptedSelection)] is { IsBrowsable: false, SerializationVisibility: DesignerSerializationVisibility.Hidden }, "runtime selection must not serialize");
 Console.WriteLine("PASS QBE/QBEReport and navigator designer serialization metadata");
 
+await RunRadBindingTests();
+static async Task RunRadBindingTests()
+{
+    var repo = new MemoryRepository();
+    await using var vm = new ViewModel<Row>(repo);
+    using var source = new BindingSource();
+    using var validation = new ValidationAdapter<Row>(vm);
+    using var panel = new Panel();
+    using var name = new TextBox { Tag = "passero:Name" };
+    using var id = new TextBox();
+    panel.Controls.Add(name);
+    panel.Controls.Add(id);
+    using var component = new ModelComponent { DataSource = source, Name = "Rows" };
+    var binding = component.Attach(vm, validation);
+    id.DataBindings.Add("Text", source, nameof(Row.Id), true, DataSourceUpdateMode.OnPropertyChanged);
+    Check(binding.BindControls(panel) == 1 && binding.BindDesignerControls(panel) == 1, "RAD tag and designer discovery");
+    using var nav = new DataNavigator<Row>(vm, binding.Flush, binding.WriteControls);
+    nav.AttachValidation(validation);
+    binding.EditorPending += (_, _) => nav.MarkEditorPending();
+    await vm.LoadAsync();
+    Check(id.ReadOnly && name.Text == "First" && source.Count == 1, "RAD bound existing row and key locked");
+    vm.AddNew();
+    Check(!id.ReadOnly && name.Text == "", "RAD blank New and explicit key editable");
+    name.Text = "Third";
+    id.Text = "bad";
+    Check(nav.HasPendingEditor && vm.ModelItem!.Name == "", "RAD edits remain staged");
+    Reject<FormatException>(binding.Flush);
+    Check(vm.ModelItem!.Name == "" && validation.HasConversionErrors, "RAD conversion atomic");
+    id.Text = "3";
+    binding.Flush();
+    Check(vm.ModelItem!.Id == 3 && vm.ModelItem.Name == "Third" && !validation.HasConversionErrors, "RAD typed stage");
+    await vm.SaveAsync();
+    Check(id.ReadOnly && vm.ModelItem!.Id == 3 && repo.WriteCalls == 1, "RAD explicit Save");
+    repo.Denied = DataOperation.Update;
+    binding.RefreshState();
+    Check(name.ReadOnly, "RAD permission change");
+    component.Detach();
+    Check(!name.ReadOnly && source.DataSource is null, "RAD detach state and source");
+    Console.WriteLine("PASS F21.4.2 RAD binding and designer component");
+}
+
 var repo = new MemoryRepository();
 await using var vm = new ViewModel<Row>(repo);
 using var editSource = new BindingSource();
