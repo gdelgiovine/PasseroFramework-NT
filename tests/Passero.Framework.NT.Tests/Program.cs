@@ -46,6 +46,7 @@ await UnitOfWorkTests.RunStateTestsAsync();
 await SessionTests.RunAsync();
 await MvvmContractTests.RunAsync();
 await RadBindingTests.RunAsync();
+await SchemaUtilityTests.RunAsync();
 await PerformanceTests.RunAsync();
 
 if (args.Length != 0)
