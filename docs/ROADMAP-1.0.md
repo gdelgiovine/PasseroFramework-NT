@@ -22,7 +22,8 @@ Baseline 0.31.0: F18.1, F19 and F20.1 integrated with functional CI passing. Exe
 | F21.4.3 | [DbLookUp controls](F21.4.3-DbLookup-Controls.md) | Merged; 14 suites, 46/46 jobs passed in PR #51 |
 | F21.4.4 | [Navigator, QBE and UI utilities](F21.4.4-Navigator-QBE-UI.md) | Validated; 14 suites, 46/46 jobs passed in PR #52 |
 | F21.4.5 | [Library functions and DB schema tools](F21.4.5-Library-Schema-Tools.md) | Validated; 14 suites, 46/46 jobs passed in PR #53 |
-| F21.4.6–F21.4.8 | Scaffolding, reporting and optional integration work | Proposed; not started |
+| F21.4.6 | [Form scaffolding and code generation](F21.4.6-Scaffolding.md) | Implemented; CI verification pending |
+| F21.4.7–F21.4.8 | Reporting and optional integration work | Proposed; not started |
 | F21.4.9 | Release candidate, regression and compatibility acceptance | Proposed; not started |
 | 1.0.0 | Stable release after acceptance | Planned |
 

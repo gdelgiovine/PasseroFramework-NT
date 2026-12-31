@@ -4,6 +4,22 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.4.6 — Form scaffolding and code generation (0.31.0)
+
+Metadata-driven previewable source generation for WinForms-NT and Wisej.NET
+4.1: Form, Designer, ViewModel, repository factory and project metadata.
+Session-owned runtime editors reuse RAD binding, navigator, validation and
+committed-row selection. Existing files are never overwritten. Both demo
+projects compile the generated Store editor; runtime smoke covers CRUD and
+read-only permission. No new dependencies or package changes. See
+[F21.4.6](docs/F21.4.6-Scaffolding.md) for generation examples and limits.
+No VSIX integration or interactive designer certification.
+Local SDK 10.0.405: Release Core/test and both UI host builds succeeded;
+default and forced-reflection Core/ORM suites each reported 86 PASS messages,
+WinForms-NT demo smoke passed all six Dapper/EF/Hybrid editor/reader combinations,
+CI classifier/gate 7/7. Wisej browser test could not run locally (Chromium
+unavailable and Playwright download blocked); full CI pending.
+
 ## F21.4.5 — Library functions and DB schema tools (0.31.0)
 
 Portable scalar conversion, typed lookup choices, metadata-driven DataTable and

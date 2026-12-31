@@ -88,6 +88,15 @@ internal static class Program
             if (!closed) throw new InvalidOperationException("SalesForm did not close.");
             Console.WriteLine("PASS Sales Orders");
         }
+        await using (var db = await DemoDatabase.CreateAsync())
+        await using (var session = db.OpenSession(engine, reader))
+        using (var form = new Generated.StoreForm())
+        {
+            form.Show();
+            await ScaffoldStoreSmoke.ExerciseAsync(form, session, reader);
+            form.Close();
+            Console.WriteLine("PASS F21.4.6 generated Store editor");
+        }
         Console.WriteLine($"PASS PasseroDemo WinForms-NT {engine} reader={reader}");
     }
 

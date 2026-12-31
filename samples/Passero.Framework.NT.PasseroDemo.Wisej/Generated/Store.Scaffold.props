@@ -1,0 +1,6 @@
+<Project>
+  <ItemGroup>
+    <Compile Update="StoreForm.cs" SubType="Form" />
+    <Compile Update="StoreForm.Designer.cs" DependentUpon="StoreForm.cs" />
+  </ItemGroup>
+</Project>
