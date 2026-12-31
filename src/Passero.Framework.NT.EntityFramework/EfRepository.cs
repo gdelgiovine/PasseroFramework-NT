@@ -75,7 +75,7 @@ public sealed class PasseroDbContext<T>(DbContextOptions<PasseroDbContext<T>> op
 }
 
 /// <summary>Fresh context per operation, with detached results and atomic batches.</summary>
-public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRepository<T>? sqlRepository) : ICollectionChangeRepository<T>, ISqlQueryRepository<T>, IRepositoryAuthorization where T : class, new()
+public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRepository<T>? sqlRepository) : ICollectionChangeRepository<T>, IExecutionResultRepository<T>, ISqlQueryRepository<T>, IRepositoryAuthorization where T : class, new()
 {
     public EfRepository(Func<DbContext> contextFactory) : this(contextFactory, null) { }
     public IPersistenceInterceptor? PersistenceInterceptor { get; init; }
@@ -206,7 +206,15 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
             cancellationToken);
     }
 
-    public async Task<IReadOnlyList<T>> ApplyAndReturnAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<T>> ApplyAndReturnAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken = default) =>
+        ApplyCoreAsync(changes, cancellationToken);
+
+    public Task<ExecutionResult<IReadOnlyList<T>>> ApplyAndReturnWithResultAsync(IReadOnlyList<Change<T>> changes,
+        CancellationToken cancellationToken = default) =>
+        RepositoryExecutionResults.CaptureWriteAsync<T>(changes, capture => ApplyCoreAsync(changes, cancellationToken, capture), cancellationToken);
+
+    private async Task<IReadOnlyList<T>> ApplyCoreAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken,
+        Action<PersistenceCompletion>? capture = null)
     {
         ArgumentNullException.ThrowIfNull(changes);
         if (changes.Count == 0) return [];
@@ -232,7 +240,7 @@ public sealed class EfRepository<T>(Func<DbContext> contextFactory, ISqlQueryRep
                 try { await db.DisposeAsync(); } catch { }
                 throw;
             }
-        }, cancellationToken, OrmEngine.EntityFrameworkCore);
+        }, cancellationToken, OrmEngine.EntityFrameworkCore, capture);
     }
 
     internal async Task<IReadOnlyList<T>> ApplyInTransactionAsync(DbContext db, IReadOnlyList<Change<T>> changes,

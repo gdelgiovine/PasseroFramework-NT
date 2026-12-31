@@ -184,7 +184,7 @@ static async Task RunNavigatorTests()
     var veto = new EventHandler<TransitionRequestEventArgs>((_, e) => { if (e.Transition == ViewModelTransition.AddNew) e.Veto(); });
     model.TransitionRequested += veto;
     var blocked = await nav.ExecuteWithResultAsync(NavigationAction.New);
-    Check(blocked.Outcome == OperationOutcome.Vetoed && model.Position == 1, "F10 veto preserved");
+    Check(blocked.ExecutionResult is { Failed: true, ErrorKind: ExecutionErrorKind.Vetoed } && blocked.Outcome == OperationOutcome.Vetoed && model.Position == 1, "F10 veto preserved");
     model.TransitionRequested -= veto;
     await nav.ExecuteAsync(NavigationAction.New);
     Check(model.AddNewState && model.ModelItem!.Id == 0 && model.ModelItemShadow is null &&
@@ -197,7 +197,7 @@ static async Task RunNavigatorTests()
     nav.MarkEditorPending();
     Check(enabled[NavigationAction.Save], "F10 pending input can be flushed for correction");
     var inserted = await nav.ExecuteWithResultAsync(NavigationAction.Save);
-    Check(inserted.Outcome == OperationOutcome.Committed && model.Count == 3 && !model.IsDirty && store.WriteCalls == before + 1, "F10 commit");
+    Check(inserted.ExecutionResult is { Success: true, IsCommitted: true } && inserted.Outcome == OperationOutcome.Committed && model.Count == 3 && !model.IsDirty && store.WriteCalls == before + 1, "F10 commit");
     model.ModelItem!.Name = "Unsaved";
     // Programmatic command also flushes, not relying on the last rendered state.
     var dirtyMove = await nav.ExecuteWithResultAsync(NavigationAction.First);
@@ -228,12 +228,12 @@ static async Task RunNavigatorTests()
     var requested = await nav.ExecuteWithResultAsync(NavigationAction.CancelOperation);
     Check(requested.Disposition == NavigatorDisposition.CancellationRequested, "F10 cancel requested, not committed");
     var canceled = await pending;
-    Check(canceled.Outcome == OperationOutcome.Canceled && !nav.IsBusy && !enabled[NavigationAction.CancelOperation], "F10 canceled operation");
+    Check(canceled.ExecutionResult.IsCanceled && canceled.Outcome == OperationOutcome.Canceled && !nav.IsBusy && !enabled[NavigationAction.CancelOperation], "F10 canceled operation");
     store.BlockRead = false;
     model.ModelItem!.Name = "Unknown";
     store.UnknownCommit = true;
     var unknown = await nav.ExecuteWithResultAsync(NavigationAction.Save);
-    Check(unknown.Outcome == OperationOutcome.CommitOutcomeUnknown && nav.RequiresReconciliation &&
+    Check(unknown.ExecutionResult.RequiresReconciliation && unknown.Outcome == OperationOutcome.CommitOutcomeUnknown && nav.RequiresReconciliation &&
         !nav.CanExecute(NavigationAction.Save) && nav.CanExecute(NavigationAction.Reconcile), "F10 unknown commit guard");
     store.UnknownCommit = false;
     var reconciled = await nav.ExecuteWithResultAsync(NavigationAction.Reconcile);

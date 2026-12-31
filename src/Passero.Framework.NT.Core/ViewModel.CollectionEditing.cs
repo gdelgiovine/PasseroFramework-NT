@@ -296,7 +296,6 @@ public partial class ViewModel<T> where T : class, new()
         RequireCollection(_collection);
         ct.ThrowIfCancellationRequested();
         var rows = _collection!;
-        var repository = (ICollectionChangeRepository<T>)Repository;
         // Freeze the complete change set before asynchronous callbacks. No
         // working or committed object is handed to the repository.
         var retained = new bool[_items.Count];
@@ -345,7 +344,7 @@ public partial class ViewModel<T> where T : class, new()
                 };
                 if (!CanAccess(operation)) throw new PasseroAuthorizationException();
             }
-            var persisted = await repository.ApplyAndReturnAsync(changes, token);
+            var persisted = await ApplyWithNativeResultAsync(changes, token);
             PublishCommitted(() =>
             {
                 if (persisted.Count != changes.Count)

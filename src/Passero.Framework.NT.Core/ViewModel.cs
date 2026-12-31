@@ -64,6 +64,8 @@ public partial class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChang
     public event EventHandler? ValidationStarted;
     public event EventHandler? ValidationCompleted;
     public OperationOutcome LastOutcome { get; private set; }
+    public ExecutionResult? LastExecutionResult { get; private set; }
+    private ExecutionResult? _persistenceResult;
     public Exception? LastObserverError { get; private set; }
     public bool RequiresReconciliation { get; private set; }
     public ViewModelOperation Operation { get; private set; }
@@ -259,6 +261,7 @@ public partial class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChang
 
     private void ResetOutcome()
     {
+        _persistenceResult = null;
         LastOperationError = null;
         WasOperationCanceled = false;
         LastObserverError = null;
@@ -268,14 +271,24 @@ public partial class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChang
     {
         ResetOutcome();
         LastOutcome = OperationOutcome.NoOp;
+        LastExecutionResult = ExecutionResult.FromOutcome("ViewModel.NoOp", LastOutcome);
     }
-    private void Finish(ViewModelTransition transition)
+    private void Finish(ViewModelTransition transition, Exception? executionError = null)
     {
+        var error = executionError ?? LastOperationError;
+        var native = _persistenceResult;
+        // Publication failure after a known commit overrides the repository outcome.
+        LastExecutionResult = native is not null && LastOutcome != OperationOutcome.CommittedNeedsReload
+            ? ExecutionResult.FromOutcome("ViewModel." + transition, native.Outcome, native.Exception, native.CleanupError, native.ErrorKind)
+            : ExecutionResult.FromOutcome("ViewModel." + transition, LastOutcome, error,
+                native?.CleanupError ?? (error as RollbackFailedException)?.CleanupError);
+        _persistenceResult = null;
+        Notify(nameof(LastExecutionResult));
         Notify(nameof(LastOutcome));
         Notify(nameof(LastOperationError));
         Notify(nameof(WasOperationCanceled));
         Notify(nameof(RequiresReconciliation));
-        Publish(TransitionFinished, h => h(this, new(transition, LastOutcome, LastOperationError)));
+        Publish(TransitionFinished, h => h(this, new(transition, LastOutcome, LastOperationError) { ExecutionResult = LastExecutionResult }));
         Notify(nameof(LastObserverError));
     }
     private void RunLocal(ViewModelTransition transition, Action action, int? target = null)
@@ -495,6 +508,7 @@ public partial class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChang
             _ => throw new ArgumentOutOfRangeException(nameof(operation))
         };
         var telemetry = PasseroTelemetry.Start("viewmodel", transition.ToString());
+        Exception? executionError = null;
         try
         {
             Notify(nameof(IsBusy));
@@ -510,8 +524,9 @@ public partial class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChang
                 ? OperationOutcome.Committed : OperationOutcome.Succeeded;
             return true;
         }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (cancellation.IsCancellationRequested)
         {
+            executionError = ex;
             WasOperationCanceled = true;
             LastOutcome = OperationOutcome.Canceled;
             throw;
@@ -540,7 +555,7 @@ public partial class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChang
             Notify(nameof(IsBusy));
             Notify(nameof(Operation));
             Publish(CommandsChanged, h => h(this, EventArgs.Empty));
-            Finish(transition);
+            Finish(transition, executionError);
             _transitionActive = false;
             _operationFinished = null;
             telemetry?.Complete(LastOutcome,
@@ -659,7 +674,7 @@ public partial class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChang
             var item = _map.Clone(_current!);
             var original = _shadow is null ? null : _map.Clone(_shadow);
             var inserting = _isNew;
-            var persisted = await Repository.ApplyAndReturnAsync([new(inserting ? ChangeKind.Insert : ChangeKind.Update, item, original)], token);
+            var persisted = await ApplyWithNativeResultAsync([new(inserting ? ChangeKind.Insert : ChangeKind.Update, item, original)], token);
             PublishCommitted(() =>
             {
                 item = _map.Clone(persisted.Single());
@@ -698,7 +713,7 @@ public partial class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChang
         CheckWritable();
         ArgumentNullException.ThrowIfNull(edits);
         ct.ThrowIfCancellationRequested();
-        if (Repository is not IPartialUpdateRepository<T> repository)
+        if (Repository is not IPartialUpdateRepository<T>)
             throw new NotSupportedException("The selected repository does not support atomic changed-column updates.");
         var positions = new HashSet<int>();
         var pending = new List<(int Position, Change<T> Change)>();
@@ -720,7 +735,7 @@ public partial class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChang
         var changes = pending.Select(x => x.Change).ToArray();
         var committed = await RunAsync(ViewModelOperation.SaveBatch, ct, async token =>
         {
-            var persisted = await repository.ApplyChangedAndReturnAsync(changes, token);
+            var persisted = await ApplyWithNativeResultAsync(changes, token, changedOnly: true);
             PublishCommitted(() =>
             {
                 if (persisted.Count != pending.Count)
@@ -759,7 +774,9 @@ public partial class ViewModel<T> : INotifyPropertyChanged, INotifyPropertyChang
         {
             var item = _map.Clone(_current!);
             var original = _shadow is null ? null : _map.Clone(_shadow);
-            await Repository.ApplyAsync([new(ChangeKind.Delete, item, original)], token);
+            if (Repository is IExecutionResultRepository<T>)
+                await ApplyWithNativeResultAsync([new(ChangeKind.Delete, item, original)], token);
+            else await Repository.ApplyAsync([new(ChangeKind.Delete, item, original)], token);
             PublishCommitted(() =>
             {
                 int next = Math.Min(_index, Count - 2);

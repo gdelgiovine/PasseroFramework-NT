@@ -128,3 +128,6 @@ The unit does not automatically synchronize an open master/detail editor. A resu
 
 For all transactions, use a unique test data set and test both successful and failing later actions. In hybrid tests, choose a parent and child routed to different engines, verify both from fresh repositories, and force a constraint failure after a preceding successful DML. Verify no published result and no persisted partial prefix. This is stronger evidence than observing that two ORM methods returned normally.
 
+## Result-based operations
+
+Use SaveWithResultAsync, SaveCollectionWithResultAsync, SaveBatchWithResultAsync and CommitWithResultAsync for explicit transaction outcomes. Check IsCommitted, HasValue and RequiresReconciliation; a no-op is a successful warning, not a commit. Existing throwing APIs are retained. See [Unified Execution Result](../F21.3.4-Unified-Execution-Result.md).

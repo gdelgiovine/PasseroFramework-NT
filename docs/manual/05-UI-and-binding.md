@@ -328,3 +328,6 @@ A permission change should refresh command affordances, and subsequent repositor
 
 The same shared control source is compiled twice; UI sizes, fonts, browser responsiveness, file download, native dialogs, device access and printing still need testing on each platform. The graphical runtime smoke covers the known PasseroDemo/Pubs interaction flows; it is not an exhaustive compatibility certification for arbitrary custom forms, designs or controls. Native desktop, server-hosted browser UI and browser WASM are different execution models with separate deployment limitations.
 
+## Unified navigator result
+
+The shared NavigatorResult exposes ExecutionResult and DataNavigator provides ExecuteWithExecutionResultAsync. Preserve the existing disposition for UI-specific distinctions; unavailable, staged, canceled and committed actions are not interchangeable. See [Unified Execution Result](../F21.3.4-Unified-Execution-Result.md).

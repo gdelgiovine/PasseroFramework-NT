@@ -86,6 +86,7 @@ public abstract class UnitOfWork : IAsyncDisposable
     }
     public UnitOfWorkState State => _state;
     public Exception? Failure { get; private set; }
+    public ExecutionResult? LastExecutionResult { get; private set; }
     public IPersistenceInterceptor? PersistenceInterceptor { get; init; }
     /// <summary>Rollback/disposal failure, if any; never hides the primary failure or changes a known commit.</summary>
     public Exception? CleanupError { get; private set; }
@@ -225,6 +226,7 @@ public abstract class UnitOfWork : IAsyncDisposable
             RequirePending();
             _entries.Clear();
             _state = UnitOfWorkState.RolledBack;
+            LastExecutionResult = ExecutionResult.FromOutcome("UnitOfWork.Rollback", OperationOutcome.RolledBack);
         }
         PersistenceHooks.Complete(PersistenceInterceptor, new(_operation, OperationOutcome.RolledBack, null, null));
     }
@@ -300,9 +302,29 @@ public abstract class UnitOfWork : IAsyncDisposable
                 UnitOfWorkState.RolledBack => OperationOutcome.RolledBack,
                 _ => OperationOutcome.RollbackFailed
             };
+            var kind = outcome == OperationOutcome.RolledBack && Failure is OperationCanceledException &&
+                (ct.IsCancellationRequested || _sessionToken.IsCancellationRequested) ? ExecutionErrorKind.Canceled : (ExecutionErrorKind?)null;
+            LastExecutionResult = ExecutionResult.FromOutcome("UnitOfWork.Commit", outcome, Failure, CleanupError, kind);
             PersistenceHooks.Complete(PersistenceInterceptor, new(operation, outcome, Failure, CleanupError));
             telemetry?.Complete(outcome, outcome == OperationOutcome.Committed ? rows : null, CleanupError is not null);
             finished.TrySetResult();
+        }
+    }
+
+    /// <summary>Commit once and return the actual terminal result, without hiding an uncertain commit or cleanup failure.</summary>
+    public async Task<ExecutionResult> CommitWithResultAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            await CommitAsync(ct);
+            return LastExecutionResult!;
+        }
+        catch (Exception ex)
+        {
+            // A rejected second/concurrent commit must not reuse an earlier terminal result.
+            return ReferenceEquals(LastExecutionResult?.Exception, ex)
+                ? LastExecutionResult!
+                : ExecutionResult.FromException("UnitOfWork.Commit", ex, ct.IsCancellationRequested);
         }
     }
 
@@ -319,6 +341,7 @@ public abstract class UnitOfWork : IAsyncDisposable
             {
                 _entries.Clear();
                 _state = UnitOfWorkState.RolledBack;
+                LastExecutionResult = ExecutionResult.FromOutcome("UnitOfWork.Rollback", OperationOutcome.RolledBack);
                 discarded = true;
             }
         }
@@ -337,6 +360,7 @@ public abstract class UnitOfWork : IAsyncDisposable
             {
                 _entries.Clear();
                 _state = UnitOfWorkState.RolledBack;
+                LastExecutionResult = ExecutionResult.FromOutcome("UnitOfWork.Rollback", OperationOutcome.RolledBack);
                 discarded = true;
             }
         }

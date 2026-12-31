@@ -4,6 +4,12 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.3.4 — Unified Execution Result (0.31.0)
+
+Opt-in typed and untyped execution outcomes across repositories, ViewModels,
+UnitOfWork and both UI adapters, preserving existing throwing APIs and
+transaction semantics. See [Unified Execution Result](docs/F21.3.4-Unified-Execution-Result.md).
+
 ## F21.3.3 — Collection Editing and Shadow Tracking (0.31.0)
 
 Opt-in collection editing distinguishes live working rows from committed originals,
@@ -971,6 +977,7 @@ Use a new empty disposable database only. The suite creates tables and clears it
 own rows between engines; it is not intended for any production or shared database.
 No production credentials or external database services are required. The CI
 removes containers and volumes even after a failure.
+
 
 
 

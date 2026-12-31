@@ -17,7 +17,7 @@ public sealed class DapperRepositoryFactory(DatabaseOptions options) : IUnitOfWo
     public ISqlQueryRepository<T> CreateSqlQuery<T>() where T : class, new() => new DapperSqlQueryRepository<T>(options);
 }
 
-public sealed class DapperRepository<T> : ICollectionChangeRepository<T>, ISqlQueryRepository<T>, IRepositoryAuthorization where T : class, new()
+public sealed class DapperRepository<T> : ICollectionChangeRepository<T>, IExecutionResultRepository<T>, ISqlQueryRepository<T>, IRepositoryAuthorization where T : class, new()
 {
     private readonly DatabaseOptions _options;
     private readonly EntityMap<T> _map = EntityMap<T>.Instance;
@@ -147,7 +147,15 @@ public sealed class DapperRepository<T> : ICollectionChangeRepository<T>, ISqlQu
             cancellationToken);
     }
 
-    public async Task<IReadOnlyList<T>> ApplyAndReturnAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<T>> ApplyAndReturnAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken = default) =>
+        ApplyCoreAsync(changes, cancellationToken);
+
+    public Task<ExecutionResult<IReadOnlyList<T>>> ApplyAndReturnWithResultAsync(IReadOnlyList<Change<T>> changes,
+        CancellationToken cancellationToken = default) =>
+        RepositoryExecutionResults.CaptureWriteAsync<T>(changes, capture => ApplyCoreAsync(changes, cancellationToken, capture), cancellationToken);
+
+    private async Task<IReadOnlyList<T>> ApplyCoreAsync(IReadOnlyList<Change<T>> changes, CancellationToken cancellationToken,
+        Action<PersistenceCompletion>? capture = null)
     {
         ArgumentNullException.ThrowIfNull(changes);
         if (changes.Count == 0) return [];
@@ -172,7 +180,7 @@ public sealed class DapperRepository<T> : ICollectionChangeRepository<T>, ISqlQu
                 try { await connection.DisposeAsync(); } catch { }
                 throw;
             }
-        }, cancellationToken, OrmEngine.Dapper);
+        }, cancellationToken, OrmEngine.Dapper, capture);
     }
 
     internal async Task<IReadOnlyList<T>> ApplyInTransactionAsync(DbConnection connection, DbTransaction tx,
