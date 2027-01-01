@@ -12,7 +12,7 @@ and WinForms-NT. See [TextBoxFramed](docs/F21.4.8.6-TextBoxFramed.md).
 Both platform binding suites cover native editor properties, designer metadata,
 layout geometry and binding/policy regression. The initial [PR #58 CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53127205467)
 failed at Wisej namespace resolution (CS0234); corrected with `global::Wisej.Base`.
-Fresh CI required. Visual/theme/DPI and interactive designer acceptance remain pending.
+The subsequent [run 53128761943](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53128761943) passed the TextBoxFramed and F09 markers but hung in the WinForms-NT binding smoke; the console fixture now uses the F18 headless owner-thread pump, explicit progress markers and bounded execution (5-minute fixture / 10-minute CI step timeout on all three platforms). Fresh CI required. Visual/theme/DPI and interactive designer acceptance remain pending.
 
 ## F21.4.8.5 — Host authentication and authorization (0.31.0)
 
