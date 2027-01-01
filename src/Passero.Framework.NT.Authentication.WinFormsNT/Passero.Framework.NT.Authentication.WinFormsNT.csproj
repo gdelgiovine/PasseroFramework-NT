@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><Description>Optional DEV authentication login and administration UI for WinFormsNT.</Description><PackageLicenseExpression>MIT</PackageLicenseExpression></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Passero.Framework.NT.Authentication/Passero.Framework.NT.Authentication.csproj" />
+    <PackageReference Include="IceTeaGroup.WinForms-NT" />
+  </ItemGroup>
+</Project>

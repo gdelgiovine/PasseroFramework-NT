@@ -6,11 +6,13 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 ## F21.4.8.5 — Host authentication and authorization (0.31.0)
 
-Optional immutable host identity, user/role/group permissions, tenant scopes,
-explicit repository grants, absolute expiry and revocation. Named ASP.NET Core
-scheme adapter and scoped Wisej.NET / WinForms-NT edit sessions. No credential
-storage, token issuer, new mandatory dependency or default distribution change.
-[Integration guide](docs/F21.4.8.5-Host-Authentication.md). CI validation pending.
+DEV-first port of local authentication, JSON identities and ACLs with deny precedence,
+user/role/group administration, PBKDF2 credential storage, revocable sessions,
+ASP.NET Core cookies, JWT and OIDC, separate REST and Wisej JWT URL flows,
+optional Wisej.NET / WinForms-NT login and administration forms. F16 still
+enforces explicit row/field grants. Optional modules only, with no change to
+the three default distributions or DEV.
+[Integration guide](docs/F21.4.8.5-Host-Authentication.md). Corrected revision CI pending.
 
 ## F21.4.8.1 — Barcode Reader and GS1 (0.31.0)
 

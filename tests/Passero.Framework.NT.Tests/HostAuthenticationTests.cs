@@ -132,6 +132,7 @@ internal static class HostAuthenticationTests
         Check(!requestScope.IsActive,"ticket expiry");
         clock.Now = expiry;
         await Denied(() => ra.QueryAsync(new()));
+        await DevAuthenticationParityTests.RunAsync(options, engine, a, b);
         Console.WriteLine($"PASS F21.4.8.5 host authentication and authorization: {options.Provider}/{engine}");
     }
 }
