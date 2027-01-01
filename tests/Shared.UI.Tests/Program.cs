@@ -118,6 +118,69 @@ static async Task RunAllAsync()
         Console.WriteLine("PASS F21.4.8.6 TextBoxFramed geometry, metadata and editor");
     }
 
+    await RunResidualDevTests();
+    static async Task RunResidualDevTests()
+    {
+        using var tree = new TreeView();
+        ControlsUtilities.TreeViewLoad(tree, new[]
+        {
+            TreeItem<string>.Child("child", "root", "Child"),
+            TreeItem<string>.Root("root", "Root")
+        });
+        Check(tree.Nodes.Count == 1 && tree.Nodes[0].Nodes.Count == 1 &&
+            ControlsUtilities.GetTreeNodeByName(tree.Nodes, "child")?.Tag is string key && key == "child", "typed tree");
+        Reject<ArgumentException>(() => ControlsUtilities.TreeViewLoad(tree, new[] { TreeItem<int>.Child(1, 2, "Missing") }));
+        Reject<ArgumentException>(() => ControlsUtilities.TreeViewLoad(tree, new[] { TreeItem<int>.Child(1, 2, "A"), TreeItem<int>.Child(2, 1, "B") }));
+        Reject<ArgumentException>(() => ControlsUtilities.TreeViewLoad(tree, new[] { TreeItem<int>.Root(1, "A"), TreeItem<int>.Root(1, "B") }));
+        Reject<ArgumentException>(() => ControlsUtilities.TreeViewLoad(tree, new[] { TreeItem<int>.Root(1, "A"), TreeItem<int>.Child(2, 1, "B") }, maxDepth: 1));
+        Check(tree.Nodes.Count == 1 && tree.Nodes[0].Name == "root", "invalid tree preserves existing content");
+        using var combo = new ComboBox();
+        ControlsUtilities.LoadChoices(combo, ChoiceList.Boolean("Yes", "No"));
+        combo.SelectedIndex = 0;
+        Check(ControlsUtilities.TryGetSelectedChoice<bool>(combo, out var selected) && selected, "typed choice");
+        combo.SelectedIndex = -1;
+        Check(!ControlsUtilities.TryGetSelectedChoice<bool>(combo, out _), "no choice");
+        using var panel = new Panel { Width = 200, Height = 120 };
+        using var control = new TextBox { Width = 40, Left = 7 };
+        panel.Controls.Add(control);
+        ControlsUtilities.CenterControlInParent(control, ControlsUtilities.ControlCenteringMode.Horizontal);
+        Check(control.Left == (panel.ClientSize.Width - control.Width) / 2, "centering");
+        using var builder = new QbeQueryBuilder<Row>([QbeField<Row>.Create(nameof(Row.Name), x => x.Name)]);
+        builder.LoadTree(new(FilterMatch.All, [new(nameof(Row.Name), FilterOperator.Equal, "First")], []));
+        var json = builder.GetRulesJson();
+        builder.SetOperatorCaptions((op, culture) => op == FilterOperator.Equal ? "Uguale" : null,
+            System.Globalization.CultureInfo.GetCultureInfo("it-IT"));
+        Check(builder.GetOperatorCaption(FilterOperator.Equal) == "Uguale" &&
+            builder.GetRulesJson() == json, "localized label preserves rule and value");
+        builder.SetOperatorCaptions(null);
+        Check(builder.GetOperatorCaption(FilterOperator.Equal) == "Equal" && builder.GetRulesJson() == json, "label fallback");
+
+        var repo = new MemoryRepository();
+        await using var model = new ViewModel<Row>(repo);
+        using var validation = new ValidationAdapter<Row>(model);
+        using var secured = new GDGTextBox { BusinessSystemName = "Sales", BusinessObjectName = "Name" };
+        var policy = new TestFieldPolicy();
+        using var unprotected = new RadBinding<Row>(model, validation);
+        Reject<ArgumentException>(() => secured.BindSecurityPolicy(unprotected, nameof(Row.Name)));
+        using var binding = new RadBinding<Row>(model, validation, null, null, policy);
+        secured.BindSecurityPolicy(binding, nameof(Row.Name));
+        await model.LoadAsync();
+        Check(secured.Text == "First" && secured.Visible && !secured.ReadOnly, "GDGTextBox uses policy editor");
+        secured.Text = "Pending";
+        policy.NameState = FieldPresentation.Hidden;
+        secured.VisibilityAllowedUsers.Add("legacy");
+        secured.EnableVisibilityCheck = false;
+        secured.ApplySecurityRules();
+        Check(!secured.Visible && secured.ReadOnly && secured.Text == "", "legacy metadata cannot bypass revoked access");
+        Reject<PasseroAuthorizationException>(binding.Flush);
+        binding.Dispose();
+        Check(secured.Text == "", "policy disposal clears control");
+        var props = TypeDescriptor.GetProperties(typeof(GDGTextBox));
+        Check(props[nameof(GDGTextBox.BusinessSystemName)]!.Attributes[typeof(DefaultValueAttribute)] is DefaultValueAttribute { Value: "" } &&
+            props[nameof(GDGTextBox.VisibilityAllowedUsers)]!.SerializationVisibility == DesignerSerializationVisibility.Content, "GDGTextBox designer metadata");
+        Console.WriteLine("PASS F21.4.8.7 native tree, choices, QBE captions and GDGTextBox");
+    }
+
     await RunLookupTests();
     static async Task RunLookupTests()
     {

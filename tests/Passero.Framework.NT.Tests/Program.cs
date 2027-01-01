@@ -40,6 +40,7 @@ if (args is ["--live-only", var liveProvider])
 }
 
 MetadataTests.Run();
+ResidualDevTests.Run();
 GeneratedMetadataTests.Run();
 PackagingQueryTests.Run();
 await ViewModelStateTests.RunAsync();
