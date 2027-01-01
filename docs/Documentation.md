@@ -1,6 +1,6 @@
 # PasseroFramework-NT developer manual
 
-**Baseline:** 0.31.0, including F21.4.8.6 TextBoxFramed, F21.4.8.5 Host authentication and authorization, F21.4.8.1 Barcode Reader and GS1, F21.4.7 Reporting, UI security and responsive controls, F21.4.6 Form scaffolding and code generation, F21.4.5 Library functions and DB schema tools, F21.4.4 Navigator, QBE and UI utilities, F21.4.3 DbLookUp controls, F21.4.2 RAD Binding and Model/DTO Mapping, F21.3.1 Hybrid ORM, F21.3.2 NuGet consolidation, F21.3.3 collection editing, F21.3.4 Unified Execution Result, F21.3.5 QBEForm Result Modes and F21.3.6 CI/CD optimization. The manual is an architecture and application development guide combined with a contract reference and source-generated API catalog. Its Markdown chapters are the source of truth; the same material is exported to a consolidated Markdown, printable bookmarked PDF and compiled HTML Help.
+**Baseline:** 0.31.0, including F21.4.8.7 residual DEV parity, F21.4.8.6 TextBoxFramed, F21.4.8.5 Host authentication and authorization, F21.4.8.1 Barcode Reader and GS1, F21.4.7 Reporting, UI security and responsive controls, F21.4.6 Form scaffolding and code generation, F21.4.5 Library functions and DB schema tools, F21.4.4 Navigator, QBE and UI utilities, F21.4.3 DbLookUp controls, F21.4.2 RAD Binding and Model/DTO Mapping, F21.3.1 Hybrid ORM, F21.3.2 NuGet consolidation, F21.3.3 collection editing, F21.3.4 Unified Execution Result, F21.3.5 QBEForm Result Modes and F21.3.6 CI/CD optimization. The manual is an architecture and application development guide combined with a contract reference and source-generated API catalog. Its Markdown chapters are the source of truth; the same material is exported to a consolidated Markdown, printable bookmarked PDF and compiled HTML Help.
 
 ## Contents and reading paths
 
@@ -15,6 +15,7 @@
 - [QBEForm Result Modes and Target Mapping](F21.3.5-QBE-Result-Modes.md)
 - [Sessions, dependency injection and authorization](manual/06-Sessions-and-security.md)
 - [Hybrid ORM](F21.3.1-Hybrid-ORM.md)
+- [Residual DEV utility, control and RAD parity](F21.4.8.7-Residual-DEV-Parity.md)
 - [TextBoxFramed](F21.4.8.6-TextBoxFramed.md)
 - [Host authentication and authorization](F21.4.8.5-Host-Authentication.md)
 - [Barcode Reader and GS1](F21.4.8.1-Barcode-Reader.md)

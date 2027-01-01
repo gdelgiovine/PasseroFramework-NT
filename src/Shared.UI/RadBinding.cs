@@ -23,6 +23,8 @@ public sealed class RadBinding<T> : IDisposable where T : class, new()
     private bool _refreshing, _disposed;
     public event EventHandler? EditorPending;
     public bool HasPendingEditor => _slots.Any(s => s.Dirty);
+    internal bool HasPresentationPolicy => _presentationPolicy is not null;
+    internal bool IsActive => !_disposed && !_vm.IsDisposed;
 
     public RadBinding(ViewModel<T> vm, ValidationAdapter<T> validation,
         BindingSource? source = null, CultureInfo? culture = null)

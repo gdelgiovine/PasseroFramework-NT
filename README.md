@@ -4,6 +4,16 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.4.8.7 — Residual DEV parity (0.31.0)
+
+Differential audit against the unchanged DEV source inventory and post-PR #58 NT.
+Adds DEV string-list/code-sequence utilities, descriptive business hierarchy,
+typed native tree/choice/centering utilities, GDGTextBox using existing restrictive
+RAD binding, and session-local QBE operator captions. No new package, global ACL
+or repository behavior. See [F21.4.8.7](docs/F21.4.8.7-Residual-DEV-Parity.md) for the capability register,
+intentional alternatives and remaining optional integrations. CI pending, interactive
+visual/designer acceptance separate.
+
 ## F21.4.8.6 — TextBoxFramed (0.31.0)
 
 DEV-compatible native text editor with configurable character separators,

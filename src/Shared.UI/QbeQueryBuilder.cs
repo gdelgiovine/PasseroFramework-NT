@@ -22,6 +22,7 @@ public sealed class QbeQueryBuilder<T> : UserControl where T : class, new()
     private readonly FlowLayoutPanel _toolbar = new() { Dock = DockStyle.Top, Height = 38, WrapContents = false };
     private GroupEditor? _root;
     private bool _loading;
+    private Dictionary<FilterOperator, string> _operatorCaptions = new();
     private Control? _draggedEditor;
     internal const string DragDropToken = "PasseroNT.QueryBuilderEditorMove";
     internal const int MaxGroupDepth = 8;
@@ -78,6 +79,31 @@ public sealed class QbeQueryBuilder<T> : UserControl where T : class, new()
         Controls.Add(_toolbar);
         Clear();
     }
+
+    /// <summary>DEV-style operator caption customization scoped to this editor/session.
+    /// The native WinForms-NT subset editor keeps its own labels. Rule identities and values are unchanged.</summary>
+    public void SetOperatorCaptions(Func<FilterOperator, CultureInfo, string?>? resolver,
+        CultureInfo? culture = null)
+    {
+        culture ??= CultureInfo.CurrentUICulture;
+        var captions = new Dictionary<FilterOperator, string>();
+        foreach (var op in _fields.SelectMany(field => field.Operators).Distinct())
+        {
+            string? caption = resolver?.Invoke(op, culture);
+            captions.Add(op, string.IsNullOrEmpty(caption) ? op.ToString() : caption);
+        }
+        // Resolve all captions before mutating displayed controls.
+        _operatorCaptions = captions;
+        void Walk(Control parent)
+        {
+            if (parent is RuleEditor editor) { editor.RefreshOperatorCaptions(); return; }
+            foreach (Control child in parent.Controls) Walk(child);
+        }
+        Walk(_container);
+    }
+
+    internal string GetOperatorCaption(FilterOperator op) =>
+        _operatorCaptions.TryGetValue(op, out var caption) ? caption : op.ToString();
 
     public QbeGroupInput GetTree()
     {
@@ -458,11 +484,24 @@ public sealed class QbeQueryBuilder<T> : UserControl where T : class, new()
             {
                 _operatorComboBox.Items.Clear();
                 _operators = SelectedColumn.Operators.ToArray();
-                foreach (var op in _operators) _operatorComboBox.Items.Add(op.ToString());
+                foreach (var op in _operators) _operatorComboBox.Items.Add(_owner.GetOperatorCaption(op));
                 _operatorComboBox.SelectedIndex = 0;
             }
             finally { _rebinding = false; }
             RecreateValueEditor();
+        }
+
+        internal void RefreshOperatorCaptions()
+        {
+            var selected = _operatorComboBox.SelectedIndex;
+            _rebinding = true;
+            try
+            {
+                _operatorComboBox.Items.Clear();
+                foreach (var op in _operators) _operatorComboBox.Items.Add(_owner.GetOperatorCaption(op));
+                _operatorComboBox.SelectedIndex = selected;
+            }
+            finally { _rebinding = false; }
         }
 
         private bool UsesChoice => SelectedOperator is not (FilterOperator.In or FilterOperator.IsNull or FilterOperator.IsNotNull) &&
