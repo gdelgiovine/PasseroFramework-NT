@@ -29,5 +29,9 @@
   <Project Path="src/Passero.Framework.NT.Barcode.WinFormsNT/Passero.Framework.NT.Barcode.WinFormsNT.csproj" />
   <Project Path="src/Passero.Framework.NT.Barcode.Wisej/Passero.Framework.NT.Barcode.Wisej.csproj" />
   <Project Path="tests/Passero.Framework.NT.Barcode.Tests/Passero.Framework.NT.Barcode.Tests.csproj" />
+  <Project Path="src/Passero.Framework.NT.Authentication/Passero.Framework.NT.Authentication.csproj" />
+  <Project Path="src/Passero.Framework.NT.Authentication.AspNetCore/Passero.Framework.NT.Authentication.AspNetCore.csproj" />
+  <Project Path="src/Passero.Framework.NT.Authentication.Wisej/Passero.Framework.NT.Authentication.Wisej.csproj" />
+  <Project Path="src/Passero.Framework.NT.Authentication.WinFormsNT/Passero.Framework.NT.Authentication.WinFormsNT.csproj" />
 </Solution>
 

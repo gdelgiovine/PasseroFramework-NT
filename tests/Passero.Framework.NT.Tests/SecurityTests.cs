@@ -63,6 +63,7 @@ internal static class SecurityTests
             new(ChangeKind.Insert, new() { Tenant = a, Code = 2, Label = "A2" })]);
         await rb.ApplyAsync([new(ChangeKind.Insert, new() { Tenant = b, Code = 1, Label = "B" })]);
         Check((await ra.QueryAsync(new())).Count == 2 && (await rb.QueryAsync(new())).Single().Tenant == b, "two identities");
+        await HostAuthenticationTests.RunProviderAsync(options, engine, a, b);
         var or = new QuerySpec(Filters: [new(nameof(CompositeRecord.Tenant), b), new(nameof(CompositeRecord.Code), 2)], Match: FilterMatch.Any)
         { Criteria = Criterion.Any(Criterion.Where(nameof(CompositeRecord.Tenant), b), Criterion.Where(nameof(CompositeRecord.Code), 2)) };
         Check((await ra.QueryAsync(or)).Single().Tenant == a, "mandatory AND with caller OR and criteria");

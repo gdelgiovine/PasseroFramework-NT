@@ -44,7 +44,19 @@ public sealed class WinFormsNtEditSession : IAsyncDisposable
         var subject = UniqueClaim(identity, subjectClaimType);
         var tenant = tenantClaimType is null ? null : UniqueClaim(identity, tenantClaimType);
         var context = new PasseroSessionContext(Guid.NewGuid(), subject, tenant);
-        var factory = createFactory(new DataAuthorization(context, policy));
+        return OpenAuthorized(new DataAuthorization(context, policy), createFactory);
+    }
+
+    /// <summary>Open a window using an existing trusted host authorization (including revocable scopes).
+    /// The caller retains ownership of the authorization lifetime and factory.</summary>
+    public static PlatformEditSession OpenAuthorized(DataAuthorization authorization,
+        Func<DataAuthorization, IRepositoryFactory> createFactory)
+    {
+        ArgumentNullException.ThrowIfNull(authorization);
+        ArgumentNullException.ThrowIfNull(createFactory);
+        var context = authorization.Identity;
+        if (string.IsNullOrWhiteSpace(context.SubjectId)) throw new PasseroAuthorizationException();
+        var factory = createFactory(authorization);
         if (factory is not IAuthorizationBoundFactory bound || bound.AuthorizationIdentity != context)
             throw new PasseroAuthorizationException();
         // Factory remains host-owned, the session owns its created repositories.
