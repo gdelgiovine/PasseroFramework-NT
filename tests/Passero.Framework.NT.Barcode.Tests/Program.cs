@@ -33,12 +33,14 @@ reader.ScanSuccess += (_, _) => events++;
 foreach (var (format, value) in new[] {(BarcodeFormat.QR_CODE,"Passero QR"),
     (BarcodeFormat.CODE_128,"PRODUCT-123"),(BarcodeFormat.DATA_MATRIX,"Passero DM")})
 {
-    var matrix = new MultiFormatWriter().encode(value,format,320,160);
-    var pixels = new byte[matrix.Width*matrix.Height];
+    var matrix = new MultiFormatWriter().encode(value,format,320,format == BarcodeFormat.DATA_MATRIX ? 320 : 160);
+    const int quiet = 16;
+    int width = matrix.Width + 2*quiet, height = matrix.Height + 2*quiet;
+    var pixels = Enumerable.Repeat((byte)255,width*height).ToArray();
     for (int y=0;y<matrix.Height;y++)
         for(int x=0;x<matrix.Width;x++)
-            pixels[y*matrix.Width+x]=matrix[x,y] ? (byte)0 : (byte)255;
-    var result = reader.ScanFrame(new(matrix.Width,matrix.Height,pixels));
+            pixels[(y+quiet)*width+x+quiet]=matrix[x,y] ? (byte)0 : (byte)255;
+    var result = reader.ScanFrame(new(width,height,pixels));
     Check(result?.Value==value && result.Symbology==format.ToString(),$"decode {format}");
 }
 Check(events==3,"three events");
@@ -57,7 +59,22 @@ Check(reader.SubmitText("ABC").Value=="ABC" && events==4,"keyboard/serial text")
 reader.Dispose();
 try { reader.SubmitText("ABC"); throw new Exception("Accepted after dispose"); }
 catch (ObjectDisposedException) { }
-Console.WriteLine("PASS F21.4.8.1 barcode reader / GS1");
+
+var framer = new SerialFrameBuffer();
+var frames = new List<byte[]>();
+int overflows = 0;
+framer.Append(new byte[] {65,29,66,13},frames.Add,()=>overflows++);
+framer.Append(new byte[] {10,67,13,68},frames.Add,()=>overflows++);
+framer.Flush(frames.Add);
+Check(frames.Count == 3 && frames[0].SequenceEqual(new byte[] {65,29,66}) &&
+    frames[1].SequenceEqual(new byte[] {67}) && frames[2].SequenceEqual(new byte[] {68}),"serial CRLF and GS");
+framer.Append(new byte[SerialFrameDecoder.MaximumBytes+1],frames.Add,()=>overflows++);
+framer.Append(new byte[] {13,69,10},frames.Add,()=>overflows++);
+Check(overflows == 1 && frames.Count == 4 && frames[3].SequenceEqual(new byte[] {69}),"serial overflow recovery");
+var base64 = Convert.ToBase64String(System.Text.Encoding.Latin1.GetBytes("]C110A\u001d21B"));
+Check(SerialFrameDecoder.DecodeBase64(base64).GetAiValue("21")=="B","lossless GS transport");
+Check(SerialFrameDecoder.DecodeBase64(Convert.ToBase64String(new byte[]{233})).Value=="é","Latin1 preserved");
+Console.WriteLine("PASS F21.4.8.1 barcode reader / GS1 / serial framing");
 
 sealed class EmptySource : IBarcodeFrameSource
 {

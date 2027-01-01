@@ -25,7 +25,8 @@ Baseline 0.31.0: F18.1, F19 and F20.1 integrated with functional CI passing. Exe
 | F21.4.6 | [Form scaffolding and code generation](F21.4.6-Scaffolding.md) | Validated; 14 suites, 46/46 jobs passed in PR #54 |
 | F21.4.7 | [Reporting, UI security and responsive controls](F21.4.7-Reporting-Field-Policy-Responsive.md) | Implemented; CI validation pending |
 | F21.4.8 | Optional integration work | In progress |
-| F21.4.8.1 | [Barcode Reader and GS1](F21.4.8.1-Barcode-Reader.md) | Reader and GS1 implementation; CI and native camera integration pending |
+| F21.4.8.1 | [Barcode Reader and GS1](F21.4.8.1-Barcode-Reader.md) | Reader, GS1 and DEV-style serial integration; CI and hardware/browser acceptance pending |
+| F21.4.8.2 | Barcode serial transport and device integration | Barcode transport implemented with F21.4.8.1; general device protocols and real hardware acceptance pending |
 | F21.4.9 | Release candidate, regression and compatibility acceptance | Proposed; not started |
 | 1.0.0 | Stable release after acceptance | Planned |
 

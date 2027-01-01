@@ -18,5 +18,7 @@
     <PackageReference Include="Wisej-4" />
     <PackageReference Include="Wisej-4-Barcode" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <EmbeddedResource Include="../Passero.Framework.NT.Barcode/Browser/serial-core.js" LogicalName="Passero.Serial.Core.js" />
+    <EmbeddedResource Include="serial-wisej.js" LogicalName="Passero.Serial.Wisej.js" />
   </ItemGroup>
 </Project>

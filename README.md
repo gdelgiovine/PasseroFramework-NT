@@ -8,7 +8,9 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 Optional reader modules: native Wisej.NET 4.1 BarcodeReader bridge and
 WinForms-NT managed image/frame decoder, keyboard-wedge input and GS1/AIM
-interpretation. No changes to the three default distributions or Core.
+interpretation. DEV-style client Web Serial scanner, desktop System.IO.Ports
+and a shared WebAssembly JS interop transport. No changes to the three
+default distributions or Core.
 WinForms-NT camera acquisition providers remain host-owned; no hardware
 or browser certification. [Reader guide](docs/F21.4.8.1-Barcode-Reader.md).
 CI validation pending.

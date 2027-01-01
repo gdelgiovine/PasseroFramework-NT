@@ -100,6 +100,21 @@ public sealed class BarcodeReader : Component
             Options = new DecodingOptions { TryHarder = true }
         };
         var result = decoder.Decode(frame.Gray8,frame.Width,frame.Height,RGBLuminanceSource.BitmapFormat.Gray8);
+        // A flat, axis-aligned DataMatrix can fail detector edge localization even
+        // though its modules are readable. The pure-symbol fallback is limited to
+        // DataMatrix, with ZXing's normal error-correction checks.
+        if (result is null)
+        {
+            decoder = new BarcodeReaderGeneric
+            {
+                Options = new DecodingOptions
+                {
+                    PureBarcode = true,
+                    PossibleFormats = new List<BarcodeFormat> { BarcodeFormat.DATA_MATRIX }
+                }
+            };
+            result = decoder.Decode(frame.Gray8,frame.Width,frame.Height,RGBLuminanceSource.BitmapFormat.Gray8);
+        }
         if (result is null || string.IsNullOrEmpty(result.Text)) return null;
         string? aim = null;
         if (result.ResultMetadata is not null &&

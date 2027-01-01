@@ -1,11 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <Description>Optional WinForms-NT barcode reader (managed image decoding).</Description>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Passero.Framework.NT.Barcode/Passero.Framework.NT.Barcode.csproj" />
     <PackageReference Include="IceTeaGroup.WinForms-NT" />
     <PackageReference Include="ZXing.Net" />
+    <PackageReference Include="System.IO.Ports" />
   </ItemGroup>
 </Project>

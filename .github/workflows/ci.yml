@@ -17,6 +17,8 @@ jobs:
           scope: ci
       - run: dotnet build PasseroFramework-NT.slnx -c Release
       - run: dotnet run --project tests/Passero.Framework.NT.Tests -c Release --no-build
+      - name: Serial browser transport unit tests
+        run: node --test tests/serial/serial-core.test.cjs
       - name: F21.4.8.1 Barcode Reader and GS1
         run: dotnet run --project tests/Passero.Framework.NT.Barcode.Tests -c Release --no-build
       - run: dotnet run --project tests/Passero.Framework.NT.Tests -c Release --no-build -- --reflection-accessors
@@ -43,6 +45,8 @@ jobs:
           scope: ci
       - run: dotnet build PasseroFramework-NT.slnx -c Release
       - run: dotnet run --project tests/Passero.Framework.NT.Tests -c Release --no-build
+      - name: Serial browser transport unit tests
+        run: node --test tests/serial/serial-core.test.cjs
       - name: F21.4.8.1 Barcode Reader and GS1
         run: dotnet run --project tests/Passero.Framework.NT.Barcode.Tests -c Release --no-build
       - run: dotnet run --project tests/Passero.Framework.NT.Tests -c Release --no-build -- --reflection-accessors
@@ -79,6 +83,8 @@ jobs:
           scope: ci
       - run: dotnet build PasseroFramework-NT.slnx -c Release
       - run: dotnet run --project tests/Passero.Framework.NT.Tests -c Release --no-build
+      - name: Serial browser transport unit tests
+        run: node --test tests/serial/serial-core.test.cjs
       - name: F21.4.8.1 Barcode Reader and GS1
         run: dotnet run --project tests/Passero.Framework.NT.Barcode.Tests -c Release --no-build
       - run: dotnet run --project tests/Passero.Framework.NT.Tests -c Release --no-build -- --reflection-accessors
