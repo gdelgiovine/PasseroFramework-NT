@@ -17,6 +17,10 @@ jobs:
           scope: ci
       - run: dotnet build PasseroFramework-NT.slnx -c Release
       - run: dotnet run --project tests/Passero.Framework.NT.Tests -c Release --no-build
+      - name: Serial browser transport unit tests
+        run: node --test tests/serial/serial-core.test.cjs
+      - name: F21.4.8.1 Barcode Reader and GS1
+        run: dotnet run --project tests/Passero.Framework.NT.Barcode.Tests -c Release --no-build
       - run: dotnet run --project tests/Passero.Framework.NT.Tests -c Release --no-build -- --reflection-accessors
       - run: dotnet run --project samples/Passero.Framework.NT.Sample -c Release --no-build
       - run: dotnet run --project samples/Passero.Framework.NT.Sample -c Release --no-build -- --ef
@@ -41,6 +45,10 @@ jobs:
           scope: ci
       - run: dotnet build PasseroFramework-NT.slnx -c Release
       - run: dotnet run --project tests/Passero.Framework.NT.Tests -c Release --no-build
+      - name: Serial browser transport unit tests
+        run: node --test tests/serial/serial-core.test.cjs
+      - name: F21.4.8.1 Barcode Reader and GS1
+        run: dotnet run --project tests/Passero.Framework.NT.Barcode.Tests -c Release --no-build
       - run: dotnet run --project tests/Passero.Framework.NT.Tests -c Release --no-build -- --reflection-accessors
       - run: dotnet run --project samples/Passero.Framework.NT.Sample -c Release --no-build
       - run: dotnet run --project samples/Passero.Framework.NT.Sample -c Release --no-build -- --ef
@@ -64,6 +72,8 @@ jobs:
         run: dotnet build samples/Passero.Framework.NT.Pubs.Wisej -c Release -f net10.0-windows -p:PasseroWisejDesigner=true
       - name: Wisej F17 Windows designer target build
         run: dotnet build tests/Passero.Framework.NT.Wisej.RuntimeSmoke -c Release -f net10.0-windows -p:PasseroWisejDesigner=true
+      - name: Wisej Barcode Reader Windows designer target build
+        run: dotnet build src/Passero.Framework.NT.Barcode.Wisej -c Release -f net10.0-windows -p:PasseroWisejDesigner=true
   macos:
     runs-on: macos-latest
     steps:
@@ -73,6 +83,10 @@ jobs:
           scope: ci
       - run: dotnet build PasseroFramework-NT.slnx -c Release
       - run: dotnet run --project tests/Passero.Framework.NT.Tests -c Release --no-build
+      - name: Serial browser transport unit tests
+        run: node --test tests/serial/serial-core.test.cjs
+      - name: F21.4.8.1 Barcode Reader and GS1
+        run: dotnet run --project tests/Passero.Framework.NT.Barcode.Tests -c Release --no-build
       - run: dotnet run --project tests/Passero.Framework.NT.Tests -c Release --no-build -- --reflection-accessors
       - run: dotnet run --project samples/Passero.Framework.NT.Sample -c Release --no-build
       - run: dotnet run --project samples/Passero.Framework.NT.Sample -c Release --no-build -- --ef
