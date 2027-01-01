@@ -88,3 +88,33 @@ test("browser module exposes scan queue and closes selected port", async () => {
         delete globalThis.PasseroSerial;
     }
 });
+
+test("port lease shared between instances, released on close or open failure", async () => {
+    const makePort = () => {
+        let finish;
+        return {opens:0, closes:0, fail:false, getInfo:()=>({usbVendorId:1,usbProductId:2}),
+            async open(){this.opens++; if(this.fail) throw new Error("open failed");},
+            async close(){this.closes++;},
+            readable:{getReader:()=>({read:()=>new Promise(resolve=>{finish=resolve}),
+                cancel:async()=>finish({done:true}),releaseLock(){}})}};
+    };
+    const a=makePort(), b=makePort();
+    const errors=[];
+    const make = port => new SerialScanner({baudRate:9600,idleMs:0},
+        {scan(){},error:e=>errors.push(e),connected(){},disconnected(){}},
+        {addEventListener(){},removeEventListener(){},requestPort:async()=>port});
+    const first=make(a), second=make(a), other=make(b);
+    try {
+        assert.equal(await first.connect(),true);
+        assert.equal(await second.connect(),false);
+        assert.match(errors.at(-1),/reserved/);
+        assert.equal(a.opens,1);
+        assert.equal(await other.connect(),true);
+        await first.disconnect();
+        a.fail=true;
+        assert.equal(await second.connect(),false);
+        a.fail=false;
+        assert.equal(await second.connect(),true);
+        assert.equal(a.opens,3);
+    } finally { await first.dispose(); await second.dispose(); await other.dispose(); }
+});

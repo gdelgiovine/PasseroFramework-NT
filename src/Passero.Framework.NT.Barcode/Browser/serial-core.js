@@ -2,6 +2,10 @@
 (function (root) {
     "use strict";
     const maxFrame = 8192;
+    // Wisej embeds this script once per control. Share only object-identity leases
+    // within the same JS realm; browser permissions and native exclusivity remain authoritative.
+    const leaseKey = Symbol.for("Passero.Serial.PortLeases");
+    const leases = root[leaseKey] ??= new WeakMap();
     class SerialFramer {
         constructor(emit, fail, idleMs = 300) {
             if (!Number.isInteger(idleMs) || idleMs < 0 || idleMs > 5000) throw new RangeError("idleMs");
@@ -64,6 +68,8 @@
                     port = await this.serial.requestPort(Object.keys(filter).length ? {filters:[filter]} : {});
                 }
                 if (this.disposed || this.closing) return false;
+                if (leases.has(port)) throw new Error("Serial port already reserved.");
+                leases.set(port, this);
                 await port.open({baudRate:this.options.baudRate, dataBits:this.options.dataBits ?? 8,
                     stopBits:this.options.stopBits ?? 1, parity:this.options.parity ?? "none",
                     flowControl:this.options.flowControl ?? "none"});
@@ -76,7 +82,11 @@
                 if (this.port === port && this.port) await this.disconnect();
                 if (!this.disposed) this.callbacks.error(String(e?.message || e));
                 return false;
-            } finally { this.opening = false; if (!this.port) this.closing = false; }
+            } finally {
+                if (port && this.port !== port && leases.get(port) === this) leases.delete(port);
+                this.opening = false;
+                if (!this.port) this.closing = false;
+            }
         }
         async readLoop(port) {
             let reader;
@@ -97,6 +107,7 @@
                 try { await port.close(); } catch (e) {
                     if (!this.disposed) this.callbacks.error(String(e?.message || e));
                 }
+                if (leases.get(port) === this) leases.delete(port);
                 if (this.port === port) this.port = null;
                 this.closing = false;
                 if (!this.disposed) this.callbacks.disconnected();

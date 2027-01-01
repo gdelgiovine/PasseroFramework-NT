@@ -30,6 +30,7 @@ CHAPTERS = [
     ("qbe-results", "QBEForm Result Modes and Target Mapping", "docs/F21.3.5-QBE-Result-Modes.md"),
     ("session", "Sessions, dependency injection and authorization", "docs/manual/06-Sessions-and-security.md"),
     ("hybrid", "Hybrid ORM", "docs/F21.3.1-Hybrid-ORM.md"),
+    ("serial-barcode-desktop-rad", "SerialBarcodeReader Desktop RAD", "docs/F21.4.8.8-SerialBarcodeReader-Desktop-RAD.md"),
     ("residual-dev-parity", "Residual DEV utility, control and RAD parity", "docs/F21.4.8.7-Residual-DEV-Parity.md"),
     ("textbox-framed", "TextBoxFramed", "docs/F21.4.8.6-TextBoxFramed.md"),
     ("host-auth", "Host authentication and authorization", "docs/F21.4.8.5-Host-Authentication.md"),
@@ -82,7 +83,7 @@ hr { border: none; border-top: 1px solid #ccd8e2; }
   size: A4;
   margin: 16mm 16mm 17mm;
   @top-left { content: "PASSEROFRAMEWORK-NT  /  DEVELOPER MANUAL"; font: 8pt Arial; color: #61778c; }
-  @bottom-left { content: "0.31.0  |  F21.4.8.7"; font: 8pt Arial; color: #61778c; }
+  @bottom-left { content: "0.31.0  |  F21.4.8.8"; font: 8pt Arial; color: #61778c; }
   @bottom-right { content: counter(page) " / " counter(pages); font: 8pt Arial; color: #61778c; }
 }
 @media print {
