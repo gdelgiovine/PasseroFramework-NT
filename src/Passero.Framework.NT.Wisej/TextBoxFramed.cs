@@ -178,7 +178,7 @@ public class TextBoxFramed : TextBox
         double width = 0;
         try
         {
-            width = Wisej.Base.TextUtils.MeasureText(sample, Font).Width / (double)sample.Length;
+            width = global::Wisej.Base.TextUtils.MeasureText(sample, Font).Width / (double)sample.Length;
         }
         catch (Exception ex) when (ex is PlatformNotSupportedException or InvalidOperationException
             or ArgumentException or System.Runtime.InteropServices.ExternalException)

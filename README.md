@@ -4,11 +4,15 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
-## F21.4.8.6 — TextBoxFramed
+## F21.4.8.6 — TextBoxFramed (0.31.0)
 
 DEV-compatible native text editor with configurable character separators,
 grouping, automatic width, RAD binding and designer metadata for Wisej.NET 4.1
 and WinForms-NT. See [TextBoxFramed](docs/F21.4.8.6-TextBoxFramed.md).
+Both platform binding suites cover native editor properties, designer metadata,
+layout geometry and binding/policy regression. The initial [PR #58 CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53127205467)
+failed at Wisej namespace resolution (CS0234); corrected with `global::Wisej.Base`.
+Fresh CI required. Visual/theme/DPI and interactive designer acceptance remain pending.
 
 ## F21.4.8.5 — Host authentication and authorization (0.31.0)
 
