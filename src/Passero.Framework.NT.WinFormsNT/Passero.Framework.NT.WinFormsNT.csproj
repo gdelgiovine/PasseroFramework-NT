@@ -5,5 +5,6 @@
     <ProjectReference Include="../Passero.Framework.NT.Core/Passero.Framework.NT.Core.csproj" />
     <PackageReference Include="IceTeaGroup.WinForms-NT" />
     <Compile Include="../Shared.UI/*.cs" Link="%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="Passero.Framework.NT.WinFormsNT.BindingTests" />
   </ItemGroup>
 </Project>

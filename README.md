@@ -4,6 +4,12 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.4.8.6 — TextBoxFramed
+
+DEV-compatible native text editor with configurable character separators,
+grouping, automatic width, RAD binding and designer metadata for Wisej.NET 4.1
+and WinForms-NT. See [TextBoxFramed](docs/F21.4.8.6-TextBoxFramed.md).
+
 ## F21.4.8.5 — Host authentication and authorization (0.31.0)
 
 DEV-first port of local authentication, JSON identities and ACLs with deny precedence,

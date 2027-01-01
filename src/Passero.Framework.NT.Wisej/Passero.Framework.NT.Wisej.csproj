@@ -16,6 +16,7 @@
     <ProjectReference Include="../Passero.Framework.NT.Core/Passero.Framework.NT.Core.csproj" />
     <PackageReference Include="Wisej-4" />
     <Compile Include="../Shared.UI/*.cs" Link="%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="Passero.Framework.NT.Wisej.BindingTests" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 </Project>

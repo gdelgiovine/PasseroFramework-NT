@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using Passero.Framework.NT;
@@ -36,6 +38,77 @@ var navigatorProps = TypeDescriptor.GetProperties(typeof(DataNavigatorBar));
 Check(navigatorProps[nameof(DataNavigatorBar.Navigator)] is { IsBrowsable: false, SerializationVisibility: DesignerSerializationVisibility.Hidden }, "runtime navigator must not serialize");
 Check(qbeProps[nameof(QBEForm<Row>.AcceptedSelection)] is { IsBrowsable: false, SerializationVisibility: DesignerSerializationVisibility.Hidden }, "runtime selection must not serialize");
 Console.WriteLine("PASS QBE/QBEReport and navigator designer serialization metadata");
+
+RunTextBoxFramedTests();
+static void RunTextBoxFramedTests()
+{
+    using var framed = new TextBoxFramed();
+    var props = TypeDescriptor.GetProperties(framed);
+    Check(TypeDescriptor.GetAttributes(framed)[typeof(DefaultBindingPropertyAttribute)] is DefaultBindingPropertyAttribute { Name: "Text" },
+        "framed Text binding metadata");
+    Check(Equals(TypeDescriptor.GetAttributes(framed)[typeof(ToolboxItemAttribute)], ToolboxItemAttribute.Default), "framed toolbox");
+    foreach (var (name, value) in new (string, object)[]
+    {
+        (nameof(framed.MaxLength), 10), (nameof(framed.VerticalLineHeight), 100),
+        (nameof(framed.PenColor), Color.LightGray), (nameof(framed.PenSize), 1f),
+        (nameof(framed.PenStyle), DashStyle.Solid), (nameof(framed.VerticalLineStep), 1),
+        (nameof(framed.AutoFitWidth), true)
+    })
+    {
+        Check(props[name]!.Attributes[typeof(DefaultValueAttribute)] is DefaultValueAttribute attr && Equals(attr.Value, value),
+            $"framed designer default {name}");
+        Check(Equals(props[name]!.GetValue(framed), value), $"framed runtime default {name}");
+    }
+    Reject<ArgumentOutOfRangeException>(() => framed.MaxLength = 0);
+    Reject<ArgumentOutOfRangeException>(() => framed.VerticalLineHeight = 101);
+    Reject<ArgumentOutOfRangeException>(() => framed.VerticalLineHeight = -1);
+    Reject<ArgumentOutOfRangeException>(() => framed.VerticalLineStep = 0);
+    Reject<ArgumentOutOfRangeException>(() => framed.PenSize = 0);
+    Reject<ArgumentOutOfRangeException>(() => framed.PenSize = float.NaN);
+    Reject<ArgumentOutOfRangeException>(() => framed.PenStyle = DashStyle.Custom);
+    int initial = framed.Width;
+    framed.MaxLength = 20;
+    Check(framed.Width > initial, "framed automatic width");
+    int beforeRefresh = framed.Width;
+    framed.RefreshFrameLayout();
+    framed.RefreshFrameLayout();
+    Check(framed.Width == beforeRefresh, "framed layout idempotent");
+    var originalFont = framed.Font;
+    using (var larger = new Font(originalFont.FontFamily, originalFont.Size * 2))
+    {
+        framed.Font = larger;
+        Check(framed.Width > beforeRefresh, "framed width updated on font change");
+        framed.Font = originalFont;
+        Check(framed.Width == beforeRefresh, "framed width restored on font change");
+    }
+    framed.AutoFitWidth = false;
+    framed.Width = 200;
+    framed.MaxLength = 40;
+    Check(framed.Width == 200, "framed manual width");
+    framed.Text = "ABC";
+    framed.ReadOnly = true;
+    Check(framed.Text == "ABC" && framed.ReadOnly, "framed native editor");
+    framed.TextAlign = HorizontalAlignment.Center;
+    framed.VerticalLineHeight = 0;
+
+    static FrameSeparator[] Lines(FrameAlignment align, int height = 50, int length = 4, double right = 84) =>
+        TextBoxFrameGeometry.Separators(length, 2, height, 10, 4, right, 0, 20, align).ToArray();
+    var left = Lines(FrameAlignment.Left);
+    Check(left.Select(x => x.X).SequenceEqual(new float[] { 4, 14, 24, 34, 44 }), "framed left positions");
+    Check(left.Select(x => x.Major).SequenceEqual(new[] { true, false, true, false, true }), "framed group positions");
+    Check(left.All(x => x.Top == 10 && x.Bottom == 20), "framed relative height");
+    Check(Lines(FrameAlignment.Right).Select(x => x.X).SequenceEqual(new float[] { 84, 74, 64, 54, 44 }), "framed right positions");
+    Check(Lines(FrameAlignment.Center).Select(x => x.X).SequenceEqual(new float[] { 24, 34, 44, 54, 64 }), "framed centered positions");
+    Check(Lines(FrameAlignment.Left, 0).Length == 0, "framed hidden separators");
+    Check(Lines(FrameAlignment.Center, length: int.MaxValue).Length <= 9, "framed bounded large length");
+    Check(Lines(FrameAlignment.Left, right: 24).Length == 3, "framed clipped positions");
+    Check(TextBoxFrameGeometry.FitWidth(int.MaxValue, 10, 3, 3) == 32767, "framed width bounded");
+#if WISEJ
+    Check(framed.ToolSlotWidth == 40, "framed DEV tool reservation");
+    Reject<ArgumentOutOfRangeException>(() => framed.ToolSlotWidth = -1);
+#endif
+    Console.WriteLine("PASS F21.4.8.6 TextBoxFramed geometry, metadata and editor");
+}
 
 await RunLookupTests();
 static async Task RunLookupTests()
@@ -84,7 +157,7 @@ static async Task RunRadBindingTests()
     using var source = new BindingSource();
     using var validation = new ValidationAdapter<Row>(vm);
     using var panel = new Panel();
-    using var name = new TextBox { Tag = "passero:Name" };
+    using var name = new TextBoxFramed { Tag = "passero:Name" };
     using var id = new TextBox();
     panel.Controls.Add(name);
     panel.Controls.Add(id);
@@ -126,7 +199,7 @@ static async Task RunPresentationPolicyTests()
     using var component = new ModelComponent();
     var policy = new TestFieldPolicy();
     var binding = component.Attach(vm, validation, policy);
-    using var name = new TextBox();
+    using var name = new TextBoxFramed();
     using var id = new TextBox();
     binding.BindText(name, nameof(Row.Name));
     binding.BindText(id, nameof(Row.Id));
