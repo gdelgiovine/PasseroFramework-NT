@@ -4,6 +4,16 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.4.8.6 — TextBoxFramed (0.31.0)
+
+DEV-compatible native text editor with configurable character separators,
+grouping, automatic width, RAD binding and designer metadata for Wisej.NET 4.1
+and WinForms-NT. See [TextBoxFramed](docs/F21.4.8.6-TextBoxFramed.md).
+Both platform binding suites cover native editor properties, designer metadata,
+layout geometry and binding/policy regression. The initial [PR #58 CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53127205467)
+failed at Wisej namespace resolution (CS0234); corrected with `global::Wisej.Base`.
+The subsequent [run 53128761943](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53128761943) passed the TextBoxFramed and F09 markers but hung in the WinForms-NT binding smoke; the console fixture now uses the F18 headless owner-thread pump, explicit progress markers and bounded execution (5-minute fixture / 10-minute CI step timeout on all three platforms). Validated at `80daae0`: [PR #58 quality gate](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53135015882) completed successfully; 30/30 jobs inspected, including full builds and Wisej/WinForms-NT binding/navigator smoke on Linux, Windows and macOS. Linux logs confirm F10 cancellation completes, F10.1 follow-up passes and the owner-thread message pump passes. Visual/theme/DPI and interactive designer acceptance remain pending.
+
 ## F21.4.8.5 — Host authentication and authorization (0.31.0)
 
 DEV-first port of local authentication, JSON identities and ACLs with deny precedence,
