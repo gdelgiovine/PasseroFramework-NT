@@ -12,7 +12,7 @@ ASP.NET Core cookies, JWT and OIDC, separate REST and Wisej JWT URL flows,
 optional Wisej.NET / WinForms-NT login and administration forms. F16 still
 enforces explicit row/field grants. Optional modules only, with no change to
 the three default distributions or DEV.
-[Integration guide](docs/F21.4.8.5-Host-Authentication.md). Corrected revision CI pending.
+[Integration guide](docs/F21.4.8.5-Host-Authentication.md). Validated at `1f5cc08`: [PR #57 quality gate](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53123488317) passed (30/30 jobs inspected), including Linux, macOS and Windows builds, Dapper and EF Core local regression (DEV ACL/authentication and signed JWT), optional UI builds, Native AOT/WASM checks, NuGet advisory audit and external package consumers. Fixed transitive Microsoft.Bcl.Cryptography to 10.0.16. External Microsoft/Google login, interactive authentication/admin UI and distributed identity storage are not certified.
 
 ## F21.4.8.1 — Barcode Reader and GS1 (0.31.0)
 

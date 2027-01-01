@@ -27,7 +27,7 @@ Baseline 0.31.0: F18.1, F19 and F20.1 integrated with functional CI passing. Exe
 | F21.4.8 | Optional integration work | In progress |
 | F21.4.8.1 | [Barcode Reader and GS1](F21.4.8.1-Barcode-Reader.md) | Reader, GS1 and DEV-style serial integration; CI and hardware/browser acceptance pending |
 | F21.4.8.2 | Barcode serial transport and device integration | Barcode transport implemented with F21.4.8.1; general device protocols and real hardware acceptance pending |
-| F21.4.8.5 | [DEV authentication and authorization port](F21.4.8.5-Host-Authentication.md) | Corrected DEV-first implementation; CI and external provider/UI acceptance pending |
+| F21.4.8.5 | [DEV authentication and authorization port](F21.4.8.5-Host-Authentication.md) | Validated at `1f5cc08` ([PR #57 CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53123488317)); external provider/UI acceptance pending |
 | F21.4.9 | Release candidate, regression and compatibility acceptance | Proposed; not started |
 | 1.0.0 | Stable release after acceptance | Planned |
 
