@@ -4,6 +4,15 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.4.8.1 — Barcode Reader and GS1 (0.31.0)
+
+Optional reader modules: native Wisej.NET 4.1 BarcodeReader bridge and
+WinForms-NT managed image/frame decoder, keyboard-wedge input and GS1/AIM
+interpretation. No changes to the three default distributions or Core.
+WinForms-NT camera acquisition providers remain host-owned; no hardware
+or browser certification. [Reader guide](docs/F21.4.8.1-Barcode-Reader.md).
+CI validation pending.
+
 ## F21.4.7 — Reporting, UI security and responsive controls (0.31.0)
 
 Session-scoped report output and catalog policies, opt-in RAD field presentation
