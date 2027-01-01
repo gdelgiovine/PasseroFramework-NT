@@ -76,6 +76,9 @@ Check(SerialFrameDecoder.DecodeBase64(base64).GetAiValue("21")=="B","lossless GS
 Check(SerialFrameDecoder.DecodeBase64(Convert.ToBase64String(new byte[]{233})).Value=="é","Latin1 preserved");
 Console.WriteLine("PASS F21.4.8.1 barcode reader / GS1 / serial framing");
 
+await SerialRadTests.RunAsync().WaitAsync(TimeSpan.FromSeconds(30));
+Console.WriteLine("PASS F21.4.8.8 serial component metadata / lifecycle / exclusive ports");
+
 sealed class EmptySource : IBarcodeFrameSource
 {
     public ValueTask<BarcodeFrame?> CaptureAsync(CancellationToken cancellationToken) => ValueTask.FromResult<BarcodeFrame?>(null);

@@ -4,6 +4,13 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.4.8.8 — SerialBarcodeReader Desktop RAD (0.31.0)
+
+The optional WinForms-NT serial barcode component supports design-time port and line settings,
+asynchronous connection/event lifecycle and process-wide exclusive port reservations. The Wisej/browser
+transport retains Web Serial security and adds same-page port-object reservations.
+[Desktop RAD guide](docs/F21.4.8.8-SerialBarcodeReader-Desktop-RAD.md).
+
 ## F21.4.8.7 — Residual DEV parity (0.31.0)
 
 Differential audit against the unchanged DEV source inventory and post-PR #58 NT.
