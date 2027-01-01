@@ -4,6 +4,14 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.4.8.5 — Host authentication and authorization (0.31.0)
+
+Optional immutable host identity, user/role/group permissions, tenant scopes,
+explicit repository grants, absolute expiry and revocation. Named ASP.NET Core
+scheme adapter and scoped Wisej.NET / WinForms-NT edit sessions. No credential
+storage, token issuer, new mandatory dependency or default distribution change.
+[Integration guide](docs/F21.4.8.5-Host-Authentication.md). CI validation pending.
+
 ## F21.4.8.1 — Barcode Reader and GS1 (0.31.0)
 
 Optional reader modules: native Wisej.NET 4.1 BarcodeReader bridge and

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Optional host identity, permission and revocable authorization integration.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="../Passero.Framework.NT.Core/Passero.Framework.NT.Core.csproj" /></ItemGroup>
+</Project>
