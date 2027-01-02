@@ -1,13 +1,13 @@
 # Published developer manual
 
 **Version:** 0.31.0
-**Source revision:** [`a4dcf7ca67bda624c1a27f7447e0e190cad49780`](https://github.com/gdelgiovine/PasseroFramework-NT/commit/a4dcf7ca67bda624c1a27f7447e0e190cad49780)
-**Verified artifact:** [Actions run 53328079471](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53328079471)
+**Source revision:** [`aaba838b0f238a915135298edf51dd7e2697d971`](https://github.com/gdelgiovine/PasseroFramework-NT/commit/aaba838b0f238a915135298edf51dd7e2697d971)
+**Verified artifact:** [Actions run 53333897647](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53333897647)
 
 | Format | Download | Bytes | SHA-256 |
 | --- | --- | ---: | --- |
-| MD | [PasseroFramework-NT_0.31.0_Developer_Manual.md](PasseroFramework-NT_0.31.0_Developer_Manual.md) | 997213 | `26386d44bccd4fc580d06317715c758e96326a16550ff8a8b87535d6131ae223` |
-| PDF | [PasseroFramework-NT_0.31.0_Developer_Manual.pdf](PasseroFramework-NT_0.31.0_Developer_Manual.pdf) | 5944510 | `86565b1bc9412a1ea664e87262192ad5fe0a571e464340f555c39bca0f7d0275` |
-| CHM | [PasseroFramework-NT_0.31.0_Developer_Manual.chm](PasseroFramework-NT_0.31.0_Developer_Manual.chm) | 515043 | `98a9c9837e8d51c6ec6cb48c3390b55b99664ab5b7f0629b4d2dc78d6fba33b7` |
+| MD | [PasseroFramework-NT_0.31.0_Developer_Manual.md](PasseroFramework-NT_0.31.0_Developer_Manual.md) | 998117 | `3b3a6c25e299a34882fef0927cc437caf9a346be4b37544fc21176aeeda23372` |
+| PDF | [PasseroFramework-NT_0.31.0_Developer_Manual.pdf](PasseroFramework-NT_0.31.0_Developer_Manual.pdf) | 5949663 | `7cedce9fa85036518c83575ff8e37ae00093d932f492ac8e851313735ad61a14` |
+| CHM | [PasseroFramework-NT_0.31.0_Developer_Manual.chm](PasseroFramework-NT_0.31.0_Developer_Manual.chm) | 515711 | `223491b25da2cf1167a3aea26d2c9edfacd2151607d62e53ba3e52e5791a4237` |
 
 Generated from the successful main-branch documentation artifact; the editable source chapters are indexed in [Documentation.md](Documentation.md).
