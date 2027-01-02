@@ -30,7 +30,8 @@ services.AddPasseroSession(
 await using var scope = provider.CreateAsyncScope();
 var session = scope.ServiceProvider.GetRequiredService<PasseroSession>();
 var editor = scope.ServiceProvider.GetRequiredService<ViewModel<Customer>>();
-await editor.LoadAsync();
+var loaded = await editor.LoadWithResultAsync(ct: session.LifetimeToken);
+loaded.ThrowIfFailed();
 ```
 
 The example assumes host-provided identity and a registered scoped interceptor.

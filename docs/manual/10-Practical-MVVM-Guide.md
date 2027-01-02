@@ -143,7 +143,7 @@ IRepositoryFactory factory = engine == OrmEngine.Dapper
     : new EfRepositoryFactory(options);
 
 await using var vm = new ViewModel<Customer>(factory.Create<Customer>());
-await vm.LoadAsync();
+(await vm.LoadWithResultAsync()).ThrowIfFailed();
 ```
 
 The ORM decision belongs to application startup, not to the form. In a real application, obtain the connection string from protected configuration.
@@ -158,7 +158,8 @@ The ORM decision belongs to application startup, not to the form. In a real appl
 | Position | Zero-based position; -1 when no row is selected or during New. |
 | IsDirty | There are pending changes. |
 | HasErrors | The current Model has validation errors. |
-| LastOutcome | Actual outcome of the last operation. |
+| LastExecutionResult | Last completed transition snapshot (initially null). Prefer the returned result for each call. |
+| LastOutcome | Legacy outcome of the last operation. |
 
 The collection of originals is independent of the current edit buffer. In ordinary mode, do not edit the detached ModelItems or ModelItemsShadow snapshots as a way to persist data. Use ModelItem and the commands. Think of the list as a photograph of the confirmed records; ModelItem is the worksheet on your desk.
 
@@ -175,8 +176,10 @@ vm.ModelItem.Name = "Ada Rossi";
 vm.ModelItem.City = "Teramo";
 vm.NotifyEdited();
 
-await vm.SaveAsync();
-Console.WriteLine(vm.LastOutcome);
+ExecutionResult save = await vm.SaveWithResultAsync();
+Console.WriteLine(save.ResultMessage);
+if (save.RequiresReconciliation) return; // Verify and reconcile before another write.
+if (!save.Success || !save.IsCommitted) return;
 ```
 
 AddNew creates a new instance; it does not insert a database row. NotifyEdited tells the ViewModel that properties have changed, even for an ordinary POCO without notifications. SaveAsync validates and delegates to the repository. Check for OperationOutcome.Committed before continuing.
@@ -207,8 +210,10 @@ Undo discards local changes. It does not execute a reverse UPDATE or restore the
 vm.BeginEdit();
 vm.ModelItem!.City = "Ascoli Piceno";
 vm.NotifyEdited();
-await vm.SaveAsync();
-Console.WriteLine(vm.LastOutcome); // Committed when successful
+ExecutionResult save = await vm.SaveWithResultAsync();
+Console.WriteLine(save.ResultMessage);
+if (save.RequiresReconciliation) return; // Verify and reconcile before another write.
+if (!save.Success || !save.IsCommitted) return;
 ```
 
 When the operation commits, the current record and its shadow reflect the committed values. A bound grid can refresh without editing its displayed rows directly.
@@ -239,7 +244,12 @@ To remove the test customer, ensure the current row is clean and authorized, and
 
 ```csharp
 if (vm.CanExecute(ViewModelCommand.Delete))
-    await vm.DeleteAsync();
+{
+    var deleted = await vm.DeleteWithResultAsync();
+    Console.WriteLine(deleted.ResultMessage);
+    if (deleted.RequiresReconciliation) return;
+    if (!deleted.IsCommitted) return;
+}
 ```
 
 Delete in ordinary editing mode writes to the database. It is not Undo. Only delete disposable test records during this exercise.
@@ -398,7 +408,7 @@ txtCity.DataBindings.Add(
     "Text", editSource, nameof(Customer.City), true,
     DataSourceUpdateMode.OnPropertyChanged);
 
-await vm.LoadAsync();
+(await vm.LoadWithResultAsync()).ThrowIfFailed();
 ```
 
 AddValidatedViewModel creates and owns the edit-buffer adapter; do not install a second BindingAdapter on editSource. CommittedRowsBinding maintains the separate committed rows. DataNavigatorBar already contains the standard CRUD buttons.
@@ -458,9 +468,9 @@ The existing smoke tests check these flows. Run WinForms-NT headlessly with `-- 
 A filter consists of a CLR property, a value and optionally an operator. The repository parameterizes values and selects the provider dialect.
 
 ```csharp
-await vm.LoadAsync(new QuerySpec(
+(await vm.LoadWithResultAsync(new QuerySpec(
     Filters: [new(nameof(Customer.City), "Teramo")],
-    Sorts: [new(nameof(Customer.Id))]));
+    Sorts: [new(nameof(Customer.Id))]))).ThrowIfFailed();
 ```
 
 This loads customers in Teramo ordered by Id. Use a clean editor. QBEForm (Query By Example) lets a user choose fields, operators and values graphically, without writing SQL in the form.
@@ -524,7 +534,10 @@ var child = unit.EnqueueDependent<Salesmaster, Salesdetail>(
     new ForeignKeyBinding(
         nameof(Salesmaster.ord_num), nameof(Salesdetail.ord_num)));
 
-await unit.CommitAsync(ct);
+var commit = await unit.CommitWithResultAsync(ct);
+commit.ThrowIfFailed(); // In this service, the caller handles the exception.
+if (!commit.IsCommitted) throw new InvalidOperationException(commit.ResultMessage);
+if (commit.Warning) Console.WriteLine(commit.ResultMessage);
 return (parent.Values.Single(), child.Values.Single());
 ```
 
@@ -600,7 +613,7 @@ try
     var repository = vm.Repository;
 
     // 1. New buffer, validation and committed publication.
-    await vm.LoadAsync();
+    (await vm.LoadWithResultAsync()).ThrowIfFailed();
     Check(vm.Count == 0 && !vm.HasCurrent, "empty load");
     vm.AddNew();
     Check(vm.AddNewState && vm.Position == -1 && vm.ModelItemShadow is null, "detached New");
@@ -610,8 +623,8 @@ try
     vm.ModelItem.City = "Teramo";
     vm.NotifyEdited();
     Check(!vm.HasErrors, "resolved validation");
-    await vm.SaveAsync();
-    Check(vm.LastOutcome == OperationOutcome.Committed && vm.Count == 1 &&
+    var inserted = await vm.SaveWithResultAsync();
+    Check(inserted.Success && inserted.IsCommitted && vm.Count == 1 &&
         vm.ModelItemShadow!.Name == "Ada" && !vm.IsDirty, "committed insert");
 
     // 2. Atomic Unit of Work with detached results. No implicit editor refresh.
@@ -622,11 +635,11 @@ try
             new(ChangeKind.Insert, new() { Id = 3, Name = "Carla", City = "Teramo" })
         ]);
         Check(!result.IsCommitted, "unpublished unit of work");
-        await unit.CommitAsync();
-        Check(result.IsCommitted && result.Values.Select(c => c.Id).SequenceEqual([2, 3]), "unit committed");
+        var committed = await unit.CommitWithResultAsync();
+        Check(committed.Success && committed.IsCommitted && result.IsCommitted && result.Values.Select(c => c.Id).SequenceEqual([2, 3]), "unit committed");
     }
     Check(vm.Count == 1, "unit of work did not implicitly replace editor");
-    await vm.LoadAsync(new QuerySpec(Sorts: [new(nameof(WalkthroughCustomer.Id))]));
+    (await vm.LoadWithResultAsync(new QuerySpec(Sorts: [new(nameof(WalkthroughCustomer.Id))]))).ThrowIfFailed();
     Check(vm.Count == 3 && vm.ModelItem!.Id == 1, "explicit reload");
 
     // 3. Edit/Undo, then update and atomic changed-column batch.
@@ -639,21 +652,28 @@ try
     vm.BeginEdit();
     vm.ModelItem!.Name = "Ada Rossi";
     vm.NotifyEdited();
-    await vm.SaveAsync();
-    Check(vm.LastOutcome == OperationOutcome.Committed && vm.ModelItemShadow!.Name == "Ada Rossi", "update");
+    var updated = await vm.SaveWithResultAsync();
+    Check(updated.Success && updated.IsCommitted && vm.ModelItemShadow!.Name == "Ada Rossi", "update");
     var second = vm.CreateBatchEdit(1);
     var third = vm.CreateBatchEdit(2);
     second.Item.Name = "Bruno Bianchi";
     third.Item.Name = "Carla Verdi";
-    Check(await vm.SaveBatchAsync([second, third]) == 2, "atomic batch");
+    ExecutionResult<int> batch = await vm.SaveBatchWithResultAsync([second, third]);
+    Check(batch.Success && batch.IsCommitted && batch.HasValue && batch.Value == 2, "atomic batch");
     Check(vm.GetModelItem(1).Name == "Bruno Bianchi" && vm.GetModelItem(2).Name == "Carla Verdi", "batch publication");
 
     // 4. Deterministic keyset paging using explicit generated metadata.
     var firstPage = new QueryBuilder<WalkthroughCustomer>().OrderBy(nameof(WalkthroughCustomer.Id)).Seek(2).Build();
-    var first = await repository.QueryAsync(firstPage);
+    ExecutionResult<IReadOnlyList<WalkthroughCustomer>> firstResult = await repository.QueryWithResultAsync(firstPage);
+    firstResult.ThrowIfFailed();
+    Check(firstResult.HasValue, "first page payload");
+    var first = firstResult.Value!;
     Check(first.Select(c => c.Id).SequenceEqual([1, 2]), "first keyset page");
     var cursor = QueryBuilder<WalkthroughCustomer>.Cursor(first[^1], firstPage, metadata);
-    var next = await repository.QueryAsync(firstPage with { Keyset = cursor });
+    var nextResult = await repository.QueryWithResultAsync(firstPage with { Keyset = cursor });
+    nextResult.ThrowIfFailed();
+    Check(nextResult.HasValue, "next page payload");
+    var next = nextResult.Value!;
     Check(next.Single().Id == 3, "continuation");
 
     // 5. Scoped QBE preview, selection, dirty-state guard and application.
@@ -678,12 +698,25 @@ try
         vm.Count == 1 && vm.ModelItem!.Id == 1, "apply search");
 
     // 6. Delete, preserve the current query, then explicitly reset it.
-    await vm.DeleteAsync();
-    Check(vm.LastOutcome == OperationOutcome.Committed && vm.Count == 0, "delete");
-    await vm.ReloadAsync();
+    var deleted = await vm.DeleteWithResultAsync();
+    Check(deleted.Success && deleted.IsCommitted && vm.Count == 0, "delete");
+    (await vm.ReloadWithResultAsync()).ThrowIfFailed();
     Check(vm.Count == 0, "reload retains query");
-    await vm.LoadAsync(new QuerySpec());
+    (await vm.LoadWithResultAsync(new QuerySpec())).ThrowIfFailed();
     Check(vm.Count == 2 && vm.ModelItems.All(c => c.Id != 1), "reset query");
+    // 7. A no-op is a warning; cancellation is not an empty successful result.
+    var cleanSave = await vm.SaveWithResultAsync();
+    Check(cleanSave.Success && cleanSave.Warning && !cleanSave.IsCommitted, "no-op warning");
+    using var canceled = new CancellationTokenSource();
+    canceled.Cancel();
+    var canceledRead = await repository.QueryWithResultAsync(new QuerySpec(), canceled.Token);
+    Check(canceledRead.Failed && canceledRead.IsCanceled && !canceledRead.HasValue, "canceled read");
+    // A missing original row is a concurrency conflict, not a committed delete.
+    var stale = await repository.ApplyAndReturnWithResultAsync([
+        new(ChangeKind.Delete, new() { Id = 9999, Name = "Missing" })
+    ]);
+    Check(stale.Failed && !stale.IsCommitted && !stale.HasValue &&
+        stale.ErrorKind == ExecutionErrorKind.Concurrency, "stale delete");
     Console.WriteLine($"PASS F21.3 walkthrough ({engine})");
 }
 finally { File.Delete(path); }
@@ -765,13 +798,16 @@ try
 
     IRepositoryFactory factory = engine == OrmEngine.Dapper ? new DapperRepositoryFactory(options) : new EfRepositoryFactory(options);
     var vm = new ViewModel<Customer>(factory.Create<Customer>());
-    await vm.LoadAsync();
+    (await vm.LoadWithResultAsync()).ThrowIfFailed();
     vm.AddNew();
     vm.ModelItem!.Id = 1;
     vm.ModelItem.Name = "Sample customer";
     vm.ModelItem.City = "Teramo";
-    await vm.SaveAsync();
-    await vm.LoadAsync(new QuerySpec(Filters: [new(nameof(Customer.City), "Teramo")]));
+    var saved = await vm.SaveWithResultAsync();
+    saved.ThrowIfFailed();
+    if (!saved.IsCommitted) throw new InvalidOperationException(saved.ResultMessage);
+    if (saved.Warning) Console.WriteLine(saved.ResultMessage);
+    (await vm.LoadWithResultAsync(new QuerySpec(Filters: [new(nameof(Customer.City), "Teramo")]))).ThrowIfFailed();
     Console.WriteLine($"{engine}: {vm.ModelItem?.Name} ({vm.Count} rows)");
 }
 finally { File.Delete(path); }

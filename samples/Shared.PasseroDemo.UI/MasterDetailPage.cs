@@ -168,6 +168,7 @@ internal sealed class MasterDetailPage<TMaster, TDetail> : IDisposable
         if (!Nav.SetActiveViewModel(Master.Vm)) throw new InvalidOperationException("Cannot activate master.");
         Nav.ConfigureAfterDispatch(AfterDispatchAsync);
         Nav.StateChanged += StateChanged;
+        Nav.ActionFinished += Finished;
         Nav.Error += Failed;
         toolbar.ConfigureHostActions(find: () => OpenAuxiliary(owner, false), print: () => OpenAuxiliary(owner, true));
         masterButton.Click += ActivateMaster;
@@ -226,7 +227,14 @@ internal sealed class MasterDetailPage<TMaster, TDetail> : IDisposable
         return ok;
     }
 
-    private void Failed(object? sender, NavigatorErrorEventArgs e) => _status.Text = "Error: " + e.Exception.Message;
+    private void Failed(object? sender, NavigatorErrorEventArgs e)
+        => _status.Text = ExecutionResult.FromException("Navigator", e.Exception).ResultMessage;
+
+    private void Finished(object? sender, NavigatorResult result)
+    {
+        var execution = result.ExecutionResult;
+        if (execution.Failed || execution.Warning) _status.Text = execution.ResultMessage;
+    }
     private void StateChanged(object? sender, EventArgs e) => Update();
 
     private void Update()
@@ -260,9 +268,10 @@ internal sealed class MasterDetailPage<TMaster, TDetail> : IDisposable
 
     public async Task LoadAsync()
     {
-        await Master.Vm.LoadAsync();
-        if (Master.Vm.LastOutcome != OperationOutcome.Succeeded)
-            throw new InvalidOperationException("Master load failed.", Master.Vm.LastOperationError);
+        var result = await Master.Vm.LoadWithResultAsync();
+        result.ThrowIfFailed();
+        if (result.Outcome != OperationOutcome.Succeeded)
+            throw new InvalidOperationException(result.ResultMessage);
         await RefreshScopeAsync(default);
         _ready = true;
         Update();
@@ -293,9 +302,10 @@ internal sealed class MasterDetailPage<TMaster, TDetail> : IDisposable
         try
         {
             committedId = await commit();
-            await Master.Vm.LoadAsync();
-            if (Master.Vm.LastOutcome != OperationOutcome.Succeeded)
-                throw new InvalidOperationException("Order committed; reload failed.", Master.Vm.LastOperationError);
+            var loaded = await Master.Vm.LoadWithResultAsync();
+            loaded.ThrowIfFailed();
+            if (loaded.Outcome != OperationOutcome.Succeeded)
+                throw new InvalidOperationException("Order committed; reload failed.", loaded.Exception);
             int position = Master.Vm.ModelItems.ToList().FindIndex(row => key(row) == committedId);
             if (position < 0) throw new InvalidOperationException("Order committed; generated ID not in loaded rows.");
             Master.Vm.MoveAt(position);
@@ -362,7 +372,7 @@ internal sealed class MasterDetailPage<TMaster, TDetail> : IDisposable
         if (_disposed) return;
         _disposed = true;
         Nav.ConfigureAfterDispatch(null);
-        Nav.StateChanged -= StateChanged; Nav.Error -= Failed;
+        Nav.StateChanged -= StateChanged; Nav.ActionFinished -= Finished; Nav.Error -= Failed;
         _masterButton.Click -= ActivateMaster; _detailButton.Click -= ActivateDetail;
         // Both panes must be unbound before either navigator-owned adapter resets its source.
         Detail.DetachControls(); Master.DetachControls();

@@ -51,6 +51,7 @@ Baseline 0.31.0: F18.1, F19 and F20.1 integrated with functional CI passing. Exe
 | F22.1.7 | Reporting and output authorization | Documented |
 | F22.1.8 | Pubs and PasseroDemo laboratories | Documented |
 | F22.1.9 | Barcode, migration, deployment and integrated API/practical reference | Documented |
+| F22.1.10 | [ExecutionResult adoption and documentation consistency](F21.3.4-Unified-Execution-Result.md) | Result-first application samples and manual; CI validation pending |
 | 1.0.0 | Stable release after acceptance | Planned |
 
 

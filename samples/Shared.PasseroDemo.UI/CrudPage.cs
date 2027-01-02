@@ -43,6 +43,7 @@ internal sealed class CrudPage<T> : IDisposable where T : class, new()
         grid.DataSource = committedSource;
         grid.CellDoubleClick += SelectRow;
         Nav.StateChanged += UpdateFields;
+        Nav.ActionFinished += Finished;
         Nav.Error += Failed;
         toolbar.ConfigureHostActions(find: () => OpenAuxiliary(owner, false), print: () => OpenAuxiliary(owner, true));
         toolbar.RegisterCustomAction("ClearSelection", "Clear selection", grid.ClearSelection);
@@ -98,14 +99,21 @@ internal sealed class CrudPage<T> : IDisposable where T : class, new()
 
     private void Failed(object? sender, NavigatorErrorEventArgs e)
     {
-        if (!_smoking) _status.Text = "Error: " + e.Exception.Message;
+        if (!_smoking) _status.Text = ExecutionResult.FromException("Navigator", e.Exception).ResultMessage;
+    }
+
+    private void Finished(object? sender, NavigatorResult result)
+    {
+        var execution = result.ExecutionResult;
+        if (!_smoking && (execution.Failed || execution.Warning)) _status.Text = execution.ResultMessage;
     }
 
     public async Task LoadAsync()
     {
-        await Vm.LoadAsync();
-        if (Vm.LastOutcome != OperationOutcome.Succeeded)
-            throw new InvalidOperationException("Load failed.", Vm.LastOperationError);
+        var result = await Vm.LoadWithResultAsync();
+        result.ThrowIfFailed();
+        if (result.Outcome != OperationOutcome.Succeeded)
+            throw new InvalidOperationException(result.ResultMessage);
         _ready = true;
         UpdateFields(this, EventArgs.Empty);
     }
@@ -136,8 +144,8 @@ internal sealed class CrudPage<T> : IDisposable where T : class, new()
             && Vm.AddNewState && blank(), "blank New buffer");
         Require(_rows.Revision == Vm.RowsRevision && Vm.Count == count, "committed grid unchanged");
         // New without required fields must not commit.
-        await Nav.ExecuteWithResultAsync(NavigationAction.Save);
-        Require(Vm.Count == count && Vm.AddNewState, "validation");
+        var invalid = (await Nav.ExecuteWithResultAsync(NavigationAction.Save)).ExecutionResult;
+        Require(!invalid.IsCommitted && Vm.Count == count && Vm.AddNewState, "validation");
         fill();
         Require((await Nav.ExecuteWithResultAsync(NavigationAction.Save)).Outcome == OperationOutcome.Committed,
             "insert from controls");
@@ -174,7 +182,7 @@ internal sealed class CrudPage<T> : IDisposable where T : class, new()
         }
         _grid.CellDoubleClick -= SelectRow;
         Nav.StateChanged -= UpdateFields;
-        Nav.Error -= Failed;
+        Nav.ActionFinished -= Finished; Nav.Error -= Failed;
         _binding.EditorPending -= Pending;
         Nav.Dispose();
         _model.Dispose();

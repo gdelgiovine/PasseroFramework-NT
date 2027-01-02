@@ -32,27 +32,34 @@ internal static class ScaffoldStoreSmoke
                 "Scaffold reader authorization");
             return;
         }
-        await nav.ExecuteAsync(NavigationAction.New);
+        (await nav.ExecuteWithResultAsync(NavigationAction.New)).ExecutionResult.ThrowIfFailed();
         Check(vm.AddNewState && id.Text == "" && name.Text == "" && !id.ReadOnly && !name.ReadOnly,
             "Scaffold New blank and key editing");
         id.Text = "F216";
         name.Text = "Generated store";
         Check(nav.HasPendingEditor, "Scaffold pending editor");
-        await nav.ExecuteAsync(NavigationAction.Save);
+        (await nav.ExecuteWithResultAsync(NavigationAction.Save)).ExecutionResult.ThrowIfFailed();
         Check(vm.ModelItem?.stor_id == "F216" && id.ReadOnly && !nav.HasPendingEditor && !vm.IsDirty,
             "Scaffold Save and key protection");
         var repository = StoreRepository.Create(session);
-        Check((await repository.QueryAsync(new(Filters: [new(nameof(Store.stor_id), "F216")]))).Single().stor_name == "Generated store",
+        async Task<IReadOnlyList<Store>> ReadStoreAsync()
+        {
+            var read = await repository.QueryWithResultAsync(new(Filters: [new(nameof(Store.stor_id), "F216")]));
+            read.ThrowIfFailed();
+            Check(read.HasValue, "Scaffold typed query payload");
+            return read.Value!;
+        }
+        Check((await ReadStoreAsync()).Single().stor_name == "Generated store",
             "Scaffold repository roundtrip");
         name.Text = "Discard this";
-        await nav.ExecuteAsync(NavigationAction.Undo);
+        (await nav.ExecuteWithResultAsync(NavigationAction.Undo)).ExecutionResult.ThrowIfFailed();
         Check(name.Text == "Generated store" && !nav.HasPendingEditor, "Scaffold Undo");
         name.Text = "Updated store";
-        await nav.ExecuteAsync(NavigationAction.Save);
-        Check((await repository.QueryAsync(new(Filters: [new(nameof(Store.stor_id), "F216")]))).Single().stor_name == "Updated store",
+        (await nav.ExecuteWithResultAsync(NavigationAction.Save)).ExecutionResult.ThrowIfFailed();
+        Check((await ReadStoreAsync()).Single().stor_name == "Updated store",
             "Scaffold update");
-        await nav.ExecuteAsync(NavigationAction.Delete);
-        Check((await repository.QueryAsync(new(Filters: [new(nameof(Store.stor_id), "F216")]))).Count == 0,
+        (await nav.ExecuteWithResultAsync(NavigationAction.Delete)).ExecutionResult.ThrowIfFailed();
+        Check((await ReadStoreAsync()).Count == 0,
             "Scaffold delete");
     }
 }

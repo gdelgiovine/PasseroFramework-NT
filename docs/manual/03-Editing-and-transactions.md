@@ -21,13 +21,16 @@ This is a conceptual state table: use CanExecute and the actual navigator result
 The following pseudocode illustrates the sequence; actual repository and model initialization is in the executable walkthrough. Always execute and await a command on the owning context.
 
 ```csharp
-await vm.LoadAsync(new QuerySpec(), ct);
+var loaded = await vm.LoadWithResultAsync(new QuerySpec(), ct);
+if (loaded.Failed || loaded.Outcome != OperationOutcome.Succeeded) return;
 vm.AddNew();
 vm.ModelItem!.Name = "Example";
 vm.NotifyEdited();
 vm.ValidateCurrent();
-await vm.SaveAsync(ct);
-// Inspect LastOutcome; a normal return is not proof of commit.
+ExecutionResult saved = await vm.SaveWithResultAsync(ct);
+Console.WriteLine(saved.ResultMessage);
+if (saved.RequiresReconciliation) return; // Verify and reconcile before another write.
+if (!saved.Success || !saved.IsCommitted) return; // Includes no-op warnings.
 ```
 
 AddNew creates a new instance and raises the supported synchronous initialization hook before publication. Set default values in model construction or the trusted new-item hook. A master/detail coordinator can supply the known parent key; do not clone the previous selected row as a default New item. For assigned keys, collect a valid key before Save. For identity keys, wait for the committed result.
@@ -44,13 +47,14 @@ Delete operates against a clean current committed record and original key/token.
 
 Use DataAnnotations and IValidatableObject for portable rules, including multi-field model constraints. Model validation helps users detect problems before attempting I/O; the repository still validates and authorizes independently of the form. A required field, a conversion error, a duplicate database key and a denied operation require different user feedback.
 
-Inspect LastOutcome after commands and use the explicit outcome from DataNavigator dispatch where available. In particular distinguish these situations:
+Inspect the returned ExecutionResult from each operation, or NavigatorResult.ExecutionResult for UI dispatch. LastOutcome remains available for legacy code. In particular distinguish these situations:
 
 | Situation | What remains true | Appropriate application response |
 |---|---|---|
 | Successful Read/Move | Current state published; no write implied | Refresh dependent displays using actual position/revision |
 | Successful committed Save | Database commit known | Display committed values, not the pre-save source |
-| Veto or NoOp | Requested action not performed | Remain in current interaction; do not claim success |
+| NoOp (successful warning) | No write was performed | Remain in current interaction; do not claim a commit |
+| Veto (failure) | Requested action not performed | Remain in current interaction, explain the veto |
 | Validation or ordinary precommit failure | Prior committed state is protected; edits may remain | Explain and permit explicit correction or cancellation |
 | Cooperative cancellation | Requested operation stopped at a supported boundary | Inspect outcome, do not roll back a known commit in memory |
 | Commit outcome unknown or committed result cannot be published | Local editor cannot safely infer persisted state | Block more writes, verify authoritative data and reconcile |
@@ -58,7 +62,7 @@ Inspect LastOutcome after commands and use the explicit outcome from DataNavigat
 
 A transition-request handler may veto synchronously; handlers should be fast and must not recursively dispatch the command. Terminal events reflect the actual terminal outcome, including unsuccessful outcomes. Observe LastObserverError separately; notification failure must not become a duplicate insert. A persistence hook is different from a UI event: it operates on trusted copies and can veto before commit, but is not a way to modify the live UI.
 
-If cancellation or a lost database connection occurs at the commit boundary, subsequent rollback success cannot prove the original commit never happened. ReconcileAsync is an explicit reload/recovery operation and succeeds only when fresh staging completes. A filtered/paged query may not include the affected record, so use a separate authorized authoritative read/business identifier where necessary to determine the result. Never automatically retry an ambiguous insert. Idempotency/business request identifiers, if used, are application/database concerns.
+If cancellation or a lost database connection occurs at the commit boundary, subsequent rollback success cannot prove the original commit never happened. ReconcileWithResultAsync (or legacy ReconcileAsync) is an explicit reload/recovery operation and succeeds only when fresh staging completes. A filtered/paged query may not include the affected record, so use a separate authorized authoritative read/business identifier where necessary to determine the result. Never automatically retry an ambiguous insert. Idempotency/business request identifiers, if used, are application/database concerns.
 
 ## Batch edit of records
 
@@ -90,7 +94,9 @@ Use a Unit of Work when a business action spans multiple typed models, even if t
 await using var uow = factory.CreateUnitOfWork();
 var customer = uow.Enqueue<Customer>([new(ChangeKind.Insert, newCustomer)]);
 var invoice = uow.Enqueue<Invoice>([new(ChangeKind.Insert, newInvoice)]);
-await uow.CommitAsync(ct);
+var commit = await uow.CommitWithResultAsync(ct);
+Console.WriteLine(commit.ResultMessage);
+if (commit.RequiresReconciliation || !commit.Success || !commit.IsCommitted) return;
 var committedCustomer = customer.Values.Single();
 var committedInvoice = invoice.Values.Single();
 ```
@@ -110,7 +116,9 @@ var lines = uow.EnqueueDependent<Order, OrderLine>(
 var allocations = uow.EnqueueDependent<OrderLine, Allocation>(
     lines, 1, [new(ChangeKind.Insert, allocation)],
     new ForeignKeyBinding(nameof(OrderLine.Id), nameof(Allocation.LineId)));
-await uow.CommitAsync(ct);
+var commit = await uow.CommitWithResultAsync(ct);
+Console.WriteLine(commit.ResultMessage);
+if (commit.RequiresReconciliation || !commit.Success || !commit.IsCommitted) return;
 var committed = allocations.Values.Single();
 ```
 

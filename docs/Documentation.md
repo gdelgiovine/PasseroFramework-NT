@@ -79,3 +79,7 @@ The nine consolidated work areas are mapped to the existing export chapters; eve
 | F22.1.9 | [Barcode, migration and deployment](manual/09-Operations.md), [API reference](F21.3-API-reference.md), [practical workbook](manual/10-Practical-MVVM-Guide.md) | O01–O05, L01–L02 |
 
 The full runnable project files and test excerpts link to the immutable merged runtime baseline. Expected outcomes are verified against actual assertions; snippets explicitly marked contextual require the surrounding models/session/host. The docs-only CI exports and validates all three formats and does not repeat the expensive runtime suites for unchanged code. Historical runtime evidence is in [F21.4.9](F21.4.9-Final-Validation.md); manual designer/device/IdP/visual/soak acceptance and full browser AOT remain outside the automated evidence. The generated artifacts will be attached by the existing workflow to the resulting revision, not checked in as binary copies.
+
+## F22.1.10 — ExecutionResult adoption
+
+Use the [result-first recipes and compatibility audit](F21.3.4-Unified-Execution-Result.md#f22110--result-first-application-recipes) for new application code. The executable walkthrough, minimal sample, shared Pubs and PasseroDemo paths use the existing result APIs. Pinned source excerpts from earlier test/feature phases remain historical regression evidence and show legacy throwing contracts intentionally; they are not the preferred new-app pattern. MD/PDF/CHM share the same source chapters.
