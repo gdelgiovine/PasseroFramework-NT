@@ -39,7 +39,12 @@ internal sealed class EntityPage<T> where T : class, new()
         _fields = window.Own(new DirectBindingAdapter<T>(Vm));
         var toolbar = window.Own(new DataNavigatorBar<T>(Vm, _fields.ReadControls, _fields.WriteControls) { Dock = DockStyle.Top, Height = 75 });
         Nav = toolbar.Navigator; Nav.AttachValidation(_validation);
-        Nav.Error += (_, e) => status(e.Exception.Message);
+        Nav.Error += (_, e) => status(ExecutionResult.FromException("Navigator", e.Exception).ResultMessage);
+        Nav.ActionFinished += (_, result) =>
+        {
+            var execution = result.ExecutionResult;
+            if (execution.Failed || execution.Warning) status(execution.ResultMessage);
+        };
         grid.CellDoubleClick += async (_, e) =>
         {
             if (e.RowIndex >= 0) await Nav.SelectPositionAsync(e.RowIndex, _rows.Revision);
@@ -74,8 +79,9 @@ internal sealed class EntityPage<T> where T : class, new()
     public async Task LoadAsync(QuerySpec? query = null)
     {
         if (!Clean) throw new InvalidOperationException("Save or undo pending edits.");
-        await Vm.LoadAsync(query ?? new QuerySpec());
-        if (Vm.LastOutcome != OperationOutcome.Succeeded) throw new InvalidOperationException("Load failed.", Vm.LastOperationError);
+        var result = await Vm.LoadWithResultAsync(query ?? new QuerySpec());
+        result.ThrowIfFailed();
+        if (result.Outcome != OperationOutcome.Succeeded) throw new InvalidOperationException(result.ResultMessage);
         Scope = query;
     }
     public QBEForm<T> CreateQbe() => new(new QbeSession<T>(QbeQuery<T>.ForEntity(fields: _queryFields, fixedQuery: Scope), Vm.Repository, Vm, Nav.FlushEditors, () => !Nav.HasPendingEditor));

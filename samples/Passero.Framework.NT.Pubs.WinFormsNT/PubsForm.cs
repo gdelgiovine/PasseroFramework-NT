@@ -139,7 +139,7 @@ namespace Passero.Framework.NT.Pubs
             if (_reportSmoke is { } exerciseReport) await exerciseReport();
             await _sales.LoadAsync(PubsQueries.ForTitle("BU1032"));
             Require(_sales.Vm.Count == 2, "sale detail");
-            await _publishers.Nav.ExecuteAsync(NavigationAction.New);
+            (await _publishers.Nav.ExecuteWithExecutionResultAsync(NavigationAction.New)).ThrowIfFailed();
             Require(_publishers.Vm.AddNewState && string.IsNullOrEmpty(_publishers.Vm.ModelItem!.pub_id), "blank insert buffer");
             _publishers.Boxes["Publisher ID"].Text = "F190";
             _publishers.Boxes["Name"].Text = "F19 smoke publisher";
@@ -160,7 +160,7 @@ namespace Passero.Framework.NT.Pubs
             Require(_sales.Vm.Count == 1, "UoW sale");
             await using var reader = EditSession.OpenAuthenticated(DemoPolicy.Principal(true), new DemoPolicy(), a => _db.Factory(_engine, a));
             var readVm = reader.Session.CreateViewModel<Publisher>();
-            await readVm.LoadAsync();
+            (await readVm.LoadWithResultAsync()).ThrowIfFailed();
             Require(readVm.Count == 4 && !readVm.CanExecute(ViewModelCommand.AddNew) && !readVm.CanAccess(DataOperation.Delete), "reader policy");
             await LoadAllAsync();
             SetStatus((_reportSmoke is null ? "PASS F19 " : "PASS F19 RDL ") + _engine);

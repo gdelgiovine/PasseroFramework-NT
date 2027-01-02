@@ -14,13 +14,16 @@ try
 
     IRepositoryFactory factory = engine == OrmEngine.Dapper ? new DapperRepositoryFactory(options) : new EfRepositoryFactory(options);
     var vm = new ViewModel<Customer>(factory.Create<Customer>());
-    await vm.LoadAsync();
+    (await vm.LoadWithResultAsync()).ThrowIfFailed();
     vm.AddNew();
     vm.ModelItem!.Id = 1;
     vm.ModelItem.Name = "Sample customer";
     vm.ModelItem.City = "Teramo";
-    await vm.SaveAsync();
-    await vm.LoadAsync(new QuerySpec(Filters: [new(nameof(Customer.City), "Teramo")]));
+    var saved = await vm.SaveWithResultAsync();
+    saved.ThrowIfFailed();
+    if (!saved.IsCommitted) throw new InvalidOperationException(saved.ResultMessage);
+    if (saved.Warning) Console.WriteLine(saved.ResultMessage);
+    (await vm.LoadWithResultAsync(new QuerySpec(Filters: [new(nameof(Customer.City), "Teramo")]))).ThrowIfFailed();
     Console.WriteLine($"{engine}: {vm.ModelItem?.Name} ({vm.Count} rows)");
 }
 finally { File.Delete(path); }

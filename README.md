@@ -6,6 +6,8 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 ## F22.1 — Consolidated developer manual (0.31.0)
 
+For new applications, prefer the existing `ExecutionResult` / `ExecutionResult<T>` APIs. See [result-first recipes](docs/F21.3.4-Unified-Execution-Result.md#f22110--result-first-application-recipes) for warning, cancellation, optimistic concurrency and reconciliation; existing throwing APIs remain supported.
+
 The [developer manual](docs/Documentation.md) includes expanded architecture, API contracts and source-backed recipes across Dapper, EF Core, Hybrid, Pubs/PasseroDemo, Wisej.NET 4.1, WinForms-NT, RAD, security, reporting, barcode, migration and deployment. Start with the [complete practical MVVM workbook](docs/manual/10-Practical-MVVM-Guide.md), consult the [API reference](docs/F21.3-API-reference.md), and follow the [example index](docs/Documentation.md#f221--source-backed-example-index). The existing documentation workflow exports Markdown, PDF and CHM. Runtime, package version, dependencies and the [F21.4.9 acceptance boundaries](docs/F21.4.9-Final-Validation.md) remain unchanged.
 
 Validated at `9f6f754`: [PR #62 docs-only quality gate](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53281910626) passed all six executed jobs (12 intentional skips), including Linux, Windows, macOS, MD/PDF/CHM export, PDF content validation and artifact upload.
@@ -209,6 +211,8 @@ Three complete NuGet distributions: `Passero.Framework.NT` (headless), `Passero.
 The opt-in [Hybrid ORM](docs/F21.3.1-Hybrid-ORM.md) module routes models to Dapper or EF Core inside one PasseroSession and supports an ordered, single-connection/transaction Unit of Work across both engines. Existing ORM assemblies and UI contracts are preserved; PasseroDemo exposes a Hybrid mode. The F21.3.1 baseline validated eight former module packages and mixed-engine tests on SQLite and four server databases. Validated at [`25fd3ed`](https://github.com/gdelgiovine/PasseroFramework-NT/commit/25fd3ed949f6c848db43585f8ad38b7253bd30ac): **13/13 workflows and 85/85 jobs passed**. The previously failing full browser AOT case was excluded from execution by the maintainer, not counted as passed. All five DBMS passed both transaction routing directions; all 30 PasseroDemo UI jobs and 12 LIVE demo jobs passed across standalone and Hybrid modes. See the [validation matrix](docs/F21.3.1-Hybrid-ORM.md#demonstration-and-verification).
 
 **Developer manual and API reference (MD / PDF / CHM):** see [Architecture, application development, PasseroDemo, API catalog and reproducible exports](docs/Documentation.md).
+
+Download the complete manual directly from the repository: [current Markdown, PDF and CHM files](docs/ManualSnapshot.md). Updated automatically after successful main-branch documentation validation.
 
 ## F21.3 — API documentation, examples and migration (0.31.0)
 

@@ -150,8 +150,8 @@ internal static class DemoQueryUi
                 throw new InvalidOperationException("RDL PDF report failed.");
         }
 #endif
-        await vm.LoadAsync(originalQuery);
-        if (vm.LastOutcome != OperationOutcome.Succeeded || vm.Count != originalCount)
+        var reloaded = await vm.LoadWithResultAsync(originalQuery);
+        if (!reloaded.Success || reloaded.Outcome != OperationOutcome.Succeeded || vm.Count != originalCount)
             throw new InvalidOperationException("QBE smoke reload failed.");
     }
 

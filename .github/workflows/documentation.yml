@@ -40,6 +40,8 @@ jobs:
           grep -F 'Catalog coverage' /tmp/passero-manual.txt
           grep -F 'NuGet distribution and migration' /tmp/passero-manual.txt
           grep -F 'Unified Execution Result' /tmp/passero-manual.txt
+          grep -F 'Result-first application recipes' /tmp/passero-manual.txt
+          grep -F 'Reconcile after an uncertain or unpublished commit' /tmp/passero-manual.txt
           grep -F 'QBEForm Result Modes and Target Mapping' /tmp/passero-manual.txt
           grep -F 'CI/CD Optimization and Test Deduplication' /tmp/passero-manual.txt
           grep -F 'IPasseroRepository' /tmp/passero-manual.txt

@@ -44,7 +44,7 @@ BindingList AllowEdit flag is a UI hint, not a security boundary.
 ```csharp
 using var editor = new BindingAdapter<Customer>(vm, formBindingSource);
 using var rows = new CommittedRowsBinding<Customer>(vm, gridBindingSource);
-await vm.LoadAsync();
+(await vm.LoadWithResultAsync()).ThrowIfFailed();
 // Grid is read-only and in ViewModel order (no local sort/filter).
 // In an explicit user-selection handler:
 editor.EndEdit();
@@ -89,9 +89,12 @@ using var fields = new DirectBindingAdapter<Customer>(vm);
 fields.Bind(c => c.Name, value => textName.Text = value,
             () => textName.Text, (c, value) => c.Name = value, "");
 fields.Bind(c => c.Id, value => labelId.Text = value.ToString());
-await vm.LoadAsync();
+(await vm.LoadWithResultAsync()).ThrowIfFailed();
 fields.ReadControls(); // controls -> buffer, then NotifyEdited
-await vm.SaveAsync();
+var saved = await vm.SaveWithResultAsync();
+// Display the safe summary, including warnings; never retry implicitly.
+Console.WriteLine(saved.ResultMessage);
+if (saved.RequiresReconciliation || !saved.Success || !saved.IsCommitted) return;
 ```
 WriteControls copies VM -> controls, including configured empty values with
 no current row, and runs on ModelItem notifications. ReadControls stages all
@@ -115,9 +118,14 @@ navigator.Connect(btnNew, NavigationAction.New);
 navigator.Connect(btnSave, NavigationAction.Save);
 navigator.Connect(btnUndo, NavigationAction.Undo);
 navigator.Connect(btnCancel, NavigationAction.CancelOperation);
-navigator.Error += (_, e) => ShowError(e.Exception);
-navigator.ActionFinished += (_, result) => ShowOutcome(result.Outcome);
-await vm.LoadAsync();
+navigator.ActionFinished += (_, result) =>
+{
+    ExecutionResult execution = result.ExecutionResult;
+    // Host UI callback; show only the safe summary.
+    if (execution.Failed || execution.Warning) Console.WriteLine(execution.ResultMessage);
+    ShowOutcome(execution.Outcome);
+};
+(await vm.LoadWithResultAsync()).ThrowIfFailed();
 ```
 
 Connect automatically updates Enabled for navigation boundaries, busy,
@@ -343,7 +351,7 @@ Use the fixture's models and mappings. The mapping is explicit and edit staging 
 ```csharp
 var repo = new Repository();
 await using var vm = new ViewModel<Sample>(repo);
-await vm.LoadAsync();
+(await vm.LoadWithResultAsync()).ThrowIfFailed();
 Check(vm.Metadata.Member(nameof(Sample.Name)).MaxLength == 12 &&
     !vm.CanEditMember(nameof(Sample.Id)) && vm.CanEditMember(nameof(Sample.Id), true)
     && !vm.CanEditMember(nameof(Sample.Version)), "metadata and key rules");

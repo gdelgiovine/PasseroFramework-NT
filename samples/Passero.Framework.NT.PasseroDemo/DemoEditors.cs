@@ -34,7 +34,10 @@ public sealed class DemoEditors(PasseroSession session)
         var parent = unit.Enqueue<Salesmaster>([new(ChangeKind.Insert, header)]);
         var child = unit.EnqueueDependent<Salesmaster, Salesdetail>(parent, 0,
             [new(ChangeKind.Insert, line)], new ForeignKeyBinding(nameof(Salesmaster.ord_num), nameof(Salesdetail.ord_num)));
-        await unit.CommitAsync(ct);
+        var committed = await unit.CommitWithResultAsync(ct);
+        committed.ThrowIfFailed();
+        if (!committed.IsCommitted) throw new InvalidOperationException(committed.ResultMessage);
+        if (committed.Warning) Console.WriteLine(committed.ResultMessage);
         return (parent.Values.Single(), child.Values.Single());
     }
 

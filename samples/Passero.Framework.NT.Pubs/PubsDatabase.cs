@@ -151,7 +151,10 @@ public static class PubsQueries
         var sale = unit.EnqueueDependent<Title, Sale>(title, 0,
             [new(ChangeKind.Insert, new Sale { stor_id = "6380", ord_num = "DEMO-" + suffix, qty = 2 })],
             new ForeignKeyBinding(nameof(Title.title_id), nameof(Sale.title_id)));
-        await unit.CommitAsync(ct);
+        var committed = await unit.CommitWithResultAsync(ct);
+        committed.ThrowIfFailed();
+        if (!committed.IsCommitted) throw new InvalidOperationException(committed.ResultMessage);
+        if (committed.Warning) Console.WriteLine(committed.ResultMessage);
         if (sale.Values.Single().title_id != title.Values.Single().title_id)
             throw new InvalidOperationException("Dependent title key not committed.");
         return publisher.Values.Single().pub_id;

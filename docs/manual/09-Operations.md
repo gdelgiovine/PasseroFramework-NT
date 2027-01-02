@@ -89,7 +89,7 @@ Async and CancellationToken are operation-control mechanisms, not proof of rollb
 | Symptom | Likely contract to inspect | Appropriate corrective action |
 |---|---|---|
 | New displays previous row | Current editor source shared with grid, stale binding, ignored transition | Separate sources; verify buffer identity and dirty/pending command outcome |
-| Save returns but grid unchanged | Veto, validation, unavailable command, observer failure or failed publication | Inspect NavigatorResult and LastOutcome; differentiate commit from presentation |
+| Save returns but grid unchanged | Veto, validation, unavailable command, observer failure or failed publication | Inspect NavigatorResult.ExecutionResult, Warning, IsCommitted and RequiresReconciliation; differentiate commit from presentation |
 | Save generates duplicate records | Caller retried ambiguous commit or reused queued values | Stop writes; check authoritative result, reconcile, design explicit idempotency |
 | Undo retains invalid input | Control value pending but host flush/discard path not connected | Wire MarkEditorPending and discard callbacks; don't flush on Undo |
 | Wrong detail after master move | Overlapping scope loads, missing awaited synchronization | Guard dirty/busy state; await coordinator refresh and hide stale detail |

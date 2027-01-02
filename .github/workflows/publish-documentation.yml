@@ -1,0 +1,88 @@
+name: Publish developer manual
+on:
+  workflow_run:
+    workflows: ["Passero CI quality gate", "Developer documentation"]
+    types: [completed]
+    branches: [main]
+
+# Separate from the export workflow so PR artifacts cannot write to main.
+permissions: {}
+concurrency:
+  group: passero-publish-documentation-main
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Check that the validated source is still main
+        id: current
+        shell: bash
+        run: |
+          git fetch --no-tags origin refs/heads/main
+          if [[ "$(git rev-parse FETCH_HEAD)" == "$SOURCE_SHA" ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "A newer main revision exists; do not overwrite its documentation."
+          fi
+      - name: Download the validated manual from the triggering run
+        if: steps.current.outputs.publish == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: PasseroFramework-NT-*-Developer-Manual
+          path: ${{ runner.temp }}/verified-manual
+          merge-multiple: false
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+      - name: Verify and synchronize MD, PDF and CHM
+        if: steps.current.outputs.publish == 'true'
+        shell: bash
+        run: |
+          python3 scripts/ci/publish_manual.py \
+            --artifact "$RUNNER_TEMP/verified-manual" \
+            --source-sha "$SOURCE_SHA" --run-id "$RUN_ID" \
+            --repository "$GITHUB_REPOSITORY"
+      - name: Commit changed exports and provenance
+        if: steps.current.outputs.publish == 'true'
+        shell: bash
+        run: |
+          git add -- docs/ManualSnapshot.md docs/PasseroFramework-NT_*_Developer_Manual.{md,pdf,chm}
+          if git diff --cached --quiet; then
+            echo "Published manual unchanged."
+            exit 0
+          fi
+          git fetch --no-tags origin refs/heads/main
+          if [[ "$(git rev-parse FETCH_HEAD)" != "$SOURCE_SHA" ]]; then
+            echo "A newer main revision exists; skip stale publication."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "docs: synchronize verified developer manual from ${SOURCE_SHA:0:12}"
+          # Use the repository GITHUB_TOKEN, not a PAT; no force pushes.
+          # Push events from this token do not recursively start ordinary CI.
+          if ! git push origin HEAD:refs/heads/main; then
+            git fetch --no-tags origin refs/heads/main
+            if [[ "$(git rev-parse FETCH_HEAD)" != "$SOURCE_SHA" ]]; then
+              echo "Main changed during publication; let its own CI publish."
+            else
+              echo "::error::Manual publication push rejected; check main branch protection and token permissions."
+              exit 1
+            fi
+          fi
