@@ -1,6 +1,6 @@
 # PasseroFramework-NT — GitHub Copilot adapter
 
-For Visual Studio or any Copilot client: explicitly open/read root `AGENTS.md`, `docs/DEVELOPMENT-CONTEXT.md` and `docs/HANDOFF.md` at the current revision. Do not assume linked files were loaded automatically. These rules apply regardless of the selected model.
+For Visual Studio or any Copilot client: explicitly open/read root `AGENTS.md`, `docs/AI-DEVELOPMENT-PROTOCOL.md`, `docs/DEVELOPMENT-CONTEXT.md` and `docs/HANDOFF.md` at the current revision. Do not assume linked files were loaded automatically. These rules apply regardless of the selected model.
 
 <!-- BEGIN SHARED POLICY -->
 - Before **every merge**, update the root README.md in the branch being merged. Document the current version, functional changes, architecture/API changes where relevant, actual CI/test results and known limitations. Keep examples and requirements consistent with the code. Never report unexecuted tests as passed.

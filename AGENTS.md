@@ -19,4 +19,4 @@
 
 ## Start here
 
-Read `docs/DEVELOPMENT-CONTEXT.md` and `docs/HANDOFF.md` first; follow their targeted links. `docs/ARCHITECTURE-DECISIONS.md` records stable constraints. The Copilot adapter mirrors the shared policy; maintain both in the same commit (CI checks equality).
+Read `docs/AI-DEVELOPMENT-PROTOCOL.md` for the provider-independent operating workflow, then `docs/DEVELOPMENT-CONTEXT.md` and `docs/HANDOFF.md`; follow their targeted links. `docs/ARCHITECTURE-DECISIONS.md` records stable constraints. The Copilot adapter mirrors the shared policy; maintain both in the same commit (CI checks equality).

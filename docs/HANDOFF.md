@@ -1,6 +1,6 @@
 # Development handoff
 
-Update this file at a meaningful phase boundary or transfer between clients. GitHub's live branch/PR/head/checks supersede any historical status recorded here. Keep this document short; do not copy a chat transcript.
+Follow the [AI development protocol](AI-DEVELOPMENT-PROTOCOL.md). Update this file at a meaningful phase boundary or transfer between clients. GitHub's live branch/PR/head/checks supersede any historical status recorded here. Keep this document short; do not copy a chat transcript.
 
 ## F22.1.11 starting record
 
@@ -9,7 +9,7 @@ Update this file at a meaningful phase boundary or transfer between clients. Git
 - Last verified preceding main [run 53289458059](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53289458059): successful. [PR #63 run](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53288210588): successful quality gate. This is evidence for the preceding phase, not this PR head.
 - Phase branch: `f22.1.11-ai-development-context`. Find current PR by branch and verify exact head; the creating commit cannot contain its own SHA. Scope: repository instructions, portable context, scoped Copilot instructions, reusable prompts, handoff and conservative CI classifier tests. No runtime changes.
 - DEV: historical parity audit [F21.4.9](F21.4.9-Final-Validation.md); no port or edit to DEV in this context-only phase.
-- Local evidence: three focused Python tests passed (policy equality, client metadata, classification); all 47 relative link occurrences in the three context documents resolve against the proposed Git tree. Full-checkout tests remain pending.
+- Local evidence: three focused Python tests passed (policy equality, client metadata, classification); all 55 relative link occurrences in the four context documents resolve against the proposed Git tree. Full-checkout tests remain pending.
 - Pending at creation: current phase PR quality gate and any approved merge; F22.2 is not authorized by this phase. Consult live PR for newer evidence before taking action.
 
 ## Transfer checklist / template

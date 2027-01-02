@@ -18,7 +18,7 @@ class AIContextTests(unittest.TestCase):
         self.assertEqual(policy("AGENTS.md"), policy(".github/copilot-instructions.md"))
 
     def test_context_and_relative_links(self):
-        for name in ("DEVELOPMENT-CONTEXT.md", "HANDOFF.md", "ARCHITECTURE-DECISIONS.md"):
+        for name in ("AI-DEVELOPMENT-PROTOCOL.md", "DEVELOPMENT-CONTEXT.md", "HANDOFF.md", "ARCHITECTURE-DECISIONS.md"):
             path = ROOT / "docs" / name
             body = path.read_text(encoding="utf-8")
             for link in re.findall(r"\]\(([^)]+)\)", body):

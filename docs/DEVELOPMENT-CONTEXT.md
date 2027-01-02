@@ -1,6 +1,6 @@
 # Provider-independent development context
 
-Compact entry for humans and AI assistants (ChatGPT/Codex, Visual Studio GitHub Copilot, other clients/models). GitHub repository `gdelgiovine/PasseroFramework-NT` is the canonical shared state; use source, commits, PRs and CI, not a previous conversation. Read [AGENTS.md](../AGENTS.md), then [handoff](HANDOFF.md) and only the relevant links below.
+Compact entry for humans and AI assistants (ChatGPT/Codex, Visual Studio GitHub Copilot, other clients/models). GitHub repository `gdelgiovine/PasseroFramework-NT` is the canonical shared state; use source, commits, PRs and CI, not a previous conversation. Follow the [AI development protocol](AI-DEVELOPMENT-PROTOCOL.md). Read [AGENTS.md](../AGENTS.md), then [handoff](HANDOFF.md) and only the relevant links below.
 
 ## Baseline and scope
 

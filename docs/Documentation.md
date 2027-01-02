@@ -10,6 +10,7 @@ The [Publish developer manual workflow](../.github/workflows/publish-documentati
 
 ## Development context (maintainers and AI-assisted development)
 
+- [AI development protocol](AI-DEVELOPMENT-PROTOCOL.md) — normative workflow and portable bootstrap prompt for any LLM.
 - [Provider-independent development context](DEVELOPMENT-CONTEXT.md) — common entry for ChatGPT/Codex, Visual Studio Copilot and other clients.
 - [Repository instructions](../AGENTS.md), [architecture decisions](ARCHITECTURE-DECISIONS.md), [handoff](HANDOFF.md) — versioned operational context; consult live PR/CI before proceeding.
 
