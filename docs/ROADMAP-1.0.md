@@ -41,7 +41,7 @@ Baseline 0.31.0: F18.1, F19 and F20.1 integrated with functional CI passing. Exe
 | F21.4.9.7 | Platform and DBMS | Automated pass within documented test scope; UI browser AOT excluded |
 | F21.4.9.8 | NuGet and consumers | Automated pass; license metadata review pending |
 | F21.4.9.9 | Release candidate | 0.31.0 candidate baseline; version/tag/publish not authorized |
-| F22.1 | [Consolidated technical, API and practical MD/PDF/CHM manual](Documentation.md) | Documentation implementation; export CI verification required |
+| F22.1 | [Consolidated technical, API and practical MD/PDF/CHM manual](Documentation.md) | Validated at `9f6f754`: [PR #62 docs-only quality gate](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53281910626) passed all six executed jobs (12 intentional skips), including Linux, Windows, macOS, MD/PDF/CHM export, PDF content validation and artifact upload. |
 | F22.1.1 | Architecture, ownership and extension points | Documented |
 | F22.1.2 | Models, persistence and Hybrid | Documented |
 | F22.1.3 | Editing and transactions | Documented |
