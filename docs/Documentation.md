@@ -4,11 +4,9 @@
 
 ## Download the complete manual
 
-- [PasseroFramework-NT_0.31.0_Developer_Manual.md](PasseroFramework-NT_0.31.0_Developer_Manual.md) — consolidated Markdown, chapter links and generated declaration catalog.
-- [PasseroFramework-NT_0.31.0_Developer_Manual.pdf](PasseroFramework-NT_0.31.0_Developer_Manual.pdf) — printable 260-page PDF with document outline.
-- [PasseroFramework-NT_0.31.0_Developer_Manual.chm](PasseroFramework-NT_0.31.0_Developer_Manual.chm) — compiled Windows HTML Help, topic tree and searchable type/heading index.
+[**Current Markdown, PDF and CHM downloads**](ManualSnapshot.md) — files stored directly in `docs/`, with their source revision, originating Actions run, byte counts and SHA-256 checksums. The versioned filenames are permanent repository files; use the snapshot index for the current export. GitHub may require downloading a large Markdown file, PDF or CHM instead of previewing it.
 
-These repository files are the exact verified exports from source commit `aa2bf2ed7d01be6159a298e32aeca87b019a1351` (F22.1.10), [CI run 53285919144](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53285919144), 46/46 jobs passed. The chapters below remain the editable source of truth. GitHub may require downloading the large Markdown file, PDF or CHM instead of previewing them.
+The [Publish developer manual workflow](../.github/workflows/publish-documentation.yml) automatically synchronizes all three files after a successful quality gate on `main` or a successful standalone documentation dispatch on `main`. PR artifacts remain previews until their changes are accepted. Failed runs, stale source revisions and untrusted branches do not publish. Identical artifacts produce no commit.
 
 ## Contents and reading paths
 
@@ -84,7 +82,7 @@ The nine consolidated work areas are mapped to the existing export chapters; eve
 | F22.1.8 | [Pubs and PasseroDemo](manual/08-PasseroDemo.md) | D01–D04 |
 | F22.1.9 | [Barcode, migration and deployment](manual/09-Operations.md), [API reference](F21.3-API-reference.md), [practical workbook](manual/10-Practical-MVVM-Guide.md) | O01–O05, L01–L02 |
 
-The full runnable project files and test excerpts link to the immutable merged runtime baseline. Expected outcomes are verified against actual assertions; snippets explicitly marked contextual require the surrounding models/session/host. The docs-only CI exports and validates all three formats and does not repeat the expensive runtime suites for unchanged code. Historical runtime evidence is in [F21.4.9](F21.4.9-Final-Validation.md); manual designer/device/IdP/visual/soak acceptance and full browser AOT remain outside the automated evidence. The workflow continues to attach generated artifacts. After a documentation revision passes CI, update the three checked-in manual exports together from that run and record the source SHA here. Keep this explicit publication step separate from the exporter to avoid automatic commit/CI loops.
+The full runnable project files and test excerpts link to the immutable merged runtime baseline. Expected outcomes are verified against actual assertions; snippets explicitly marked contextual require the surrounding models/session/host. The docs-only CI exports and validates all three formats and does not repeat the expensive runtime suites for unchanged code. Historical runtime evidence is in [F21.4.9](F21.4.9-Final-Validation.md); manual designer/device/IdP/visual/soak acceptance and full browser AOT remain outside the automated evidence. The workflow continues to attach generated artifacts. A separate main-only publisher verifies the matching artifact and synchronizes the three repository files and current snapshot index as a single commit. It uses the repository GitHub Actions token (no PAT), never force-pushes, and rejects stale revisions. Branch protection and repository token policy must permit this narrowly scoped publication. If the push is rejected without a newer main revision, the publication job fails visibly.
 
 ## F22.1.10 — ExecutionResult adoption
 

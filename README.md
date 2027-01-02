@@ -212,7 +212,7 @@ The opt-in [Hybrid ORM](docs/F21.3.1-Hybrid-ORM.md) module routes models to Dapp
 
 **Developer manual and API reference (MD / PDF / CHM):** see [Architecture, application development, PasseroDemo, API catalog and reproducible exports](docs/Documentation.md).
 
-Download the complete manual directly from the repository: [Markdown](docs/PasseroFramework-NT_0.31.0_Developer_Manual.md) | [PDF](docs/PasseroFramework-NT_0.31.0_Developer_Manual.pdf) | [CHM](docs/PasseroFramework-NT_0.31.0_Developer_Manual.chm).
+Download the complete manual directly from the repository: [current Markdown, PDF and CHM files](docs/ManualSnapshot.md). Updated automatically after successful main-branch documentation validation.
 
 ## F21.3 — API documentation, examples and migration (0.31.0)
 
