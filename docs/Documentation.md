@@ -2,6 +2,14 @@
 
 **Baseline:** 0.31.0 (F22.1 consolidated edition, runtime freeze at `be945716`), including F21.4.8.8 SerialBarcodeReader Desktop RAD, F21.4.8.7 residual DEV parity, F21.4.8.6 TextBoxFramed, F21.4.8.5 Host authentication and authorization, F21.4.8.1 Barcode Reader and GS1, F21.4.7 Reporting, UI security and responsive controls, F21.4.6 Form scaffolding and code generation, F21.4.5 Library functions and DB schema tools, F21.4.4 Navigator, QBE and UI utilities, F21.4.3 DbLookUp controls, F21.4.2 RAD Binding and Model/DTO Mapping, F21.3.1 Hybrid ORM, F21.3.2 NuGet consolidation, F21.3.3 collection editing, F21.3.4 Unified Execution Result, F21.3.5 QBEForm Result Modes and F21.3.6 CI/CD optimization. The manual is an architecture and application development guide combined with a contract reference and source-generated API catalog. Its Markdown chapters are the source of truth; the same material is exported to a consolidated Markdown, printable bookmarked PDF and compiled HTML Help.
 
+## Download the complete manual
+
+- [PasseroFramework-NT_0.31.0_Developer_Manual.md](PasseroFramework-NT_0.31.0_Developer_Manual.md) — consolidated Markdown, chapter links and generated declaration catalog.
+- [PasseroFramework-NT_0.31.0_Developer_Manual.pdf](PasseroFramework-NT_0.31.0_Developer_Manual.pdf) — printable 260-page PDF with document outline.
+- [PasseroFramework-NT_0.31.0_Developer_Manual.chm](PasseroFramework-NT_0.31.0_Developer_Manual.chm) — compiled Windows HTML Help, topic tree and searchable type/heading index.
+
+These repository files are the exact verified exports from source commit `aa2bf2ed7d01be6159a298e32aeca87b019a1351` (F22.1.10), [CI run 53285919144](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53285919144), 46/46 jobs passed. The chapters below remain the editable source of truth. GitHub may require downloading the large Markdown file, PDF or CHM instead of previewing them.
+
 ## Contents and reading paths
 
 - [Practical MVVM guide from Model to View](manual/10-Practical-MVVM-Guide.md) — ten hands-on lessons for beginners, from a console customer editor to the real PasseroDemo forms.
@@ -46,9 +54,7 @@ Start with the practical MVVM guide for a step-by-step introduction, or Architec
 
 The [Developer documentation workflow](../.github/workflows/documentation.yml) builds from the checked-out revision. Download its artifact from the [CI quality gate runs](https://github.com/gdelgiovine/PasseroFramework-NT/actions/workflows/full-regression.yml), or from the [standalone documentation workflow](https://github.com/gdelgiovine/PasseroFramework-NT/actions/workflows/documentation.yml) when dispatched individually:
 
-- `PasseroFramework-NT_0.31.0_Developer_Manual.md` — consolidated Markdown, chapter links and generated declaration catalog.
-- `PasseroFramework-NT_0.31.0_Developer_Manual.pdf` — printable PDF with detailed contents and document outline.
-- `PasseroFramework-NT_0.31.0_Developer_Manual.chm` — compiled Windows HTML Help, topic tree and searchable type/heading index.
+The three exports are also available directly under [Download the complete manual](#download-the-complete-manual).
 
 Local generation (Ubuntu 24.04, .NET 10 SDK and Google Chrome or Chromium required):
 
@@ -78,7 +84,7 @@ The nine consolidated work areas are mapped to the existing export chapters; eve
 | F22.1.8 | [Pubs and PasseroDemo](manual/08-PasseroDemo.md) | D01–D04 |
 | F22.1.9 | [Barcode, migration and deployment](manual/09-Operations.md), [API reference](F21.3-API-reference.md), [practical workbook](manual/10-Practical-MVVM-Guide.md) | O01–O05, L01–L02 |
 
-The full runnable project files and test excerpts link to the immutable merged runtime baseline. Expected outcomes are verified against actual assertions; snippets explicitly marked contextual require the surrounding models/session/host. The docs-only CI exports and validates all three formats and does not repeat the expensive runtime suites for unchanged code. Historical runtime evidence is in [F21.4.9](F21.4.9-Final-Validation.md); manual designer/device/IdP/visual/soak acceptance and full browser AOT remain outside the automated evidence. The generated artifacts will be attached by the existing workflow to the resulting revision, not checked in as binary copies.
+The full runnable project files and test excerpts link to the immutable merged runtime baseline. Expected outcomes are verified against actual assertions; snippets explicitly marked contextual require the surrounding models/session/host. The docs-only CI exports and validates all three formats and does not repeat the expensive runtime suites for unchanged code. Historical runtime evidence is in [F21.4.9](F21.4.9-Final-Validation.md); manual designer/device/IdP/visual/soak acceptance and full browser AOT remain outside the automated evidence. The workflow continues to attach generated artifacts. After a documentation revision passes CI, update the three checked-in manual exports together from that run and record the source SHA here. Keep this explicit publication step separate from the exporter to avoid automatic commit/CI loops.
 
 ## F22.1.10 — ExecutionResult adoption
 
