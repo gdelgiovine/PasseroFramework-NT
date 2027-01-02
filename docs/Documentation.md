@@ -16,6 +16,8 @@ The [Publish developer manual workflow](../.github/workflows/publish-documentati
 
 ## Contents and reading paths
 
+- [Wisej.NET Visual Studio development and designer configuration](F22.1.12-Wisej-Development-Designer.md) — local profiles, portable-first targets, production/licensing boundaries, manual IDE verification.
+
 - [Practical MVVM guide from Model to View](manual/10-Practical-MVVM-Guide.md) — ten hands-on lessons for beginners, from a console customer editor to the real PasseroDemo forms.
 - [Architecture and design principles](manual/01-Architecture.md)
 - [Quickstart and examples](F21.3-Quickstart.md)

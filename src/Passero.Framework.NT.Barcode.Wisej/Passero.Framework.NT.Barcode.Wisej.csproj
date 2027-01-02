@@ -1,10 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup Condition="'$(BuildingInsideVisualStudio)' == 'true' Or '$(PasseroWisejDesigner)' == 'true'">
+  <PropertyGroup>
+    <EmbeddedResourceUseDependentUponConvention>true</EmbeddedResourceUseDependentUponConvention>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(BuildingInsideVisualStudio)' == 'true' Or '$(PasseroWisejDesigner)' == 'true' Or ('$(OS)' == 'Windows_NT' And '$(DesignTimeBuild)' == 'true') Or '$(TargetFramework)' == 'net10.0-windows'">
     <TargetFramework></TargetFramework>
-    <TargetFrameworks>net10.0-windows;net10.0</TargetFrameworks>
+    <TargetFrameworks>net10.0;net10.0-windows</TargetFrameworks>
   </PropertyGroup>
   <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
     <UseWindowsForms>true</UseWindowsForms>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
     <Using Remove="System.Windows.Forms" />

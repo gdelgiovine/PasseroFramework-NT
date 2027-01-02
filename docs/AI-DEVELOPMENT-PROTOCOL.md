@@ -15,6 +15,10 @@ For feature changes, inspect corresponding source, contracts, runtime behavior a
 
 Preserve three NuGet distributions, .NET target/dependencies as defined in source, Wisej.NET 4.1, WinForms-NT, Dapper/EF Core/Hybrid, supported DBMS, design-time behavior and async/result contracts. Use existing abstractions. Review relevant architecture decisions and scoped instructions. Prefer a small cohesive change with focused tests; ask before changing public APIs, accepted architecture or phase scope.
 
+### Wisej.NET development boundary
+
+For Wisej visual projects, preserve `net10.0;net10.0-windows` (portable first), single portable CLI builds and the Windows designer evaluation/explicit build configuration. Keep the Windows Forms framework dependency restricted to the Windows TFM and use physical designer files. Every local Visual Studio web-host Project profile must set both ASPNETCORE_ENVIRONMENT and DOTNET_ENVIRONMENT to Development on loopback; never force Development in program startup, published configuration or server deployments, and never bypass licensing. Validate MSBuild properties, Windows designer builds, portable CI and actual interactive designer opening separately. See [F22.1.12](F22.1.12-Wisej-Development-Designer.md).
+
 ## 3. Implement and validate
 
 1. Reuse existing code and tests. Add regression cases for the defect or feature, including affected provider/platform variants, cancellation/concurrency/security as applicable. Preserve designer conventions in AGENTS.md. Do not weaken assertions, timeouts, supported configurations or tests to achieve green CI.
