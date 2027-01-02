@@ -119,3 +119,225 @@ Create an application-specific provider fixture for representative tables, inclu
 ## Release discipline
 
 Keep source, documentation and export artifacts on the same immutable revision. The manual's generated declarations come from the checked-out source and preserve links to that revision. The architectural and usage chapters explain the intended contracts; the catalog adds actual declared signatures. Public overloads, supported DBMS behaviors and deployment limitations should be updated when implementation changes, while historical phase documents retain their test records. Do not silently advance the baseline version as part of a documentation-only change.
+
+## F22.1.9 — Device, migration and deployment workbook
+
+### O01 — GS1, AIM and Digital Link
+
+This self-contained body uses the portable Passero.Framework.NT.Barcode namespace (see using directives in the full program). It includes plain Unicode and invalid data, not only happy paths.
+
+[Original source at 0.31.0, lines 6–28](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/tests/Passero.Framework.NT.Barcode.Tests/Program.cs#L6-L28). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+static void Check(bool condition, string message)
+{
+    if (!condition) throw new InvalidOperationException(message);
+}
+
+const string gtin = "09506000134352";
+var raw = "]C101" + gtin + "1727010110LOT123\u001d21SERIAL";
+var scan = BarcodeInterpreter.Decode(raw);
+Check(scan.RawValue == raw && scan.AimPrefix == "]C1" && scan.Gs1Error is null,"AIM / GS1");
+Check(scan.GetAiValue("01") == gtin && scan.GetAiValue("17") == "270101" &&
+      scan.GetAiValue("10") == "LOT123" && scan.GetAiValue("21") == "SERIAL","AI extraction");
+Check(BarcodeInterpreter.Decode("(01)" + gtin + "(10)LOT(21)SN").GetAiValue("21")=="SN","HRI");
+Check(BarcodeInterpreter.Decode("https://example.test/01/"+gtin+"/10/A%2FB?17=270101").GetAiValue("10")=="A/B","Digital Link");
+Check(BarcodeInterpreter.Decode("https://example.test/products/123").ApplicationIdentifiers.Count==0,"ordinary URL");
+Check(BarcodeInterpreter.Decode("café").Value=="café","ordinary Unicode");
+Check(BarcodeInterpreter.Decode("]C101"+gtin+"10Aé21B",legacySeparators:true).GetAiValue("21")=="B","legacy separator");
+Check(BarcodeInterpreter.Decode("]C101123").Gs1Error is not null,"truncated");
+Check(BarcodeInterpreter.Decode("(01)09506000134351").Gs1Error is not null,"check digit");
+Check(BarcodeInterpreter.Decode("(10)A(10)B").Gs1Error is not null,"duplicate");
+Check(BarcodeInterpreter.Decode("(99)A").Gs1Error is not null,"unknown AI");
+Check(BarcodeInterpreter.Decode("(3103)000125").GetAiValue("3103")=="000125","decimal AI");
+Check(BarcodeInterpreter.Decode("]C110A\u001d").Gs1Error is not null,"trailing separator");
+Check(BarcodeInterpreter.Decode("]C110A21B").GetAiValue("10")=="A21B","never guess missing separators");
+```
+
+**Expected outcome:** GS1 application identifiers are extracted, malformed input is detected, ordinary URLs are not misclassified, and missing separators are not guessed.
+
+**Run:** `dotnet run --project tests/Passero.Framework.NT.Barcode.Tests -c Release`.
+
+### O02 — Keyboard text and image acquisition
+
+Use the desktop barcode fixture and ZXing-generated pixel buffers. The wedge path submits text, not a COM-port connection. A camera is not required for this synthetic test.
+
+[Original source at 0.31.0, lines 30–61](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/tests/Passero.Framework.NT.Barcode.Tests/Program.cs#L30-L61). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+using var reader = new Reader();
+int events = 0;
+reader.ScanSuccess += (_, _) => events++;
+foreach (var (format, value) in new[] {(BarcodeFormat.QR_CODE,"Passero QR"),
+    (BarcodeFormat.CODE_128,"PRODUCT-123"),(BarcodeFormat.DATA_MATRIX,"Passero DM")})
+{
+    var matrix = new MultiFormatWriter().encode(value,format,320,format == BarcodeFormat.DATA_MATRIX ? 320 : 160);
+    const int quiet = 16;
+    int width = matrix.Width + 2*quiet, height = matrix.Height + 2*quiet;
+    var pixels = Enumerable.Repeat((byte)255,width*height).ToArray();
+    for (int y=0;y<matrix.Height;y++)
+        for(int x=0;x<matrix.Width;x++)
+            pixels[(y+quiet)*width+x+quiet]=matrix[x,y] ? (byte)0 : (byte)255;
+    var result = reader.ScanFrame(new(width,height,pixels));
+    Check(result?.Value==value && result.Symbology==format.ToString(),$"decode {format}");
+}
+Check(events==3,"three events");
+Check(reader.ScanFrame(new(32,32,Enumerable.Repeat((byte)255,1024).ToArray())) is null,"blank");
+Check(events==3,"blank publishes no success");
+try { reader.ScanFrame(new(10,10,new byte[99])); throw new Exception("Accepted invalid buffer"); }
+catch (ArgumentException) { }
+try { reader.ScanFrame(new(int.MaxValue,2,[])); throw new Exception("Accepted oversized frame"); }
+catch (ArgumentException) { }
+using var cancellation = new CancellationTokenSource();
+cancellation.Cancel();
+try { await reader.CaptureAsync(new EmptySource(),cancellation.Token); throw new Exception("Cancellation ignored"); }
+catch (OperationCanceledException) { }
+Check(await reader.CaptureAsync(new EmptySource()) is null,"no frame");
+Check(reader.SubmitText("ABC").Value=="ABC" && events==4,"keyboard/serial text");
+reader.Dispose();
+try { reader.SubmitText("ABC"); throw new Exception("Accepted after dispose"); }
+catch (ObjectDisposedException) { }
+```
+
+**Expected outcome:** QR, Code 128 and Data Matrix decode; invalid buffers and canceled capture do not publish a successful scan; submitted text is processed separately.
+
+**Run:** `dotnet run --project tests/Passero.Framework.NT.Barcode.Tests -c Release`.
+
+### O03 — Serial framing preserves GS and recovers after overflow
+
+Run the barcode regression; CR/LF delimit scan frames and GS is data inside a frame. Do not strip the group separator when passing barcode strings.
+
+[Original source at 0.31.0, lines 63–80](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/tests/Passero.Framework.NT.Barcode.Tests/Program.cs#L63-L80). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+var framer = new SerialFrameBuffer();
+var frames = new List<byte[]>();
+int overflows = 0;
+framer.Append(new byte[] {65,29,66,13},frames.Add,()=>overflows++);
+framer.Append(new byte[] {10,67,13,68},frames.Add,()=>overflows++);
+framer.Flush(frames.Add);
+Check(frames.Count == 3 && frames[0].SequenceEqual(new byte[] {65,29,66}) &&
+    frames[1].SequenceEqual(new byte[] {67}) && frames[2].SequenceEqual(new byte[] {68}),"serial CRLF and GS");
+framer.Append(new byte[SerialFrameDecoder.MaximumBytes+1],frames.Add,()=>overflows++);
+framer.Append(new byte[] {13,69,10},frames.Add,()=>overflows++);
+Check(overflows == 1 && frames.Count == 4 && frames[3].SequenceEqual(new byte[] {69}),"serial overflow recovery");
+var base64 = Convert.ToBase64String(System.Text.Encoding.Latin1.GetBytes("]C110A\u001d21B"));
+Check(SerialFrameDecoder.DecodeBase64(base64).GetAiValue("21")=="B","lossless GS transport");
+Check(SerialFrameDecoder.DecodeBase64(Convert.ToBase64String(new byte[]{233})).Value=="é","Latin1 preserved");
+Console.WriteLine("PASS F21.4.8.1 barcode reader / GS1 / serial framing");
+
+await SerialRadTests.RunAsync().WaitAsync(TimeSpan.FromSeconds(30));
+Console.WriteLine("PASS F21.4.8.8 serial component metadata / lifecycle / exclusive ports");
+```
+
+**Expected outcome:** The fixture checks CRLF handling, overflow recovery and lossless Latin-1/base64 transport, then invokes the RAD serial tests.
+
+**Run:** `dotnet run --project tests/Passero.Framework.NT.Barcode.Tests -c Release`.
+
+### O04 — Desktop serial component metadata
+
+Use the actual component and test design site. Configure PortName in the PropertyGrid; its dropdown is non-exclusive so a valid manually typed path can be used.
+
+[Original source at 0.31.0, lines 21–43](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/tests/Passero.Framework.NT.Barcode.Tests/SerialRadTests.cs#L21-L43). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+public static async Task RunAsync()
+{
+    using var container = new Container();
+    using var component = new SerialBarcodeReader(container);
+    Check(container.Components[0] == component && !component.IsConnected, "container registration");
+    var props = TypeDescriptor.GetProperties(component);
+    Check(props[nameof(component.PortName)]!.Converter.GetStandardValuesSupported() &&
+        !props[nameof(component.PortName)]!.Converter.GetStandardValuesExclusive(), "port dropdown");
+    Check(TypeDescriptor.GetDefaultProperty(component)?.Name == nameof(component.PortName) &&
+        TypeDescriptor.GetDefaultEvent(component)?.Name == nameof(component.OnBarcodeScanned), "designer defaults");
+    Check(props[nameof(component.IsConnected)]!.IsReadOnly &&
+        props[nameof(component.IsConnected)]!.SerializationVisibility == DesignerSerializationVisibility.Hidden,
+        "runtime state not serialized");
+    Check(component.PortName == "" && component.BaudRate == 9600 && component.DataBits == 8 &&
+        component.Parity == Parity.None && component.StopBits == StopBits.One &&
+        component.Handshake == Handshake.None && component.IdleMilliseconds == 300, "RAD defaults");
+
+    string port = OperatingSystem.IsWindows() ? "COM999" : "/dev/passero-fake-999";
+    string anotherPort = OperatingSystem.IsWindows() ? "COM998" : "/dev/passero-fake-998";
+    using var design = new SerialBarcodeReader(_ => throw new Exception("Designer opened a device"));
+    design.Site = new DesignSite(design);
+    design.PortName = port;
+    await Throws<InvalidOperationException>(() => design.ConnectAsync());
+```
+
+**Expected outcome:** PortName and OnBarcodeScanned are designer defaults, IsConnected is not serialized, and the designer must never open a port.
+
+**Run:** `dotnet run --project tests/Passero.Framework.NT.Barcode.Tests -c Release`.
+
+### O05 — Desktop serial connect, exclusive leases and reconnect
+
+The fixture injects fake adapters to make event ordering deterministic. On real hardware use the public component, actual PortName and device settings; do not copy the fake port factory.
+
+[Original source at 0.31.0, lines 44–84](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/tests/Passero.Framework.NT.Barcode.Tests/SerialRadTests.cs#L44-L84). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+var firstPort = new FakePort();
+SerialScanOptions? captured = null;
+using var first = new SerialBarcodeReader(o => { captured = o; return firstPort; })
+{
+    PortName = port, BaudRate = 19200, DataBits = 7, Parity = Parity.Even,
+    StopBits = StopBits.Two, Handshake = Handshake.XOnXOff, IdleMilliseconds = 0,
+    Utf8 = true, AssumeGs1 = true
+};
+var events = new ConcurrentQueue<string>();
+var scanned = new TaskCompletionSource<BarcodeScan>(TaskCreationOptions.RunContinuationsAsynchronously);
+first.OnConnect += (_, _) => events.Enqueue("connect");
+first.OnBarcodeScanned += (_, e) => { events.Enqueue("scan"); scanned.TrySetResult(e.Scan); };
+first.OnDisconnect += (_, _) => events.Enqueue("disconnect");
+await first.Connect();
+Check(first.IsConnected && captured == new SerialScanOptions(port, 19200, Parity.Even,
+    7, StopBits.Two, Handshake.XOnXOff, 0, true, true), "configuration snapshot");
+var result = await scanned.Task.WaitAsync(TimeSpan.FromSeconds(5));
+Check(result.Value == "(10)LOT" && result.GetAiValue("10") == "LOT", "scan delivered");
+
+int secondOpens = 0;
+var secondPort = new FakePort();
+using var second = new SerialBarcodeReader(_ => { secondOpens++; return secondPort; })
+{ PortName = OperatingSystem.IsWindows() ? port.ToLowerInvariant() : port };
+int contentionErrors = 0;
+second.ScanError += (_, _) => contentionErrors++;
+await Throws<InvalidOperationException>(() => second.ConnectAsync());
+Check(secondOpens == 0 && contentionErrors == 1 && second.LastError is InvalidOperationException,
+    "exclusive port before opening");
+await Throws<InvalidOperationException>(() => first.ConnectAsync());
+
+var otherPort = new FakePort();
+using var other = new SerialBarcodeReader(_ => otherPort) { PortName = anotherPort };
+await other.ConnectAsync();
+Check(other.IsConnected && first.IsConnected, "distinct ports concurrent");
+await first.Disconnect();
+Check(!first.IsConnected && firstPort.Closed && events.SequenceEqual(new[]{"connect","scan","disconnect"}),
+    "event order and release");
+await second.ConnectAsync();
+Check(second.IsConnected && secondOpens == 1, "released port reusable");
+await second.DisconnectAsync();
+await other.DisconnectAsync();
+```
+
+**Expected outcome:** One owner per port, distinct ports may run together, successful disconnect releases the lease, and another instance may connect afterwards.
+
+**Run:** `dotnet run --project tests/Passero.Framework.NT.Barcode.Tests -c Release`.
+
+### Choose barcode transport deliberately
+
+USB keyboard wedge is keyboard input: focus, prefix/suffix and duplicate scan handling belong to the host/application; it does not require opening a serial port. A USB virtual COM or physical serial scanner requires explicit port and framing configuration. Desktop use OS device enumeration and permissions; Wisej uses client Web Serial, not a server COM name. A browser requires a supported secure context, user interaction and permission, plus appropriate cleanup on disconnect/session disposal. Do not bypass these constraints or interpret simulated tests as real hardware acceptance. Read the [barcode phase](../F21.4.8.1-Barcode-Reader.md), [desktop RAD phase](../F21.4.8.8-SerialBarcodeReader-Desktop-RAD.md) and the [pinned Wisej component](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/src/Passero.Framework.NT.Barcode.Wisej/SerialBarcodeReader.cs). Test the browser serial core using `node --test tests/serial/serial-core.test.cjs`.
+
+### Migration and deployment exercise
+
+| Step | Checkpoint |
+| --- | --- |
+| Inventory DEV form and business behavior | Keep a list of model mappings, custom SQL, ViewModel state, event order, controls, reports and authorization; do not change DEV |
+| Select packages | Use only the appropriate 0.31.0 consolidated distribution; do not mix legacy split packages with consolidated assemblies |
+| Migrate model and repository | Validate key, timestamp, computed members, provider dialect and transaction boundaries against fixtures |
+| Migrate code-behind and designer | Keep partial files paired, initialize only static controls in the designer, attach the current session at runtime |
+| Verify authorization and devices | Test tenant separation, external host claims and actual device consent/ownership in the target environment |
+| Package and deploy | Use a clean NuGet-only consumer, real OS/RID and host; protect connection strings and secrets; test backups and rollback rehearsals |
+| Acceptance | Record exact SHA, CI evidence and manual visual/design-time, external IdP, hardware and workload acceptance |
+
+The [deployment audit](../F21.2-Deployment.md) documents trimmed and Native AOT Core consumers, interpreted WinForms-NT browser and the excluded full browser AOT case. Do not mark the latter as passing or infer full ORM/UI AOT from Core. The [final validation report](../F21.4.9-Final-Validation.md) is the authoritative historical gate; F22.1 is documentation consolidation only. It does not publish packages or authorize an RC release.

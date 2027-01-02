@@ -79,3 +79,183 @@ This is why the composition root owns the factory choice: a form need not branch
 - Exercise editor/reader roles, both standalone routes and mixed routes where intended; test actual DBMS and target runtime.
 
 The application source, not a pasted fragment of a designer, is the executable reference. See [shared application](../../samples/Passero.Framework.NT.PasseroDemo), [fixtures](../../samples/Passero.Framework.NT.PasseroDemo.Fixtures), [Wisej host](../../samples/Passero.Framework.NT.PasseroDemo.Wisej), [WinForms-NT host](../../samples/Passero.Framework.NT.PasseroDemo.WinFormsNT) and [shared UI](../../samples/Shared.PasseroDemo.UI). Historical implementations and validated changes are traceable in [simple CRUD](../F19.2.4-PasseroDemo-CRUD.md), [Master/Detail](../F19.2.5-PasseroDemo-MasterDetail.md) and [QBE/Reporting](../F19.2.6-PasseroDemo-QBE-Reporting.md); the current mixed ORM evidence supersedes the older standalone-only baseline.
+
+## F22.1.8 — Pubs end-to-end laboratory
+
+Use a disposable local database or the existing demo initializer. Run from the checkout root and do not point demo scripts at a production database. Start with Dapper, repeat with EF Core, then use the separate PasseroDemo Hybrid configuration (the smaller Pubs hosts expose Dapper/EF only). Compare the same record selection, validation, master/detail edit, QBE results and report; do not compare only screenshots.
+
+### D01 — WinForms-NT Pubs form composition
+
+Use the actual Pubs sample project and sibling designer. Constructor wiring uses the initialized sample repositories.
+
+[Original source at 0.31.0, lines 22–57](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/samples/Passero.Framework.NT.Pubs.WinFormsNT/PubsForm.cs#L22-L57). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+public PubsForm()
+{
+    InitializeComponent();
+}
+
+public PubsForm(PubsDatabase db, OrmEngine engine, bool readOnly, bool smoke = false) : this()
+{
+    _db = db; _engine = engine; _readOnly = readOnly;
+    Text = "PasseroFramework-NT | Pubs | " + engine + (readOnly ? " | Reader" : " | Editor");
+    _window = EditSession.OpenAuthenticated(DemoPolicy.Principal(readOnly), new DemoPolicy(), a => db.Factory(engine, a));
+    _publishers = new(_window, PubsQueries.Publishers, readOnly, ShowQbe, SetStatus, _publishersTab, _publishersGrid, _publishersError);
+    _titles = new(_window, PubsQueries.Titles, readOnly, ShowQbe, SetStatus, _titlesTab, _titlesGrid, _titlesError);
+    _sales = new(_window, PubsQueries.Sales, readOnly, ShowQbe, SetStatus, _salesTab, _salesGrid, _salesError);
+    _publishers.TextField(_publishersPublisherIdBox, "Publisher ID", p => p.pub_id, (p,v) => p.pub_id = v);
+    _publishers.TextField(_publishersNameBox, "Name", p => p.pub_name, (p,v) => p.pub_name = v);
+    _publishers.TextField(_publishersCityBox, "City", p => p.city, (p,v) => p.city = v);
+    _publishers.TextField(_publishersStateBox, "State", p => p.state, (p,v) => p.state = v);
+    _publishers.TextField(_publishersCountryBox, "Country", p => p.country, (p,v) => p.country = v);
+    _titles.TextField(_titlesTitleIdBox, "Title ID", p => p.title_id, (p,v) => p.title_id = v);
+    _titles.TextField(_titlesTitleBox, "Title", p => p.title, (p,v) => p.title = v);
+    _titles.TextField(_titlesPublisherIdBox, "Publisher ID", p => p.pub_id, (p,v) => p.pub_id = v);
+    _titles.TextField(_titlesCategoryBox, "Category", p => p.type, (p,v) => p.type = v);
+    _titles.NumberField(nameof(Title.price), _titlesPriceBox, "Price", p => p.price, (p,v) => p.price = v, decimal.Parse);
+    _titles.NumberField(nameof(Title.ytd_sales), _titlesYtdSalesBox, "YTD sales", p => p.ytd_sales, (p,v) => p.ytd_sales = v, int.Parse);
+    _sales.TextField(_salesStoreIdBox, "Store ID", p => p.stor_id, (p,v) => p.stor_id = v);
+    _sales.TextField(_salesOrderBox, "Order", p => p.ord_num, (p,v) => p.ord_num = v);
+    _sales.TextField(_salesTitleIdBox, "Title ID", p => p.title_id, (p,v) => p.title_id = v);
+    _sales.NumberField(nameof(Sale.qty), _salesQuantityBox, "Quantity", p => p.qty, (p,v) => p.qty = v, int.Parse);
+    _sales.TextField(_salesTermsBox, "Terms", p => p.payterms, (p,v) => p.payterms = v);
+    _addCatalogue.Visible = !readOnly;
+    ConfigureReporting();
+    _titlesReport.Visible = _reportFactory is not null;
+    _testActions.Visible = smoke;
+    _normalStatus.Visible = !smoke;
+    FormClosing += Closing;
+}
+```
+
+**Expected outcome:** Master/detail binding and the navigator use the sample's actual models.
+
+**Run:** `dotnet run --project samples/Passero.Framework.NT.Pubs.WinFormsNT -c Release -- --smoke` (repeat with `--smoke --ef`).
+
+### D02 — Wisej Pubs form composition
+
+Use the actual Wisej Pubs project, with its host and sibling designer.
+
+[Original source at 0.31.0, lines 22–65](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/samples/Passero.Framework.NT.Pubs.Wisej/PubsForm.cs#L22-L65). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+public PubsForm()
+{
+    InitializeComponent();
+}
+
+public PubsForm(PubsDatabase db, OrmEngine engine, bool readOnly, bool smoke = false) : this()
+{
+    _db = db; _engine = engine; _readOnly = readOnly;
+    Text = "PasseroFramework-NT | Pubs | " + engine + (readOnly ? " | Reader" : " | Editor");
+    // Keep the entire fixture below the Wisej startup notification area,
+    // following the already validated F17 real-browser host layout.
+    if (smoke)
+    {
+        StartPosition = FormStartPosition.Manual;
+        Location = new System.Drawing.Point(30, 145);
+        Height = 700;
+    }
+    _window = EditSession.OpenAuthenticated(DemoPolicy.Principal(readOnly), new DemoPolicy(), a => db.Factory(engine, a));
+    _publishers = new(_window, PubsQueries.Publishers, readOnly, ShowQbe, SetStatus, _publishersTab, _publishersGrid, _publishersError);
+    _titles = new(_window, PubsQueries.Titles, readOnly, ShowQbe, SetStatus, _titlesTab, _titlesGrid, _titlesError);
+    _sales = new(_window, PubsQueries.Sales, readOnly, ShowQbe, SetStatus, _salesTab, _salesGrid, _salesError);
+    _publishers.TextField(_publishersPublisherIdBox, "Publisher ID", p => p.pub_id, (p,v) => p.pub_id = v);
+    _publishers.TextField(_publishersNameBox, "Name", p => p.pub_name, (p,v) => p.pub_name = v);
+    _publishers.TextField(_publishersCityBox, "City", p => p.city, (p,v) => p.city = v);
+    _publishers.TextField(_publishersStateBox, "State", p => p.state, (p,v) => p.state = v);
+    _publishers.TextField(_publishersCountryBox, "Country", p => p.country, (p,v) => p.country = v);
+    _titles.TextField(_titlesTitleIdBox, "Title ID", p => p.title_id, (p,v) => p.title_id = v);
+    _titles.TextField(_titlesTitleBox, "Title", p => p.title, (p,v) => p.title = v);
+    _titles.TextField(_titlesPublisherIdBox, "Publisher ID", p => p.pub_id, (p,v) => p.pub_id = v);
+    _titles.TextField(_titlesCategoryBox, "Category", p => p.type, (p,v) => p.type = v);
+    _titles.NumberField(nameof(Title.price), _titlesPriceBox, "Price", p => p.price, (p,v) => p.price = v, decimal.Parse);
+    _titles.NumberField(nameof(Title.ytd_sales), _titlesYtdSalesBox, "YTD sales", p => p.ytd_sales, (p,v) => p.ytd_sales = v, int.Parse);
+    _sales.TextField(_salesStoreIdBox, "Store ID", p => p.stor_id, (p,v) => p.stor_id = v);
+    _sales.TextField(_salesOrderBox, "Order", p => p.ord_num, (p,v) => p.ord_num = v);
+    _sales.TextField(_salesTitleIdBox, "Title ID", p => p.title_id, (p,v) => p.title_id = v);
+    _sales.NumberField(nameof(Sale.qty), _salesQuantityBox, "Quantity", p => p.qty, (p,v) => p.qty = v, int.Parse);
+    _sales.TextField(_salesTermsBox, "Terms", p => p.payterms, (p,v) => p.payterms = v);
+    _addCatalogue.Visible = !readOnly;
+    ConfigureReporting();
+    _titlesReport.Visible = _reportFactory is not null;
+    _testActions.Visible = smoke;
+    _normalStatus.Visible = !smoke;
+    FormClosing += Closing;
+}
+```
+
+**Expected outcome:** The same sample domain is presented in a browser host.
+
+**Run:** `dotnet run --project samples/Passero.Framework.NT.Pubs.Wisej`; open http://127.0.0.1:5189.
+
+### D03 — Master selection filters detail rows (desktop)
+
+Continue D01; keep the active ViewModel and detail query synchronized with the master.
+
+[Original source at 0.31.0, lines 65–77](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/samples/Passero.Framework.NT.Pubs.WinFormsNT/PubsForm.cs#L65-L77). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+private async void TitlesOfPublisherClick(object? sender, EventArgs e) => await RunAsync(async () =>
+{
+    var id = _publishers.Vm.ModelItem?.pub_id ?? throw new InvalidOperationException("Select a publisher.");
+    await _titles.LoadAsync(PubsQueries.ForPublisher(id)); _tabs.SelectedIndex = 1;
+    SetStatus("Titles for publisher " + id);
+});
+
+private async void SalesOfTitleClick(object? sender, EventArgs e) => await RunAsync(async () =>
+{
+    var id = _titles.Vm.ModelItem?.title_id ?? throw new InvalidOperationException("Select a title.");
+    await _sales.LoadAsync(PubsQueries.ForTitle(id)); _tabs.SelectedIndex = 2;
+    SetStatus("Sales for title " + id);
+});
+```
+
+**Expected outcome:** The selected parent controls the scoped child query.
+
+**Run:** Run D01 and select different master rows.
+
+### D04 — Master selection filters detail rows (Wisej)
+
+Continue D02 in a browser session; do not share an editor across users.
+
+[Original source at 0.31.0, lines 73–85](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/samples/Passero.Framework.NT.Pubs.Wisej/PubsForm.cs#L73-L85). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+private async void TitlesOfPublisherClick(object? sender, EventArgs e) => await RunAsync(async () =>
+{
+    var id = _publishers.Vm.ModelItem?.pub_id ?? throw new InvalidOperationException("Select a publisher.");
+    await _titles.LoadAsync(PubsQueries.ForPublisher(id)); _tabs.SelectedIndex = 1;
+    SetStatus("Titles for publisher " + id);
+});
+
+private async void SalesOfTitleClick(object? sender, EventArgs e) => await RunAsync(async () =>
+{
+    var id = _titles.Vm.ModelItem?.title_id ?? throw new InvalidOperationException("Select a title.");
+    await _sales.LoadAsync(PubsQueries.ForTitle(id)); _tabs.SelectedIndex = 2;
+    SetStatus("Sales for title " + id);
+});
+```
+
+**Expected outcome:** The selected parent controls the scoped child query.
+
+**Run:** Run D02 and select different master rows.
+
+### Hands-on acceptance matrix
+
+| Exercise | Verify |
+| --- | --- |
+| Edit a store | Validation, dirty indicator, save/undo, selected row refresh |
+| Choose a master and child | Master initially active; switching editors selects the corresponding ViewModel; child results are restricted |
+| QBE preview and select | Fixed filters remain in effect; Cancel preserves editor; dirty target cannot be overwritten |
+| Report | Dataset agrees with authorized query; real PDF opens; no surprising changes in editor |
+| Reopen editor in another session | Independent state, no cross-session changes or subscriptions |
+| Repeat on second backend/platform | Same business behavior, document host/platform differences rather than assuming pixel equivalence |
+
+### Repeat the host exercise with real launch modes
+
+- Pubs WinForms-NT: `dotnet run --project samples/Passero.Framework.NT.Pubs.WinFormsNT -- --ef`; omit `--ef` for Dapper. The `--reader` flag exercises read-only UI behavior. The `--smoke` mode uses a headless platform, not a native interactive window.
+- Pubs Wisej: set `PASSERO_PUBS_ORM=EF` in the host process environment (omit for Dapper); `PASSERO_PUBS_READER=1` selects the read-only fixture. The [Wisej program](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/samples/Passero.Framework.NT.Pubs.Wisej/Program.cs) binds localhost port 5189. These demo flags are not production authentication.
+- PasseroDemo WinForms-NT: `dotnet run --project samples/Passero.Framework.NT.PasseroDemo.WinFormsNT -- --hybrid`. For Wisej refer to the [Hybrid launch directions](../F21.3.1-Hybrid-ORM.md). The larger demo exercises the real model routing; compare CRUD and detail navigation, not merely the engine displayed in the title.
+- Real reporting smoke: the desktop Pubs program accepts `--require-report` only when built with `EnableRdl=true`. Follow the existing reporting workflow's upstream renderer checkout/build instructions instead of treating a default smoke as report-rendering evidence.

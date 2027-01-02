@@ -131,3 +131,116 @@ For all transactions, use a unique test data set and test both successful and fa
 ## Result-based operations
 
 Use SaveWithResultAsync, SaveCollectionWithResultAsync, SaveBatchWithResultAsync and CommitWithResultAsync for explicit transaction outcomes. Check IsCommitted, HasValue and RequiresReconciliation; a no-op is a successful warning, not a commit. Existing throwing APIs are retained. See [Unified Execution Result](../F21.3.4-Unified-Execution-Result.md).
+
+## F22.1.3 — Safe editing and transactional recipes
+
+### E01 — Commit multiple models atomically
+
+Use the unit-of-work fixture, its seeded entities, and the same unit-of-work factory for the participating models. Queue snapshots first; commit once.
+
+[Original source at 0.31.0, lines 60–89](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/tests/Passero.Framework.NT.Tests/UnitOfWorkTests.cs#L60-L89). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+var customer = new Customer { Id = 6001, Name = "F07 customer", City = "Rome" };
+var version = new VersionedRecord { Name = "F07 generated" };
+var composite = new CompositeRecord { Tenant = 6001, Code = 1, Label = "F07 composite" };
+Customer committedCustomer;
+VersionedRecord committedVersion;
+CompositeRecord committedComposite;
+await using (var uow = factory.CreateUnitOfWork())
+{
+    var a = uow.Enqueue<Customer>([new(ChangeKind.Insert, customer)]);
+    var b = uow.Enqueue<VersionedRecord>([new(ChangeKind.Insert, version)]);
+    var c = uow.Enqueue<CompositeRecord>([new(ChangeKind.Insert, composite)]);
+    Check(!a.IsCommitted && !b.IsCommitted && uow.State == UnitOfWorkState.Pending, "pending results hidden");
+    await Expect<InvalidOperationException>(() => Read(a));
+    customer.Name = "Caller mutation";
+    await uow.CommitAsync();
+    Check(uow.State == UnitOfWorkState.Committed && a.IsCommitted && b.IsCommitted && c.IsCommitted, "all results published");
+    committedCustomer = a.Values.Single();
+    committedVersion = b.Values.Single();
+    committedComposite = c.Values.Single();
+    Check(committedCustomer.Name == "F07 customer" && committedVersion.Id > 0 && committedVersion.Version == 1 &&
+        version.Id == 0 && version.Version == 0, "input snapshot and generated propagation");
+    var copy = b.Values.Single();
+    copy.Name = "Mutation";
+    Check(b.Values.Single().Name == "F07 generated", "results are detached");
+    await Expect<InvalidOperationException>(() => uow.CommitAsync());
+}
+Check((await customerRepo.QueryAsync(new(Filters: [new(nameof(Customer.Id), 6001)]))).Single().Name == committedCustomer.Name &&
+    (await versionRepo.QueryAsync(new(Filters: [new(nameof(VersionedRecord.Id), committedVersion.Id)]))).Single().Version == 1 &&
+    (await compositeRepo.QueryAsync(new(Filters: [new(nameof(CompositeRecord.Tenant), 6001)]))).Single().Code == 1,
+    "cross-ORM committed multi-model visibility");
+```
+
+**Expected outcome:** The test verifies atomic changes, detached committed snapshots and generated values.
+
+**Run:** `dotnet run --project tests/Passero.Framework.NT.Tests -c Release` (whole regression executable, not an individual test filter).
+
+### E02 — Stale concurrency and rollback
+
+Continue the same fixture after the successful commit. A stale concurrency value is intentional; do not bypass it.
+
+[Original source at 0.31.0, lines 91–110](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/tests/Passero.Framework.NT.Tests/UnitOfWorkTests.cs#L91-L110). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+// Update queued customer, then force a stale-version failure in a different model.
+var edit = EntityMap<Customer>.Instance.Clone(committedCustomer);
+edit.Name = "Must rollback";
+var stale = EntityMap<VersionedRecord>.Instance.Clone(committedVersion);
+stale.Name = "Stale";
+var winner = EntityMap<VersionedRecord>.Instance.Clone(committedVersion);
+winner.Name = "Winner";
+await versionRepo.ApplyAsync([new(ChangeKind.Update, winner, committedVersion)]);
+var currentVersion = (await versionRepo.QueryAsync(new(Filters: [new(nameof(VersionedRecord.Id), committedVersion.Id)]))).Single();
+await using (var uow = factory.CreateUnitOfWork())
+{
+    var a = uow.Enqueue<Customer>([new(ChangeKind.Update, edit, committedCustomer) { UpdateMode = UpdateMode.ChangedColumns }]);
+    var generated = new VersionedRecord { Name = "Rollback generated" };
+    var b = uow.Enqueue<VersionedRecord>([new(ChangeKind.Insert, generated), new(ChangeKind.Update, stale, committedVersion)]);
+    await Expect<DBConcurrencyException>(() => uow.CommitAsync());
+    Check(uow.State == UnitOfWorkState.RolledBack && !a.IsCommitted && !b.IsCommitted &&
+        generated.Id == 0 && generated.Version == 0, "cross-model rollback and hidden generated values");
+    await Expect<InvalidOperationException>(() => Read(b));
+    await Expect<InvalidOperationException>(() => uow.CommitAsync());
+}
+```
+
+**Expected outcome:** The regression exercises rejection of stale writes; inspect the full fixture for assertions and recovery.
+
+**Run:** `dotnet run --project tests/Passero.Framework.NT.Tests -c Release` (whole regression executable, not an individual test filter).
+
+### E03 — Undo and batch changes in the walkthrough
+
+Run the complete walkthrough in the Practical MVVM chapter. These operations act on the already initialized customer editor.
+
+[Original source at 0.31.0, lines 54–71](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/samples/Passero.Framework.NT.Walkthrough/Program.cs#L54-L71). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+// 3. Edit/Undo, then update and atomic changed-column batch.
+vm.BeginEdit();
+vm.ModelItem!.Name = "Unsaved";
+vm.NotifyEdited();
+Check(vm.IsDirty && vm.ModelItemShadow!.Name == "Ada", "independent shadow");
+vm.Undo();
+Check(!vm.IsDirty && vm.ModelItem!.Name == "Ada", "undo");
+vm.BeginEdit();
+vm.ModelItem!.Name = "Ada Rossi";
+vm.NotifyEdited();
+await vm.SaveAsync();
+Check(vm.LastOutcome == OperationOutcome.Committed && vm.ModelItemShadow!.Name == "Ada Rossi", "update");
+var second = vm.CreateBatchEdit(1);
+var third = vm.CreateBatchEdit(2);
+second.Item.Name = "Bruno Bianchi";
+third.Item.Name = "Carla Verdi";
+Check(await vm.SaveBatchAsync([second, third]) == 2, "atomic batch");
+Check(vm.GetModelItem(1).Name == "Bruno Bianchi" && vm.GetModelItem(2).Name == "Carla Verdi", "batch publication");
+```
+
+**Expected outcome:** Undo restores staged state; batch changes use the existing persistence path.
+
+**Run:** Both walkthrough commands in the Practical MVVM chapter.
+
+### Failure handling
+
+Distinguish validation, veto, cancellation, concurrency and ambiguous commit using the operation result and editor state. Preserve the staged changes when an operation fails; reconcile ambiguous outcomes with a new authoritative read before retrying. Do not turn a warning into a second insert by blindly repeating Save.

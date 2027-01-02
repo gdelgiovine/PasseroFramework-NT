@@ -149,3 +149,162 @@ Transition events are separate from persistence events. A UI transition can be v
 | Different sessions/contexts | No cross-user resource reuse or identity mismatch |
 
 Repeat relevant tests across each routed engine/DBMS, with generated and conventional metadata when supported. A successful authorization smoke does not certify external identity providers, remote gateways, policy stores or native database RLS; these are integration responsibilities.
+
+## F22.1.6 — Security recipes and threat boundaries
+
+### S01 — Trusted principal, role/group/user policy and tenant scope
+
+Use the test's known issuer, claim mapping, clock and synthetic principals. In production these come from a trusted host authentication process, never request parameters supplied by an anonymous caller.
+
+[Original source at 0.31.0, lines 59–101](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/tests/Passero.Framework.NT.Tests/HostAuthenticationTests.cs#L59-L101). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+internal static async Task RunProviderAsync(DatabaseOptions options, OrmEngine engine,int a,int b)
+{
+    IRepositoryFactory Factory(DatabaseOptions o) => engine == OrmEngine.Dapper ? new DapperRepositoryFactory(o) : new EfRepositoryFactory(o);
+    var catalog = new PermissionCatalog([
+        new(HostPrincipalKind.Role,"reader","record.read",Issuer:"idp"),
+        new(HostPrincipalKind.Role,"editor","record.read",Issuer:"idp"),
+        new(HostPrincipalKind.Role,"editor","record.insert",Issuer:"idp"),
+        new(HostPrincipalKind.Group,"warehouse","warehouse.open",TenantId:a.ToString(),Issuer:"idp"),
+        new(HostPrincipalKind.User,"user","tenant.a",TenantId:a.ToString(),Issuer:"idp")
+    ]);
+    DataGrant Grant(HostIdentity id) => new(false,[new(nameof(CompositeRecord.Tenant),
+        int.Parse(id.TenantId!,System.Globalization.CultureInfo.InvariantCulture))]);
+    var sql = new SqlQuerySpec("SELECT 1", []);
+    var policy = new PermissionAccessPolicy(catalog,[
+        new(typeof(CompositeRecord),DataOperation.Read,"record.read",Grant),
+        new(typeof(CompositeRecord),DataOperation.Insert,"record.insert",Grant)
+    ],[new(typeof(SecurityProjection),"tenant.a",_ => [sql])]);
+    var clock = new Clock();
+    var expiry = clock.Now.AddHours(1);
+    var principal = Principal(a);
+    // Unauthenticated supplemental claims must not become grants.
+    principal.AddIdentity(new ClaimsIdentity([new Claim(ClaimTypes.Role,"editor",ClaimValueTypes.String,"idp")]));
+    using var reader = HostAuthorizationScope.Open(principal,policy,expiry,_ => true,Mapping,clock);
+    using var editor = HostAuthorizationScope.Open(Principal(b,"editor"),policy,expiry,_ => true,Mapping,clock);
+    Check(reader.Can("record.read") && !reader.Can("record.insert") && reader.Can("warehouse.open") &&
+        reader.Can("tenant.a") && !editor.Can("tenant.a") && !editor.Can("warehouse.open") &&
+        !reader.Can("Record.Read"),"exact scope, group, user and role mapping");
+    ((ClaimsIdentity)principal.Identities.First()).AddClaim(new(ClaimTypes.Role,"editor",ClaimValueTypes.String,"idp"));
+    Check(!reader.Can("record.insert"),"immutable snapshot");
+    Check(reader.Authorization.Policy.GetGrant(editor.Context,typeof(CompositeRecord),DataOperation.Read) is null,
+        "foreign authorization context");
+    Check(ReferenceEquals(reader.Authorization.Policy.GetApprovedSql(reader.Context,typeof(SecurityProjection)).Single(),sql) &&
+        editor.Authorization.Policy.GetApprovedSql(editor.Context,typeof(SecurityProjection)).Count == 0,"SQL approval identity");
+    await Denied(() => Task.FromResult(HostAuthorizationScope.Open(new ClaimsPrincipal(new ClaimsIdentity()),policy,expiry,_ => true,Mapping,clock)));
+    var ambiguous = Principal(a);
+    ambiguous.AddIdentity((ClaimsIdentity)Principal(b).Identity!);
+    await Denied(() => Task.FromResult(HostAuthorizationScope.Open(ambiguous,policy,expiry,_ => true,Mapping,clock)));
+    var foreignIssuer = Principal(a);
+    ((ClaimsIdentity)foreignIssuer.Identity!).AddClaim(new(ClaimTypes.Role,"editor",ClaimValueTypes.String,"other"));
+    await Denied(() => Task.FromResult(HostAuthorizationScope.Open(foreignIssuer,policy,expiry,_ => true,Mapping,clock)));
+    await Denied(() => Task.FromResult(reader.CreateSession(_ => Factory(options))));
+    await using var aSession = reader.CreateSession(auth => Factory(options with { Authorization=auth }));
+    await using var bSession = editor.CreateSession(auth => Factory(options with {
+```
+
+**Expected outcome:** Unauthenticated supplemental claims do not grant rights; immutable identity and exact issuer/tenant/permission checks are enforced.
+
+**Run:** `dotnet run --project tests/Passero.Framework.NT.Tests -c Release` (whole regression executable, not an individual test filter).
+
+### S02 — Revoke a session before commit and verify no write
+
+Continue S01 with the test interceptor and revocation clock. Production code supplies a host-controlled validity callback.
+
+[Original source at 0.31.0, lines 101–121](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/tests/Passero.Framework.NT.Tests/HostAuthenticationTests.cs#L101-L121). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+await using var bSession = editor.CreateSession(auth => Factory(options with {
+    Authorization=auth, PersistenceInterceptor=new RevokeBeforeCommit(editor) }));
+var ra = aSession.CreateRepository<CompositeRecord>();
+var rb = bSession.CreateRepository<CompositeRecord>();
+Check((await ra.QueryAsync(new())).Count == 2 && (await rb.QueryAsync(new())).Single().Tenant == b,
+    "real repository tenant scope");
+await Denied(() => ra.ApplyAsync([new(ChangeKind.Insert,new() { Tenant=a,Code=95 })]));
+await Denied(() => rb.ApplyAsync([new(ChangeKind.Insert,new() { Tenant=a,Code=95 })]));
+await Denied(() => rb.ApplyAsync([new(ChangeKind.Insert,new() { Tenant=b,Code=95 })]));
+Check(!editor.IsActive,"precommit revocation");
+await Denied(() => rb.QueryAsync(new()));
+using var verify = HostAuthorizationScope.Open(Principal(b),policy,expiry,_ => true,Mapping,clock);
+await using var verification = verify.CreateSession(auth => Factory(options with { Authorization=auth }));
+Check((await verification.CreateRepository<CompositeRecord>().QueryAsync(new())).Count == 1,"no committed revoked write");
+
+bool current = true;
+using var revocable = HostAuthorizationScope.Open(Principal(a),policy,expiry,_ => current,Mapping,clock);
+current = false;
+Check(!revocable.Can("record.read"),"host revocation");
+current = true;
+Check(!revocable.Can("record.read"),"no resurrection");
+```
+
+**Expected outcome:** Cross-tenant and revoked writes are rejected, no revoked write is committed, and revocation is irreversible within the scope.
+
+**Run:** `dotnet run --project tests/Passero.Framework.NT.Tests -c Release` (whole regression executable, not an individual test filter).
+
+### S03 — Tenant filter before paging and mixed-batch rollback
+
+Use the fixture's two seeded tenants. The deliberately open factory is for fixture setup only; never expose it to an authenticated application request.
+
+[Original source at 0.31.0, lines 44–93](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/tests/Passero.Framework.NT.Tests/SecurityTests.cs#L44-L93). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+internal static async Task RunProviderAsync(DatabaseOptions options, OrmEngine engine)
+{
+    IUnitOfWorkFactory Factory(DatabaseOptions o) => engine == OrmEngine.Dapper ? new DapperRepositoryFactory(o) : new EfRepositoryFactory(o);
+    var open = Factory(options);
+    const int a = 16001, b = 16002;
+    var idA = new PasseroSessionContext(Guid.NewGuid(), "Alice", a.ToString());
+    var idB = new PasseroSessionContext(Guid.NewGuid(), "Bob", b.ToString());
+    var policyA = new Policy();
+    var policyB = new Policy();
+    var optsA = options with { Authorization = new(idA, policyA) };
+    var fa = Factory(optsA);
+    var fb = Factory(options with { Authorization = new(idB, policyB) });
+    await Expect<PasseroAuthorizationException>(() => Task.FromResult(new PasseroSession(idB, fa)));
+    await using var sa = new PasseroSession(idA, fa);
+    await using var sb = new PasseroSession(idB, fb);
+    var raw = open.Create<CompositeRecord>();
+    var ra = sa.CreateRepository<CompositeRecord>();
+    var rb = sb.CreateRepository<CompositeRecord>();
+    await ra.ApplyAsync([new(ChangeKind.Insert, new() { Tenant = a, Code = 1, Label = "A1" }),
+        new(ChangeKind.Insert, new() { Tenant = a, Code = 2, Label = "A2" })]);
+    await rb.ApplyAsync([new(ChangeKind.Insert, new() { Tenant = b, Code = 1, Label = "B" })]);
+    Check((await ra.QueryAsync(new())).Count == 2 && (await rb.QueryAsync(new())).Single().Tenant == b, "two identities");
+    await HostAuthenticationTests.RunProviderAsync(options, engine, a, b);
+    var or = new QuerySpec(Filters: [new(nameof(CompositeRecord.Tenant), b), new(nameof(CompositeRecord.Code), 2)], Match: FilterMatch.Any)
+    { Criteria = Criterion.Any(Criterion.Where(nameof(CompositeRecord.Tenant), b), Criterion.Where(nameof(CompositeRecord.Code), 2)) };
+    Check((await ra.QueryAsync(or)).Single().Tenant == a, "mandatory AND with caller OR and criteria");
+    Check((await ra.QueryAsync(new(1, 1))).Single().Code == 2, "scope before paging");
+    var seek = new QueryBuilder<CompositeRecord>().OrderBy(nameof(CompositeRecord.Tenant)).OrderBy(nameof(CompositeRecord.Code)).Seek(1).Build();
+    var page = (await ra.QueryAsync(seek)).Single();
+    Check((await ra.QueryAsync(seek with { Keyset = QueryBuilder<CompositeRecord>.Cursor(page, seek) })).Single().Code == 2, "scope before keyset");
+    await Expect<PasseroAuthorizationException>(() => sa.CreateRepository<Customer>().QueryAsync(new()));
+    policyA.DenyMemberRead = true;
+    await Expect<PasseroAuthorizationException>(() => ra.QueryAsync(new()));
+    policyA.DenyMemberRead = false;
+    var original = (await ra.QueryAsync(new())).First();
+    var map = EntityMap<CompositeRecord>.Instance;
+    var edit = map.Clone(original);
+    edit.Label = "A modified";
+    var partial = (IPartialUpdateRepository<CompositeRecord>)ra;
+    await partial.ApplyChangedAndReturnAsync([new(ChangeKind.Update, edit, original)]);
+    var moved = map.Clone(edit);
+    moved.Tenant = b;
+    await Expect<PasseroAuthorizationException>(() => partial.ApplyChangedAndReturnAsync([new(ChangeKind.Update, moved, edit)]));
+    moved = map.Clone(edit);
+    moved.Code = 3;
+    await Expect<PasseroAuthorizationException>(() => partial.ApplyChangedAndReturnAsync([new(ChangeKind.Update, moved, edit)]));
+    await Expect<PasseroAuthorizationException>(() => ra.ApplyAsync([new(ChangeKind.Insert, new() { Tenant = b, Code = 9 })]));
+    await Expect<PasseroAuthorizationException>(() => ra.ApplyAsync([new(ChangeKind.Insert, new() { Tenant = a, Code = 9 }),
+        new(ChangeKind.Insert, new() { Tenant = b, Code = 9 })]));
+    Check((await ra.QueryAsync(new())).Count == 2, "mixed batch rollback");
+```
+
+**Expected outcome:** Authorization is combined with caller criteria before paging; mixed authorized/unauthorized batches roll back.
+
+**Run:** `dotnet run --project tests/Passero.Framework.NT.Tests -c Release` (whole regression executable, not an individual test filter).
+
+### Production checklist
+
+Authenticate in the host, construct the immutable identity from trusted claims, select a fail-closed data policy, and give the session only factories carrying that authorization. Validate tenant, issuer, expiration, revocation and object/member rights. Treat UI field policy as usability and defense in depth, never the sole security gate. Do not log raw tokens, credentials, connection strings or device payloads containing sensitive data. Test two users concurrently and test revocation during a transaction. The synthetic fixture is not certification of an external identity provider.

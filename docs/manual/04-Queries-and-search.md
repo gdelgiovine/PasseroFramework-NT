@@ -125,3 +125,171 @@ Never give untrusted clients a text box for arbitrary database SQL, even if the 
 ## Test cases for query features
 
 Use a fixture with duplicate sort values, nulls, strings containing wildcard characters, physical column aliases and a composite key. Compare first/next pages with the expected qualified result set; verify literal string searches do not unexpectedly act like wildcards. Exercise AND across mandatory scope and user OR, nested groups, typed IN/range, empty and invalid values, and deterministic sorting. Change the scope after a preview and verify stale selections are rejected. Test the same projection definition and parameterization with both engine implementations as well as approved-query rejection in protected mode. Performance tests should use the actual target provider, data shape and indexes, not a synthetic empty database.
+
+## F22.1.4 — Queries and QBE recipes
+
+### Q01 — Parameterized joined projection
+
+Run the fixture with its seeded data and mapped projection. The query defines the SQL shape; caller filters and parameters stay typed.
+
+[Original source at 0.31.0, lines 55–84](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/tests/Passero.Framework.NT.Tests/CustomSqlTests.cs#L55-L84). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+const string input = "O'Reilly; -- literal";
+var repo = factory.Create<Customer>();
+await repo.ApplyAsync([new(ChangeKind.Insert, new() { Id = 901, Name = input, City = "Rome" }),
+    new(ChangeKind.Insert, new() { Id = 902, Name = "Partner", City = null })]);
+var dialect = new SqlDialect(provider);
+string Q(string name) => dialect.Quote(name);
+string P(string name) => dialect.Parameter(name);
+
+// Keyless DTO with computed projection and a real join.
+var projections = ((ISqlQueryRepositoryFactory)factory).CreateSqlQuery<CustomerJoinResult>();
+var join = new SqlQuerySpec($"""
+    SELECT a.{Q("ID")} AS {Q(nameof(CustomerJoinResult.CustomerId))},
+           a.{Q("DISPLAY_NAME")} AS {Q(nameof(CustomerJoinResult.CustomerName))},
+           b.{Q("DISPLAY_NAME")} AS {Q(nameof(CustomerJoinResult.PartnerName))},
+           b.{Q("CITY")} AS {Q(nameof(CustomerJoinResult.PartnerCity))}
+    FROM {Q("PASSERO_CUSTOMERS")} a
+    JOIN {Q("PASSERO_CUSTOMERS")} b ON b.{Q("ID")} = {P("partner")}
+    WHERE a.{Q("ID")} = {P("id")} AND a.{Q("DISPLAY_NAME")} = {P("name")}
+      AND (b.{Q("CITY")} = {P("city")} OR {P("city")} IS NULL)
+    """,
+    [new("partner", 902, DbType.Int32), new("id", 901, DbType.Int32),
+        new("name", input, DbType.String, Size: 120), new("city", null, DbType.String, Size: 100)], 20);
+var row = (await projections.QuerySqlAsync(join)).Single();
+Check(row.CustomerId == 901 && row.CustomerName == input && row.PartnerName == "Partner" && row.PartnerCity is null,
+    "JOIN, projected aliases, bound literal and typed NULL");
+
+var composedJoin = new QueryBuilder<CustomerJoinResult>()
+    .Where(Criterion.Where(nameof(CustomerJoinResult.CustomerName), "O'Reilly%", FilterOperator.Like))
+    .OrderBy(nameof(CustomerJoinResult.CustomerId)).Seek(1).Compose(join, provider);
+Check((await projections.QuerySqlAsync(composedJoin)).Single().CustomerId == 901, "Outer QBE over base JOIN");
+```
+
+**Expected outcome:** The fixture validates the custom query through its existing repository/provider setup.
+
+**Run:** `dotnet run --project tests/Passero.Framework.NT.Tests -c Release` (whole regression executable, not an individual test filter).
+
+### Q02 — CTE query shape
+
+Use the same fixture; a CTE is an explicit provider-compatible custom query rather than a replacement for the global authorization boundary.
+
+[Original source at 0.31.0, lines 86–97](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/tests/Passero.Framework.NT.Tests/CustomSqlTests.cs#L86-L97). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+var cte = new SqlQuerySpec($"""
+    WITH selected_rows AS (
+        SELECT {Q("ID")}, {Q("DISPLAY_NAME")}, {Q("CITY")}
+        FROM {Q("PASSERO_CUSTOMERS")} WHERE {Q("ID")} = {P("id")}
+    )
+    SELECT {Q("ID")} AS {Q(nameof(Customer.Id))}, {Q("DISPLAY_NAME")} AS {Q(nameof(Customer.Name))},
+           {Q("CITY")} AS {Q(nameof(Customer.City))} FROM selected_rows
+    """, [new("id", 901, DbType.Int32)]);
+// Mapped entity has different physical column names from CLR property names.
+var mapped = (ISqlQueryRepository<Customer>)repo;
+var customer = (await mapped.QuerySqlAsync(cte)).Single();
+Check(customer.Id == 901 && customer.Name == input && customer.City == "Rome", "Mapped entity SQL alias and CTE");
+```
+
+**Expected outcome:** The regression checks the CTE projection.
+
+**Run:** `dotnet run --project tests/Passero.Framework.NT.Tests -c Release` (whole regression executable, not an individual test filter).
+
+### Q03 — QBE preview with item results and mapped target
+
+The source method uses an existing seeded customer repository and a destination ViewModel, with fixed query scope.
+
+[Original source at 0.31.0, lines 163–198](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/tests/Passero.Framework.NT.Tests/QbeFormTests.cs#L163-L198). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+private static async Task RunResultModesAsync(IPasseroRepository<Customer> repo)
+{
+    var definition = QbeQuery<Customer>.ForEntity(fixedQuery: new QuerySpec
+    { Criteria = Criterion.Between(nameof(Customer.Id), 911, 915) });
+    await using var target = new ViewModel<Customer>(repo);
+    var session = new QbeSession<Customer>(definition, repo, target);
+    var query = definition.Build([]);
+    var preview = await session.PreviewAsync(query);
+    var mapping = new QbeTargetMapping<Customer, Customer>(
+        QbePropertyMapping<Customer, Customer>.Create(x => x.Id, x => x.Id),
+        QbePropertyMapping<Customer, Customer>.Create(x => x.City, x => x.City));
+    var destination = QbeResultTarget<Customer>.ForQuery(target, mapping,
+        new QuerySpec { Criteria = Criterion.Between(nameof(Customer.Id), 912, 915) });
+    int callbacks = 0;
+    async Task Observe(QbeResult<Customer> result, CancellationToken token)
+    {
+        await Task.Yield();
+        token.ThrowIfCancellationRequested();
+        callbacks++;
+    }
+    var single = await session.CompleteResultAsync(QbeResultMode.SingleRowItem, preview, [2], callback: Observe);
+    var multiple = await session.CompleteResultAsync(QbeResultMode.MultipleRowsItems, preview, [4, 1], callback: Observe);
+    var all = await session.CompleteResultAsync(QbeResultMode.AllRowsItems, preview, callback: Observe);
+    Check(single.Value!.Rows.Single().Id == 913 && multiple.Value!.Rows.Select(r => r.Id).SequenceEqual([912, 915]) &&
+        all.Value!.Rows.Count == 5 && callbacks == 3 && target.Count == 0, "item result modes are read-only and ordered");
+    var bad = await session.CompleteResultAsync(QbeResultMode.SingleRowItem, preview, [0, 1], callback: Observe);
+    Check(bad.Failed && !bad.HasValue && callbacks == 3, "invalid count must not invoke observer");
+    var selected = await session.CompleteResultAsync(QbeResultMode.MultipleRowsSQLQuery, preview, [0, 1, 4], target: destination);
+    Check(selected.Success && selected.Value!.TargetApplied && selected.Value.Query is not null &&
+        target.ModelItems.Select(x => x.Id).SequenceEqual([912, 915]), "mapped SQL AND/OR and fixed scope");
+    selected = await session.CompleteResultAsync(QbeResultMode.SingleRowSQLQuery, preview, [4], target: destination);
+    Check(selected.Success && target.ModelItem!.Id == 915, "single mapped SQL");
+    selected = await session.CompleteResultAsync(QbeResultMode.AllRowsSQLQuery, preview, target: destination);
+    Check(selected.Success && target.Count == 4, "all mapped preview rows");
+    selected = await session.CompleteResultAsync(QbeResultMode.AllRowsSQLQuery, query: query);
+    Check(selected.Success && target.Count == 5, "all SQL current query");
+```
+
+**Expected outcome:** Single/multiple/all result modes follow selection order and constraints; the destination remains untouched for item-only results.
+
+**Run:** `dotnet run --project tests/Passero.Framework.NT.Tests -c Release` (whole regression executable, not an individual test filter).
+
+### Q04 — Bound controls, dirty targets, veto and cancellation
+
+Continue Q03 with the same preview and target. This excerpt intentionally attempts stale/invalid operations.
+
+[Original source at 0.31.0, lines 199–230](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/tests/Passero.Framework.NT.Tests/QbeFormTests.cs#L199-L230). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+    var edit = new QbeTargetMapping<Customer, Customer>(
+        QbePropertyMapping<Customer, Customer>.Create(x => x.Name, x => x.Name));
+    var bound = QbeResultTarget<Customer>.ForEdit(target, target.ModelItem!, edit);
+    var result = await session.CompleteResultAsync(QbeResultMode.BoundControls, preview, [4], target: bound);
+    Check(result.Success && target.IsDirty && target.ModelItem!.Name == preview[4].Name &&
+        (await repo.QueryAsync(new QuerySpec { Criteria = Criterion.Where(nameof(Customer.Id), 911) })).Single().Name == "Alpha",
+        "bound edit stages without saving");
+    result = await session.CompleteResultAsync(QbeResultMode.SingleRowSQLQuery, preview, [4], target: destination);
+    Check(result.Failed && target.IsDirty, "dirty destination is preserved");
+    target.Undo();
+    int controlValue = 0;
+    result = await session.CompleteResultAsync(QbeResultMode.BoundControls, preview, [1],
+        target: QbeResultTarget<Customer>.ForControls(r => controlValue = r.Id));
+    Check(result.Success && controlValue == 912, "explicit control callback");
+    var next = await session.PreviewAsync(query);
+    Check((await session.CompleteResultAsync(QbeResultMode.AllRowsItems, preview)).Failed, "stale preview");
+    using var cancel = new CancellationTokenSource();
+    cancel.Cancel();
+    Check((await session.CompleteResultAsync(QbeResultMode.AllRowsItems, next, ct: cancel.Token)).IsCanceled &&
+        !session.IsBusy, "cancellation releases result operation");
+    result = await session.CompleteResultAsync(QbeResultMode.AllRowsItems, next,
+        callback: (_, _) => Task.FromException(new InvalidOperationException("observer")));
+    Check(result.Warning && result.HasValue && result.Value!.CallbackError is not null, "observer failure preserves completion");
+    target.TransitionRequested += (_, e) => { if (e.Transition == ViewModelTransition.Load) e.Veto(); };
+    result = await session.CompleteResultAsync(QbeResultMode.SingleRowSQLQuery, next, [0], target: destination, callback: Observe);
+    Check(result.Outcome == OperationOutcome.Vetoed && callbacks == 3 && !result.HasValue, "veto prevents callback");
+    var noRows = await session.PreviewAsync(definition.Build([new(nameof(Customer.Id), FilterOperator.Equal, "0")]));
+    Check((await session.CompleteResultAsync(QbeResultMode.AllRowsItems, noRows)).Value!.Rows.Count == 0 &&
+        (await session.CompleteResultAsync(QbeResultMode.AllRowsSQLQuery, noRows, target: destination)).Failed,
+        "empty rows cannot produce unfiltered reload");
+    Console.WriteLine("PASS F21.3.5 seven QBE modes, typed mapping, guarded target, asynchronous observer and cancellation");
+}
+```
+
+**Expected outcome:** Bound edits are staged, dirty destinations survive, stale previews fail, and cancellation releases busy state. Empty results cannot generate an unfiltered reload.
+
+**Run:** `dotnet run --project tests/Passero.Framework.NT.Tests -c Release` (whole regression executable, not an individual test filter).
+
+### When a search returns no data
+
+Verify fixed criteria and authorization scope before altering caller filters. Preview before applying to an editor and handle dirty-state veto. Never strip fixed criteria to make a demonstration return more records.

@@ -564,3 +564,217 @@ See [DemoQueryUi.cs](../../samples/Shared.PasseroDemo.UI/DemoQueryUi.cs), [repor
 The demos use isolated SQLite. For a real application, test the actual provider, schema, authorization and concurrency in a safe test environment. Core AOT validation does not establish AOT support for all providers or the entire UI. Full WinForms-NT browser AOT remains unvalidated; database credentials must remain server-side. See [deployment and limitations](../F21.2-Deployment.md).
 
 **In short:** define data and rules in the Model, reuse ViewModel<T> or specialize only when needed, and connect your View using adapters and DataNavigator. Let the repository handle reads and writes. This is the repetitive code PasseroFramework-NT is designed to eliminate.
+
+## Complete runnable walkthrough: Dapper and EF Core
+
+The following is the complete entry point from the existing walkthrough project, with all operations in their original order. Its referenced customer model, project file and fixture dependencies remain in the repository; use the project as provided rather than pasting the program into an empty application. It creates a temporary SQLite database and removes it on exit. The two commands below exercise the same workflow through Dapper and EF Core. Follow the source in a debugger and inspect the state before/after each operation.
+
+### L01 — Complete customer editor without a graphical UI
+
+Begin from the 0.31.0 checkout. Follow factory selection, session creation, validation and save, unit of work, undo/batch, keyset paging, fixed QBE criteria, and deletion.
+
+[Original source at 0.31.0, lines 1–128](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/samples/Passero.Framework.NT.Walkthrough/Program.cs#L1-L128). Complete source file.
+
+```csharp
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+using Microsoft.EntityFrameworkCore;
+using Passero.Framework.NT;
+using Passero.Framework.NT.Dapper;
+using Passero.Framework.NT.EntityFramework;
+
+var engine = args.Contains("--ef") ? OrmEngine.EntityFrameworkCore : OrmEngine.Dapper;
+var path = Path.Combine(Path.GetTempPath(), $"passero-walkthrough-{Guid.NewGuid():N}.db");
+try
+{
+    var options = new DatabaseOptions(DatabaseProvider.Sqlite, $"Data Source={path};Pooling=False");
+    // Teaching fixture only: create a fresh database. Never do this to a production schema.
+    await using (var context = new PasseroDbContext<WalkthroughCustomer>(EfRepositoryFactory.CreateOptions<WalkthroughCustomer>(options)))
+        await context.Database.EnsureCreatedAsync();
+
+    IRepositoryFactory factory = engine == OrmEngine.Dapper
+        ? new DapperRepositoryFactory(options) : new EfRepositoryFactory(options);
+    var metadata = EntityRuntime<WalkthroughCustomer>.GetGenerated();
+    await using var session = new PasseroSession(new(Guid.NewGuid()), factory);
+    var vm = session.CreateViewModel(metadata);
+    var repository = vm.Repository;
+
+    // 1. New buffer, validation and committed publication.
+    await vm.LoadAsync();
+    Check(vm.Count == 0 && !vm.HasCurrent, "empty load");
+    vm.AddNew();
+    Check(vm.AddNewState && vm.Position == -1 && vm.ModelItemShadow is null, "detached New");
+    vm.ModelItem!.Id = 1;
+    Check(vm.ValidateCurrent().Count > 0, "required name validation");
+    vm.ModelItem.Name = "Ada";
+    vm.ModelItem.City = "Teramo";
+    vm.NotifyEdited();
+    Check(!vm.HasErrors, "resolved validation");
+    await vm.SaveAsync();
+    Check(vm.LastOutcome == OperationOutcome.Committed && vm.Count == 1 &&
+        vm.ModelItemShadow!.Name == "Ada" && !vm.IsDirty, "committed insert");
+
+    // 2. Atomic Unit of Work with detached results. No implicit editor refresh.
+    await using (var unit = session.CreateUnitOfWork())
+    {
+        var result = unit.Enqueue<WalkthroughCustomer>([
+            new(ChangeKind.Insert, new() { Id = 2, Name = "Bruno", City = "Pescara" }),
+            new(ChangeKind.Insert, new() { Id = 3, Name = "Carla", City = "Teramo" })
+        ]);
+        Check(!result.IsCommitted, "unpublished unit of work");
+        await unit.CommitAsync();
+        Check(result.IsCommitted && result.Values.Select(c => c.Id).SequenceEqual([2, 3]), "unit committed");
+    }
+    Check(vm.Count == 1, "unit of work did not implicitly replace editor");
+    await vm.LoadAsync(new QuerySpec(Sorts: [new(nameof(WalkthroughCustomer.Id))]));
+    Check(vm.Count == 3 && vm.ModelItem!.Id == 1, "explicit reload");
+
+    // 3. Edit/Undo, then update and atomic changed-column batch.
+    vm.BeginEdit();
+    vm.ModelItem!.Name = "Unsaved";
+    vm.NotifyEdited();
+    Check(vm.IsDirty && vm.ModelItemShadow!.Name == "Ada", "independent shadow");
+    vm.Undo();
+    Check(!vm.IsDirty && vm.ModelItem!.Name == "Ada", "undo");
+    vm.BeginEdit();
+    vm.ModelItem!.Name = "Ada Rossi";
+    vm.NotifyEdited();
+    await vm.SaveAsync();
+    Check(vm.LastOutcome == OperationOutcome.Committed && vm.ModelItemShadow!.Name == "Ada Rossi", "update");
+    var second = vm.CreateBatchEdit(1);
+    var third = vm.CreateBatchEdit(2);
+    second.Item.Name = "Bruno Bianchi";
+    third.Item.Name = "Carla Verdi";
+    Check(await vm.SaveBatchAsync([second, third]) == 2, "atomic batch");
+    Check(vm.GetModelItem(1).Name == "Bruno Bianchi" && vm.GetModelItem(2).Name == "Carla Verdi", "batch publication");
+
+    // 4. Deterministic keyset paging using explicit generated metadata.
+    var firstPage = new QueryBuilder<WalkthroughCustomer>().OrderBy(nameof(WalkthroughCustomer.Id)).Seek(2).Build();
+    var first = await repository.QueryAsync(firstPage);
+    Check(first.Select(c => c.Id).SequenceEqual([1, 2]), "first keyset page");
+    var cursor = QueryBuilder<WalkthroughCustomer>.Cursor(first[^1], firstPage, metadata);
+    var next = await repository.QueryAsync(firstPage with { Keyset = cursor });
+    Check(next.Single().Id == 3, "continuation");
+
+    // 5. Scoped QBE preview, selection, dirty-state guard and application.
+    // Fixed criteria are a UX scope, NOT an authorization boundary.
+    var definition = QbeQuery<WalkthroughCustomer>.ForEntity(metadata,
+        fixedQuery: new QuerySpec(Filters: [new(nameof(WalkthroughCustomer.City), "Teramo")]));
+    var qbe = new QbeSession<WalkthroughCustomer>(definition, repository, vm);
+    var query = definition.Build([new QbeInput(nameof(WalkthroughCustomer.Name), FilterOperator.Contains, "Ada")]);
+    var preview = await qbe.PreviewAsync(query);
+    Check(vm.Count == 3 && preview.Single().Id == 1, "preview did not change editor");
+    Check(qbe.SelectRows(preview, [0], QbeSelectionMode.Single).Single().Id == 1, "select latest result");
+    var outside = definition.Build([new QbeInput(nameof(WalkthroughCustomer.Name), FilterOperator.Contains, "Bruno")]);
+    Check((await qbe.PreviewAsync(outside)).Count == 0, "fixed scope");
+    vm.ModelItem!.Name = "Unsaved";
+    vm.NotifyEdited();
+    var blocked = false;
+    try { await qbe.ApplyAsync(query); }
+    catch (InvalidOperationException) { blocked = true; }
+    Check(blocked && vm.IsDirty, "dirty search rejected");
+    vm.Undo();
+    Check(await qbe.ApplyAsync(query) == OperationOutcome.Succeeded &&
+        vm.Count == 1 && vm.ModelItem!.Id == 1, "apply search");
+
+    // 6. Delete, preserve the current query, then explicitly reset it.
+    await vm.DeleteAsync();
+    Check(vm.LastOutcome == OperationOutcome.Committed && vm.Count == 0, "delete");
+    await vm.ReloadAsync();
+    Check(vm.Count == 0, "reload retains query");
+    await vm.LoadAsync(new QuerySpec());
+    Check(vm.Count == 2 && vm.ModelItems.All(c => c.Id != 1), "reset query");
+    Console.WriteLine($"PASS F21.3 walkthrough ({engine})");
+}
+finally { File.Delete(path); }
+
+static void Check(bool condition, string step)
+{
+    if (!condition) throw new InvalidOperationException($"Walkthrough assertion failed: {step}");
+}
+
+[GenerateEntityMetadata]
+[Table("PASSERO_WALKTHROUGH_CUSTOMERS")]
+public sealed class WalkthroughCustomer
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None), Column("ID")]
+    public int Id { get; set; }
+    [Required, MaxLength(120), Column("DISPLAY_NAME")]
+    public string Name { get; set; } = "";
+    [MaxLength(100), Column("CITY")]
+    public string? City { get; set; }
+}
+```
+
+**Expected outcome:** The walkthrough prints its success marker only after validating the operations; failures stop execution.
+
+**Run:** `dotnet run --project samples/Passero.Framework.NT.Walkthrough -c Release` and `dotnet run --project samples/Passero.Framework.NT.Walkthrough -c Release -- --ef`.
+
+### Practice progression
+
+1. Run L01 on both engines and intentionally make customer data invalid in a local copy. Observe the validation result, correct the input and rerun.
+2. Follow P01/P02 for a Hybrid route and E01/E02 for transactional failure. Keep the original test fixtures unchanged.
+3. Open the Pubs project on each host and trace D01–D04, then use U04/U05 as templates for a new editor with its own designer partial.
+4. Add a scoped lookup and QBE control, exercise Q03/Q04, and check that dirty UI edits are never silently lost.
+5. Apply an authorization policy and verify S01–S03 before exposing the application to a second user. Use R01/R02 for lifecycle and real Pubs output for rendering.
+6. If needed, add the barcode integration O01–O05, then work through the migration/deployment checklist. Keep the production acceptance evidence separate from automated fixture evidence.
+
+All named examples are either complete source files or explicitly identified excerpts from the actual merged 0.31.0 fixture. The documented expected outcomes come from the pinned test source and historical CI, not a claim that the F22.1 documentation run reruns the runtime suite.
+
+### L02 — Complete two-file minimal sample
+
+For a faster starting point, the project's two complete C# files are reproduced below. Run the existing sample project so its generated metadata and references are available. The [model](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/samples/Passero.Framework.NT.Sample/Customer.cs) and [program](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/samples/Passero.Framework.NT.Sample/Program.cs) are the pinned source of truth.
+
+**Customer.cs**
+
+```csharp
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace Passero.Framework.NT.Sample;
+
+[global::Passero.Framework.NT.GenerateEntityMetadata]
+[Table("PASSERO_CUSTOMERS")]
+public sealed class Customer
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None), Column("ID")]
+    public int Id { get; set; }
+    [Required, MaxLength(120), Column("DISPLAY_NAME")]
+    public string Name { get; set; } = "";
+    [MaxLength(100), Column("CITY")]
+    public string? City { get; set; }
+}
+```
+
+**Program.cs**
+
+```csharp
+using Passero.Framework.NT;
+using Passero.Framework.NT.Dapper;
+using Passero.Framework.NT.EntityFramework;
+using Passero.Framework.NT.Sample;
+using Microsoft.EntityFrameworkCore;
+
+var engine = args.Contains("--ef") ? OrmEngine.EntityFrameworkCore : OrmEngine.Dapper;
+var path = Path.Combine(Path.GetTempPath(), $"passero-demo-{Guid.NewGuid():N}.db");
+try
+{
+    var options = new DatabaseOptions(DatabaseProvider.Sqlite, $"Data Source={path};Pooling=False");
+    await using (var context = new PasseroDbContext<Customer>(EfRepositoryFactory.CreateOptions<Customer>(options)))
+        await context.Database.EnsureCreatedAsync();
+
+    IRepositoryFactory factory = engine == OrmEngine.Dapper ? new DapperRepositoryFactory(options) : new EfRepositoryFactory(options);
+    var vm = new ViewModel<Customer>(factory.Create<Customer>());
+    await vm.LoadAsync();
+    vm.AddNew();
+    vm.ModelItem!.Id = 1;
+    vm.ModelItem.Name = "Sample customer";
+    vm.ModelItem.City = "Teramo";
+    await vm.SaveAsync();
+    await vm.LoadAsync(new QuerySpec(Filters: [new(nameof(Customer.City), "Teramo")]));
+    Console.WriteLine($"{engine}: {vm.ModelItem?.Name} ({vm.Count} rows)");
+}
+finally { File.Delete(path); }
+```
+
+Run `dotnet run --project samples/Passero.Framework.NT.Sample -c Release` and repeat with `-- --ef`. Inspect the saved row and console output. This is the minimal runnable persistence example; L01 is the complete workflow example.

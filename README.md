@@ -4,6 +4,12 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F22.1 — Consolidated developer manual (0.31.0)
+
+The [developer manual](docs/Documentation.md) includes expanded architecture, API contracts and source-backed recipes across Dapper, EF Core, Hybrid, Pubs/PasseroDemo, Wisej.NET 4.1, WinForms-NT, RAD, security, reporting, barcode, migration and deployment. Start with the [complete practical MVVM workbook](docs/manual/10-Practical-MVVM-Guide.md), consult the [API reference](docs/F21.3-API-reference.md), and follow the [example index](docs/Documentation.md#f221--source-backed-example-index). The existing documentation workflow exports Markdown, PDF and CHM. Runtime, package version, dependencies and the [F21.4.9 acceptance boundaries](docs/F21.4.9-Final-Validation.md) remain unchanged.
+
+Validated at `9f6f754`: [PR #62 docs-only quality gate](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53281910626) passed all six executed jobs (12 intentional skips), including Linux, Windows, macOS, MD/PDF/CHM export, PDF content validation and artifact upload.
+
 ## F21.4.9 — Final validation (0.31.0)
 
 The post-PR #60 runtime tree is identical to the validated PR head. The [full CI quality gate](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53189249334)

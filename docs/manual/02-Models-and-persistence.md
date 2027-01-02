@@ -94,3 +94,83 @@ Custom read-only SQL is useful for approved joins, aggregate projections and spe
 - Test the generated metadata route independently from conventional resolution. Test actual target deployment paths rather than inferring AOT compatibility from successful JIT tests.
 
 For the generated metadata strategy and deployment evidence, see [AOT evaluation](../F04.1-AOT.md). For exact declarations, use the generated catalog at the end of this manual.
+
+## F22.1.2 — Persistence recipes
+
+### P01 — Route models through Hybrid
+
+Use the Hybrid regression fixture with its existing mapped models and provider options. Keep routing configuration immutable for the work scope.
+
+[Original source at 0.31.0, lines 23–40](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/tests/Passero.Framework.NT.Tests/HybridTests.cs#L23-L40). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+var detailEngine = masterEngine == OrmEngine.Dapper ? OrmEngine.EntityFrameworkCore : OrmEngine.Dapper;
+Dictionary<Type, OrmEngine> routes = new()
+{
+    [typeof(Customer)] = masterEngine,
+    [typeof(VersionedRecord)] = detailEngine,
+    [typeof(F08Detail)] = detailEngine,
+    [typeof(F08Leaf)] = detailEngine,
+    [typeof(F08Master)] = masterEngine
+};
+var factory = new HybridRepositoryFactory(options, routes, masterEngine);
+routes[typeof(F08Master)] = detailEngine; // factory snapshot, not mutable host state
+Check(factory.GetEngine<F08Master>() == masterEngine &&
+    factory.GetEngine<F08Detail>() == detailEngine &&
+    factory.GetEngine<CompositeRecord>() == masterEngine, "explicit and fallback routing");
+Check((factory.Create<F08Master>() is DapperRepository<F08Master>) == (masterEngine == OrmEngine.Dapper) &&
+    (factory.Create<F08Detail>() is EfRepository<F08Detail>) == (detailEngine == OrmEngine.EntityFrameworkCore),
+    "actual repositories (not an enum-only switch)");
+Check(factory.CreateSqlQuery<F08Master>() is not null, "SQL factory capability");
+```
+
+**Expected outcome:** The fixture verifies model routing and the configuration snapshot; changes to caller configuration do not silently change existing routing.
+
+**Run:** `dotnet run --project tests/Passero.Framework.NT.Tests -c Release` (whole regression executable, not an individual test filter).
+
+### P02 — Shared Hybrid transactions and master/detail
+
+Use the fixture's existing Hybrid factory and initialized database. The preceding full fixture runs reuse UnitOfWorkTests and MasterDetailTests in both engine directions; the excerpt focuses on one session's linked editors and QBE.
+
+[Original source at 0.31.0, lines 49–78](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/tests/Passero.Framework.NT.Tests/HybridTests.cs#L49-L78). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+// A single session owns differently routed repositories and a master/detail editor.
+var context = new PasseroSessionContext(Guid.NewGuid());
+await using var session = new PasseroSession(context, factory);
+var master = session.CreateViewModel<F08Master>();
+var detail = session.CreateViewModel<F08Detail>();
+Check(master.SessionContext == detail.SessionContext &&
+    master.Repository.GetType() != detail.Repository.GetType() &&
+    (master.Repository is DapperRepository<F08Master>) == (masterEngine == OrmEngine.Dapper) &&
+    (detail.Repository is DapperRepository<F08Detail>) == (detailEngine == OrmEngine.Dapper) &&
+    session.SupportsSqlQueries && session.SupportsUnitOfWork, "one session owns both engines");
+var key = new ForeignKeyBinding(nameof(F08Master.Id), nameof(F08Detail.MasterId));
+using var coordinator = new MasterDetailCoordinator<F08Master, F08Detail>(master, detail,
+    item => new QuerySpec(Filters: [new(nameof(F08Detail.MasterId), item.Id)]), [key]);
+await master.LoadAsync();
+master.AddNew();
+master.ModelItem!.Mark = 100;
+await master.SaveAsync();
+Check(master.LastOutcome == OperationOutcome.Committed, "master saved");
+await coordinator.RefreshAsync();
+Check(coordinator.IsSynchronized && detail.Count == 0, "detail scope");
+detail.AddNew();
+Check(detail.ModelItem!.MasterId == master.ModelItem!.Id, "master key mapped");
+detail.ModelItem.Mark = 101;
+await detail.SaveAsync();
+Check(detail.LastOutcome == OperationOutcome.Committed, "detail saved");
+var qbe = QbeQuery<F08Detail>.ForEntity(fixedQuery: new QuerySpec(
+    Filters: [new(nameof(F08Detail.MasterId), master.ModelItem.Id)]));
+var lookup = new QbeSession<F08Detail>(qbe, detail.Repository);
+var preview = await lookup.PreviewAsync(qbe.Build([]));
+Check(preview.Single().Mark == 101, "mixed detail QBE");
+```
+
+**Expected outcome:** The fixture verifies dependent persistence and query behavior across routed models.
+
+**Run:** `dotnet run --project tests/Passero.Framework.NT.Tests -c Release` (whole regression executable, not an individual test filter).
+
+### Persistence troubleshooting
+
+If a model cannot be written, inspect its keys, generated/computed fields and concurrency mapping before changing the ViewModel. If providers disagree, reproduce with the same model and database schema and run the complete fixture on each provider; SQLite success does not imply dialect equivalence. Keep a single authoritative model mapping, and use the generated/reflection checks for metadata parity.

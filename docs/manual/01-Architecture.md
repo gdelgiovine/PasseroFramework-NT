@@ -139,3 +139,31 @@ A derived model or application VM should add business behavior through documente
 - A passing targeted deployment smoke certifies only that path, not every possible application.
 
 These invariants are the basis for design review and regression tests throughout the remaining chapters.
+
+## F22.1.1 — Architecture in practice: ownership and extension points
+
+Start from an application use case, not from an ORM or control. Choose the smallest distribution that provides the required features, set up a host-owned composition root and create an editor/session per independent work scope. The session owns repository access and the ViewModel owns the edit state. A navigator coordinates active ViewModels; it is not a second transaction manager.
+
+| Boundary | Responsibility | Never assume |
+| --- | --- | --- |
+| Model and metadata | Identity, mapping, validation, generated values | A property change has already reached the database |
+| Repository | Query, persistence, provider-specific translation | Every database supports identical SQL or generated-value semantics |
+| ViewModel | Current item, shadow state, validation and editing | A selected row is always safe to replace while dirty |
+| Unit of work | Shared transactional application of changes | Two unrelated factories or connections share a transaction |
+| Session and policy | Identity, lifetime, data authorization | Hiding a button grants or denies repository operations |
+| UI adapter | Binding, event routing, designer and host integration | Wisej browser devices belong to the server process |
+| Optional integrations | Report renderer, authentication, barcode transport | Installation or feature availability proves hardware, IdP or designer acceptance |
+
+### Choose an execution path
+
+- **Dapper:** use mapped SQL and parameterized custom queries where query shape matters.
+- **EF Core:** use the EF repository factory while preserving the same ViewModel contract. Do not mix tracked EF objects and Passero shadow state without an explicit synchronization boundary.
+- **Hybrid:** choose per-model routing and verify shared transactions on the same supported resource; do not model cross-database writes as a local atomic transaction.
+- **Wisej.NET 4.1:** keep browser identity, camera and serial access within its host and browser session; server code must not assume a client COM port.
+- **WinForms-NT:** use the platform host and keep OS-specific serial and graphics concerns outside the Core.
+
+The [complete walkthrough](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/samples/Passero.Framework.NT.Walkthrough/Program.cs) is a minimal vertical slice; the Pubs forms and PasseroDemo are UI slices using the same underlying contract. The tests cited in the following labs show specific boundaries under failure as well as success. All source links target the F21.4.9 merged SHA `be945716737207e5ef08a87598eb24f0a9054fcd`; they are not forward-looking API promises.
+
+### Reading path
+
+For a new developer: Models → Editing → Queries → complete walkthrough → UI binding → security → reports → deployment. For a DEV maintainer: migration checklist → API reference → RAD and designer → control-specific labs → final validation evidence. The generated API catalog is a declaration index, while these chapters explain the lifecycle and examples.
