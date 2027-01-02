@@ -17,7 +17,7 @@ A typical CRUD form contains text/numeric/date controls, a read-only grid with c
 | Command completion | Inspect actual result, update displayed row ID and dependent views outside notifications |
 | Close | Resolve dirty/busy state, detach native controls, dispose registrations and owned scope |
 
-A form's layout can be serialized independently of a live repository. In Visual Studio on Windows, use the installed matching designer tooling. Wisej design-time projects expose the Windows designer TFM in Visual Studio or with PasseroWisejDesigner=true; normal runtime builds target net10.0. The WinForms-NT Designer.cs files in the current demonstration were generated directly to the platform's conventions, not opened visually in Visual Studio. Build and runtime smoke passing are not a guarantee of designer serialization/opening functionality.
+A form's layout can be serialized independently of a live repository. In Visual Studio on Windows, use the installed matching designer tooling. Wisej visual projects expose net10.0;net10.0-windows (portable first) in Visual Studio, Windows design-time evaluation or with PasseroWisejDesigner=true; normal runtime builds target net10.0. Select the Windows target for design-time if needed; local launch profiles set both hosting environment variables to Development without changing Production. See [F22.1.12](../F22.1.12-Wisej-Development-Designer.md). The WinForms-NT Designer.cs files in the current demonstration were generated directly to the platform's conventions, not opened visually in Visual Studio. Build and runtime smoke passing are not a guarantee of designer serialization/opening functionality.
 
 ## Binding rules and the data ownership boundary
 

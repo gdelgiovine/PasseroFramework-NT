@@ -5,8 +5,8 @@ Compact entry for humans and AI assistants (ChatGPT/Codex, Visual Studio GitHub 
 ## Baseline and scope
 
 - Version 0.31.0; .NET 10, C# 14; versions are governed by [Directory.Build.props](../Directory.Build.props) and [Directory.Packages.props](../Directory.Packages.props).
-- F22.1.11 starts from main commit `aa9072db670d007d0d5f9c1fb1204727987a2cd5` (manual publisher after PR #63 merge `5604ed5ba78cd1dfab7e42c7eb230d9bae4e2e91`). Historical starting point, not today's HEAD.
-- F22.1.11 adds development context and CI policy tests only. Runtime, public APIs and dependencies remain frozen; F22.2 has not been authorized by this phase. Verify current scope in the [roadmap](ROADMAP-1.0.md) and live PR.
+- F22.1.11 merged at `a4dcf7c`; preceding main quality gate passed and the manual was synchronized. F22.1.12 starts from `57a78351e8ed7021fb5838ae9d35cabc22b8a43c` (historical base, not today's HEAD).
+- Current phase scope: [Wisej.NET development and designer fix](F22.1.12-Wisej-Development-Designer.md). Keep runtime APIs, dependencies and licensing unchanged; F22.2 not authorized. Verify current scope in the [roadmap](ROADMAP-1.0.md) and live PR.
 - Three distributions: Passero.Framework.NT, Passero.Framework.NT.Wisej, Passero.Framework.NT.WinFormsNT. Preserve Wisej.NET 4.1 and WinForms-NT; Dapper and EF Core 10, Hybrid, SQL Server, Oracle, MySQL, PostgreSQL and SQLite.
 - Final acceptance limits: physical scanners, interactive designers, external IdPs, report fidelity, full UI browser AOT and release/license acceptance are not certified by CI. Generic serial, camera/media and mobile are not implicit scope. See [F21.4.9](F21.4.9-Final-Validation.md).
 

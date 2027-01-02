@@ -2,16 +2,14 @@
 
 Follow the [AI development protocol](AI-DEVELOPMENT-PROTOCOL.md). Update this file at a meaningful phase boundary or transfer between clients. GitHub's live branch/PR/head/checks supersede any historical status recorded here. Keep this document short; do not copy a chat transcript.
 
-## F22.1.11 starting record
+## F22.1.12 starting record
 
-- Repository: `gdelgiovine/PasseroFramework-NT`; version 0.31.0.
-- Base: main `aa9072db670d007d0d5f9c1fb1204727987a2cd5` (manual snapshot publication following PR #63 merge at `5604ed5ba78cd1dfab7e42c7eb230d9bae4e2e91`).
-- Last verified preceding main [run 53289458059](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53289458059): successful. [PR #63 run](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53288210588): successful quality gate. This is evidence for the preceding phase, not this PR head.
-- Phase branch: `f22.1.11-ai-development-context`. Find current PR by branch and verify exact head; the creating commit cannot contain its own SHA. Scope: repository instructions, portable context, scoped Copilot instructions, reusable prompts, handoff and conservative CI classifier tests. No runtime changes.
-- DEV: historical parity audit [F21.4.9](F21.4.9-Final-Validation.md); no port or edit to DEV in this context-only phase.
-- Local evidence: three focused Python tests passed (policy equality, client metadata, classification); all 55 relative link occurrences in the four context documents resolve against the proposed Git tree. Full-checkout tests remain pending.
-- [PR #64](https://github.com/gdelgiovine/PasseroFramework-NT/pull/64): Full PR #64 [quality gate](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53325898346) passed 46/46 jobs for `8737133`, including Linux, Windows, macOS, both ORM engines, live databases, package/deployment, UI, AOT and MD/PDF/CHM. This documentation-only evidence update requires validation of the new PR HEAD. Interactive Visual Studio Copilot testing remains unperformed.
-- Next: verify current head and merge only after successful required checks and explicit user approval; verify main and manual publication. F22.2 is not authorized by this phase.
+- Repository: `gdelgiovine/PasseroFramework-NT`; version 0.31.0; base main `57a78351e8ed7021fb5838ae9d35cabc22b8a43c` (manual publication after PR #64 merge `a4dcf7c`). Prior main [quality gate](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53328079471) passed 19/19 executed jobs, seven intentional skips.
+- Phase branch: `f22.1.12-wisej-development-designer`. Resolve live PR and HEAD before using this record.
+- DEV read-only audit: `8216578db6e71c28e4afcda629a01074dd710c99`, [comparison and guide](F22.1.12-Wisej-Development-Designer.md).
+- Scope: six visual project configurations, three local launch profiles, focused regression tests and CI Windows design-time evaluation; no runtime, licensing, dependency or distribution changes.
+- Local evidence: three focused static tests passed against materialized source files; Windows MSBuild test intentionally skipped (no SDK/IDE). Full CI and interactive Visual Studio/developer-license checks pending.
+- Next: verify current PR CI; do not merge without specific approval. F22.2 not authorized.
 
 ## Transfer checklist / template
 

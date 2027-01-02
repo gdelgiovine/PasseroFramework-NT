@@ -66,6 +66,10 @@ jobs:
       - name: F09/F10/F10.1 WinForms-NT binding and navigator smoke
         timeout-minutes: 10
         run: dotnet run --project tests/Passero.Framework.NT.WinFormsNT.BindingTests -c Release --no-build
+      - name: F22.1.12 Evaluate Wisej project and designer configuration
+        env:
+          PASSERO_VERIFY_WISEJ_MSBUILD: '1'
+        run: python -m unittest discover -s scripts/ci -p test_wisej_development.py
       - name: Wisej Pubs portable target build in designer configuration
         run: dotnet build samples/Passero.Framework.NT.Pubs.Wisej -c Release -f net10.0 -p:PasseroWisejDesigner=true
       - name: Wisej F17 portable target build in designer configuration
@@ -76,6 +80,8 @@ jobs:
         run: dotnet build tests/Passero.Framework.NT.Wisej.RuntimeSmoke -c Release -f net10.0-windows -p:PasseroWisejDesigner=true
       - name: Wisej Barcode Reader Windows designer target build
         run: dotnet build src/Passero.Framework.NT.Barcode.Wisej -c Release -f net10.0-windows -p:PasseroWisejDesigner=true
+      - name: Wisej Authentication Windows designer target build
+        run: dotnet build src/Passero.Framework.NT.Authentication.Wisej -c Release -f net10.0-windows -p:PasseroWisejDesigner=true
   macos:
     runs-on: macos-latest
     steps:

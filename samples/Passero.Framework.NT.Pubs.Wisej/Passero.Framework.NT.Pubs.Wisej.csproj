@@ -1,11 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <EmbeddedResourceUseDependentUponConvention>true</EmbeddedResourceUseDependentUponConvention>
+  </PropertyGroup>
   <!-- The out-of-process Wisej designer requires a Windows TFM. Keep CLI/default packages portable. -->
-  <PropertyGroup Condition="'$(BuildingInsideVisualStudio)' == 'true' Or '$(PasseroWisejDesigner)' == 'true'">
+  <PropertyGroup Condition="'$(BuildingInsideVisualStudio)' == 'true' Or '$(PasseroWisejDesigner)' == 'true' Or ('$(OS)' == 'Windows_NT' And '$(DesignTimeBuild)' == 'true') Or '$(TargetFramework)' == 'net10.0-windows'">
     <TargetFramework></TargetFramework>
-    <TargetFrameworks>net10.0-windows;net10.0</TargetFrameworks>
+    <TargetFrameworks>net10.0;net10.0-windows</TargetFrameworks>
   </PropertyGroup>
   <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
     <UseWindowsForms>true</UseWindowsForms>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
     <Using Remove="System.Windows.Forms" />
@@ -30,6 +34,9 @@
     <Compile Include="../Shared.Pubs.UI/EntityPage.cs" Link="EntityPage.cs" />
     <None Include="../Shared.Pubs.UI/PubsTitles.rdlc" Link="PubsTitles.rdlc" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Update="Default.json" CopyToPublishDirectory="Always" />
+    <!-- Local IDE launch configuration must not become deployment configuration. -->
+    <Content Update="Properties/launchSettings.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+    <None Update="Properties/launchSettings.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
     <None Remove="Default.html" />
     <Content Remove="Default.html" />
     <Content Include="Default.html" CopyToPublishDirectory="Always" />
