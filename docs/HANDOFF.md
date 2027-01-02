@@ -10,7 +10,8 @@ Follow the [AI development protocol](AI-DEVELOPMENT-PROTOCOL.md). Update this fi
 - Phase branch: `f22.1.11-ai-development-context`. Find current PR by branch and verify exact head; the creating commit cannot contain its own SHA. Scope: repository instructions, portable context, scoped Copilot instructions, reusable prompts, handoff and conservative CI classifier tests. No runtime changes.
 - DEV: historical parity audit [F21.4.9](F21.4.9-Final-Validation.md); no port or edit to DEV in this context-only phase.
 - Local evidence: three focused Python tests passed (policy equality, client metadata, classification); all 55 relative link occurrences in the four context documents resolve against the proposed Git tree. Full-checkout tests remain pending.
-- Pending at creation: current phase PR quality gate and any approved merge; F22.2 is not authorized by this phase. Consult live PR for newer evidence before taking action.
+- [PR #64](https://github.com/gdelgiovine/PasseroFramework-NT/pull/64): Full PR #64 [quality gate](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53325898346) passed 46/46 jobs for `8737133`, including Linux, Windows, macOS, both ORM engines, live databases, package/deployment, UI, AOT and MD/PDF/CHM. This documentation-only evidence update requires validation of the new PR HEAD. Interactive Visual Studio Copilot testing remains unperformed.
+- Next: verify current head and merge only after successful required checks and explicit user approval; verify main and manual publication. F22.2 is not authorized by this phase.
 
 ## Transfer checklist / template
 
