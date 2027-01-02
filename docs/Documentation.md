@@ -8,6 +8,11 @@
 
 The [Publish developer manual workflow](../.github/workflows/publish-documentation.yml) automatically synchronizes all three files after a successful quality gate on `main` or a successful standalone documentation dispatch on `main`. PR artifacts remain previews until their changes are accepted. Failed runs, stale source revisions and untrusted branches do not publish. Identical artifacts produce no commit.
 
+## Development context (maintainers and AI-assisted development)
+
+- [Provider-independent development context](DEVELOPMENT-CONTEXT.md) — common entry for ChatGPT/Codex, Visual Studio Copilot and other clients.
+- [Repository instructions](../AGENTS.md), [architecture decisions](ARCHITECTURE-DECISIONS.md), [handoff](HANDOFF.md) — versioned operational context; consult live PR/CI before proceeding.
+
 ## Contents and reading paths
 
 - [Practical MVVM guide from Model to View](manual/10-Practical-MVVM-Guide.md) — ten hands-on lessons for beginners, from a console customer editor to the real PasseroDemo forms.

@@ -5,9 +5,19 @@ import re
 import subprocess
 
 
+def ai_context_path(path):
+    if path in {"AGENTS.md", ".github/copilot-instructions.md"}:
+        return True
+    # Only flat, non-executable client instruction and prompt files.
+    return bool(re.fullmatch(
+        r"\.github/(?:instructions/[A-Za-z0-9_-]+\.instructions\.md|prompts/[A-Za-z0-9_-]+\.prompt\.md)",
+        path,
+    ))
+
+
 def docs_only(paths):
     return bool(paths) and all(
-        path == "README.md" or (
+        path == "README.md" or ai_context_path(path) or (
             path.startswith("docs/") and PurePosixPath(path).suffix == ".md"
         ) for path in paths
     )
