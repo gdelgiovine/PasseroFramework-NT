@@ -15,6 +15,7 @@
 - [QBEForm Result Modes and Target Mapping](F21.3.5-QBE-Result-Modes.md)
 - [Sessions, dependency injection and authorization](manual/06-Sessions-and-security.md)
 - [Hybrid ORM](F21.3.1-Hybrid-ORM.md)
+- [Final validation and release-candidate admission](F21.4.9-Final-Validation.md) — supplemental acceptance record; final manual consolidation follows release approval.
 - [SerialBarcodeReader Desktop RAD](F21.4.8.8-SerialBarcodeReader-Desktop-RAD.md)
 - [Residual DEV utility, control and RAD parity](F21.4.8.7-Residual-DEV-Parity.md)
 - [TextBoxFramed](F21.4.8.6-TextBoxFramed.md)
