@@ -4,12 +4,26 @@ C# / .NET 10 **Model–View–ViewModel (MVVM) framework** for data-driven busin
 
 **License:** [MIT](LICENSE).
 
+## F21.4.9 — Final validation (0.31.0)
+
+The post-PR #60 runtime tree is identical to the validated PR head. The [full CI quality gate](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53189249334)
+passed 46/46 jobs (all pages inspected); [post-merge main](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53194423342) passed 19/19
+executed jobs, with seven intentional suite skips. Both ORM engines, five DBMS,
+three OS builds, UI/runtime, benchmark/allocation, Core AOT and the three NuGet
+distributions were checked. NuGet audit reported zero vulnerability findings
+over 34 projects; two missing license metadata entries require review.
+See [final validation and RC admission](docs/F21.4.9-Final-Validation.md) for all 35 DEV
+capability decisions, the nine phase assessments and manual acceptance checklist.
+Interactive designers, physical scanners, actual external IdPs, report fidelity,
+full WinForms-NT UI browser AOT and release-scope/license acceptance are not
+certified by CI. This baseline remains 0.31.0; no RC version/tag or package publication.
+
 ## F21.4.8.8 — SerialBarcodeReader Desktop RAD (0.31.0)
 
 The optional WinForms-NT serial barcode component supports design-time port and line settings,
 asynchronous connection/event lifecycle and process-wide exclusive port reservations. The Wisej/browser
 transport retains Web Serial security and adds same-page port-object reservations.
-[Desktop RAD guide](docs/F21.4.8.8-SerialBarcodeReader-Desktop-RAD.md).
+[Desktop RAD guide](docs/F21.4.8.8-SerialBarcodeReader-Desktop-RAD.md). Full PR #60 CI: 46/46 jobs successful; physical/designer acceptance pending.
 
 ## F21.4.8.7 — Residual DEV parity (0.31.0)
 

@@ -24,14 +24,23 @@ Baseline 0.31.0: F18.1, F19 and F20.1 integrated with functional CI passing. Exe
 | F21.4.5 | [Library functions and DB schema tools](F21.4.5-Library-Schema-Tools.md) | Validated; 14 suites, 46/46 jobs passed in PR #53 |
 | F21.4.6 | [Form scaffolding and code generation](F21.4.6-Scaffolding.md) | Validated; 14 suites, 46/46 jobs passed in PR #54 |
 | F21.4.7 | [Reporting, UI security and responsive controls](F21.4.7-Reporting-Field-Policy-Responsive.md) | Implemented; CI validation pending |
-| F21.4.8 | Optional integration work | In progress |
+| F21.4.8 | Optional integration work | Main barcode/RAD/authentication ports validated; generic device/media protocols and real-device acceptance excluded or pending |
 | F21.4.8.1 | [Barcode Reader and GS1](F21.4.8.1-Barcode-Reader.md) | Reader, GS1 and DEV-style serial integration; CI and hardware/browser acceptance pending |
 | F21.4.8.2 | Barcode serial transport and device integration | Barcode transport implemented with F21.4.8.1; general device protocols and real hardware acceptance pending |
 | F21.4.8.5 | [DEV authentication and authorization port](F21.4.8.5-Host-Authentication.md) | Validated at `1f5cc08` ([PR #57 CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53123488317)); external provider/UI acceptance pending |
 | F21.4.8.6 | [DEV TextBoxFramed port](F21.4.8.6-TextBoxFramed.md) | Validated at `80daae0` ([PR #58 CI](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53135015882)); visual/designer acceptance pending |
 | F21.4.8.7 | [Residual DEV utility, control and RAD parity](F21.4.8.7-Residual-DEV-Parity.md) | Validated at `0cfd080`: [PR #59 quality gate](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53185391618) completed successfully (30/30 jobs inspected), including Linux, Windows, macOS, Core/UI regression and packaging. Visual/designer acceptance pending |
-| F21.4.8.8 | [SerialBarcodeReader Desktop RAD](F21.4.8.8-SerialBarcodeReader-Desktop-RAD.md) | Component metadata, asynchronous event lifecycle, multi-instance port exclusivity; CI and physical/designer acceptance pending |
-| F21.4.9 | Release candidate, regression and compatibility acceptance | Proposed; not started |
+| F21.4.8.8 | [SerialBarcodeReader Desktop RAD](F21.4.8.8-SerialBarcodeReader-Desktop-RAD.md) | Component metadata, asynchronous event lifecycle, multi-instance port exclusivity; validated at PR #60 (46/46 jobs); physical/designer acceptance pending |
+| F21.4.9 | [Final validation and RC admission](F21.4.9-Final-Validation.md) | Source audit and pinned full CI evidence complete; manual acceptance and RC authorization pending |
+| F21.4.9.1 | DEV differential | Source audit complete, 35 capability decisions |
+| F21.4.9.2 | API/MVVM/RAD | Automated pass |
+| F21.4.9.3 | UI and controls | Automated pass; visual acceptance pending |
+| F21.4.9.4 | Designer and Toolbox | Compile/metadata pass; interactive acceptance pending |
+| F21.4.9.5 | Security and sessions | Automated pass; real IdPs/deployment pending |
+| F21.4.9.6 | Performance and lifecycle | Automated comparative pass; workload/soak acceptance pending |
+| F21.4.9.7 | Platform and DBMS | Automated pass within documented test scope; UI browser AOT excluded |
+| F21.4.9.8 | NuGet and consumers | Automated pass; license metadata review pending |
+| F21.4.9.9 | Release candidate | 0.31.0 candidate baseline; version/tag/publish not authorized |
 | 1.0.0 | Stable release after acceptance | Planned |
 
 
