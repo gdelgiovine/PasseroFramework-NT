@@ -119,3 +119,85 @@ Test horizontal Latin text and required font availability, accented data, page l
 Register a report under a stable name; configure its field list, primary dataset and default sorts. Open the dialog from the standard toolbar's host Print/Report action; specify default criteria and row limits consistent with business use. Preview the authorized rows, then explicitly render and present the chosen format. If the renderer rejects a format or data reading fails, show the error and keep the query definition rather than producing a misleading empty document. A ReportRenderRequest veto must stop rendering; ReportAfterRender represents actual result. Cancellation is cooperative at supported boundaries, especially inside synchronous native engines.
 
 For a custom renderer implement IQbeReportRenderer with documented format advertisement and the typed dataset request. Do not change row contents or call arbitrary SQL from the renderer. Report output is a separate resource; host decides file names, storage, user consent, download and retention. Keep application-specific data handling restrictions in the composition/presenter layer. Test for special-character escaping and safe file handling, absence of disallowed fields, appropriate counts and template-specific visual fidelity.
+
+## F22.1.7 — Reporting recipes
+
+### R01 — Independent report scope and query
+
+Use the report fixture's query definition and existing repository. The report is a separate operation rather than a write to the active editor.
+
+[Original source at 0.31.0, lines 54–76](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/tests/Passero.Framework.NT.Tests/QbeReportTests.cs#L54-L76). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+var definition = QbeQuery<Customer>.ForEntity(fixedQuery: new QuerySpec
+{
+    Criteria = Criterion.Between(nameof(Customer.Id), 911, 915)
+});
+var primary = new QbeSession<Customer>(definition, repository);
+var secondary = new QbeSession<Customer>(definition, repository);
+var secondaryQuery = definition.Build([new(nameof(Customer.Id), FilterOperator.Equal, "915")]);
+var renderer = new Renderer();
+var report = new QbeReport<Customer>("Sales", "Test report", "test.rdl", "Main", primary, renderer,
+    [QbeReportDataSet.Create("Other", secondary, secondaryQuery)]);
+using var cts = new CancellationTokenSource();
+int before = 0, after = 0;
+bool veto = false;
+report.ReportRenderRequest += (_, e) => { before++; e.Cancel = veto; };
+report.ReportAfterRender += (_, e) => { after++; Check(e.Success == (e.Error is null), "after event"); };
+var query = definition.Build([new(nameof(Customer.Id), FilterOperator.Between, "911", "914")],
+    sorts: [new(nameof(Customer.Name)), new(nameof(Customer.Id), true)]);
+var result = await report.RenderAsync(query, QbeReportFormat.Pdf);
+Check(result.Bytes.Length == 3 && result.Request.Template == "test.rdl" &&
+    ((IReadOnlyList<Customer>)result.Request.DataSets["Main"].Rows).Select(c => c.Id)
+        .SequenceEqual(new[] { 912, 911, 913, 914 }) &&
+    ((IReadOnlyList<Customer>)result.Request.DataSets["Other"].Rows).Single().Id == 915,
+    "primary filter, multi-column sort, independent secondary");
+```
+
+**Expected outcome:** The fixture checks the report query and independent data scope.
+
+**Run:** `dotnet run --project tests/Passero.Framework.NT.Tests -c Release` (whole regression executable, not an individual test filter).
+
+### R02 — Render lifecycle, veto and cancellation
+
+This is a lifecycle unit fixture with a test renderer and presenter; its dummy byte payload is not a real PDF. For actual PDF output use the Pubs demo, platform reporting adapter and renderer in the repository.
+
+[Original source at 0.31.0, lines 77–99](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/tests/Passero.Framework.NT.Tests/QbeReportTests.cs#L77-L99). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+var export = await report.RenderAsync(query, QbeReportFormat.Excel);
+Check(export.Request.Format == QbeReportFormat.Excel && before == 2 && after == 2, "export and lifecycle");
+veto = true;
+await Expect<OperationCanceledException>(() => report.RenderAsync(query, QbeReportFormat.Pdf));
+Check(renderer.Calls == 2 && !report.IsBusy, "veto prevents render and releases state");
+veto = false;
+renderer.Fail = true;
+await Expect<InvalidOperationException>(() => report.RenderAsync(query, QbeReportFormat.Pdf));
+Check(!report.IsBusy, "render failure releases state");
+cts.Cancel();
+await Expect<OperationCanceledException>(() => report.RenderAsync(query, QbeReportFormat.Pdf, cts.Token));
+Check(!report.IsBusy && before == 4 && after == 5, "cancellation and event counts");
+renderer.Fail = false;
+int nativeCalls = 0;
+var native = await report.PresentNativeAsync(query, QbeReportFormat.Pdf, (request, token) =>
+{
+    token.ThrowIfCancellationRequested();
+    nativeCalls++;
+    Check(request.DataSets["Main"].Count == 4 && request.DataSets["Other"].Count == 1, "native snapshot");
+    return Task.CompletedTask;
+});
+Check(native.Name == "Sales" && nativeCalls == 1 && renderer.Calls == 3 && before == 5 && after == 6,
+    "native viewer does not render an intermediate PDF");
+```
+
+**Expected outcome:** The fixture exercises cancellation, veto and report presentation with its synthetic renderer.
+
+**Run:** `dotnet run --project tests/Passero.Framework.NT.Tests -c Release` (whole regression executable, not an individual test filter).
+
+### From report definition to production PDF
+
+1. Restrict the query to the authorized rows and projection before rendering.
+2. Select a real report definition and supported renderer for the host, with parameters validated at the application boundary.
+3. Preview independently from a dirty editor. Handle cancellation and renderer failure without changing the editor.
+4. Present on the target UI platform; keep the renderer and viewer as separate concerns.
+5. Check a multi-page Pubs dataset against expected rows, page count, fonts and layout on the target OS; the mock lifecycle fixture does not establish visual fidelity. See the [reporting phase](../F21.4.7-Reporting-Field-Policy-Responsive.md) and [final validation](../F21.4.9-Final-Validation.md).

@@ -1,6 +1,6 @@
 # PasseroFramework-NT developer manual
 
-**Baseline:** 0.31.0, including F21.4.8.8 SerialBarcodeReader Desktop RAD, F21.4.8.7 residual DEV parity, F21.4.8.6 TextBoxFramed, F21.4.8.5 Host authentication and authorization, F21.4.8.1 Barcode Reader and GS1, F21.4.7 Reporting, UI security and responsive controls, F21.4.6 Form scaffolding and code generation, F21.4.5 Library functions and DB schema tools, F21.4.4 Navigator, QBE and UI utilities, F21.4.3 DbLookUp controls, F21.4.2 RAD Binding and Model/DTO Mapping, F21.3.1 Hybrid ORM, F21.3.2 NuGet consolidation, F21.3.3 collection editing, F21.3.4 Unified Execution Result, F21.3.5 QBEForm Result Modes and F21.3.6 CI/CD optimization. The manual is an architecture and application development guide combined with a contract reference and source-generated API catalog. Its Markdown chapters are the source of truth; the same material is exported to a consolidated Markdown, printable bookmarked PDF and compiled HTML Help.
+**Baseline:** 0.31.0 (F22.1 consolidated edition, runtime freeze at `be945716`), including F21.4.8.8 SerialBarcodeReader Desktop RAD, F21.4.8.7 residual DEV parity, F21.4.8.6 TextBoxFramed, F21.4.8.5 Host authentication and authorization, F21.4.8.1 Barcode Reader and GS1, F21.4.7 Reporting, UI security and responsive controls, F21.4.6 Form scaffolding and code generation, F21.4.5 Library functions and DB schema tools, F21.4.4 Navigator, QBE and UI utilities, F21.4.3 DbLookUp controls, F21.4.2 RAD Binding and Model/DTO Mapping, F21.3.1 Hybrid ORM, F21.3.2 NuGet consolidation, F21.3.3 collection editing, F21.3.4 Unified Execution Result, F21.3.5 QBEForm Result Modes and F21.3.6 CI/CD optimization. The manual is an architecture and application development guide combined with a contract reference and source-generated API catalog. Its Markdown chapters are the source of truth; the same material is exported to a consolidated Markdown, printable bookmarked PDF and compiled HTML Help.
 
 ## Contents and reading paths
 
@@ -15,7 +15,7 @@
 - [QBEForm Result Modes and Target Mapping](F21.3.5-QBE-Result-Modes.md)
 - [Sessions, dependency injection and authorization](manual/06-Sessions-and-security.md)
 - [Hybrid ORM](F21.3.1-Hybrid-ORM.md)
-- [Final validation and release-candidate admission](F21.4.9-Final-Validation.md) — supplemental acceptance record; final manual consolidation follows release approval.
+- [Final validation and release-candidate admission](F21.4.9-Final-Validation.md) — supplemental acceptance record; historical automated evidence and outstanding acceptance boundaries.
 - [SerialBarcodeReader Desktop RAD](F21.4.8.8-SerialBarcodeReader-Desktop-RAD.md)
 - [Residual DEV utility, control and RAD parity](F21.4.8.7-Residual-DEV-Parity.md)
 - [TextBoxFramed](F21.4.8.6-TextBoxFramed.md)
@@ -61,3 +61,21 @@ python3 scripts/build-manual.py
 The catalog tool parses the checked-out C# source with SDK Roslyn, without restoring application/UI/ORM projects. Shared source is parsed separately for Wisej, WinForms-NT and the optional RDL modules using their corresponding compilation symbols. The exporter requires nontrivial API coverage and at least 20,000 words before the generated catalog; actual counts are recorded in the job log. A source link points to the immutable revision, while links between included chapters navigate locally. Section-specific links to historical documents and external source remain repository links.
 
 The HTML Help compiler creates a real ITSF archive, independently extracted and compared against the input topics/stylesheet. CI verifies the PDF contains the reference and the known deployment limitation. Windows may require unblocking a downloaded CHM in file properties before opening it. `--skip-chm` is available only for local PDF/Markdown preview; CI requires all three exports. The published artifact is a documentation snapshot, not a new framework package version.
+
+## F22.1 — Source-backed example index
+
+The nine consolidated work areas are mapped to the existing export chapters; every chapter is published through the same MD/PDF/CHM pipeline.
+
+| Subphase | Content | Recipes |
+| --- | --- | --- |
+| F22.1.1 | [Architecture and composition](manual/01-Architecture.md) | Ownership and platform selection |
+| F22.1.2 | [Model, Dapper, EF and Hybrid](manual/02-Models-and-persistence.md) | P01–P02; L01–L02 |
+| F22.1.3 | [Editing, validation and transactions](manual/03-Editing-and-transactions.md) | E01–E03 |
+| F22.1.4 | [Query, QBE and typed targets](manual/04-Queries-and-search.md) | Q01–Q04 |
+| F22.1.5 | [RAD, controls, scaffolding and dual-host UI](manual/05-UI-and-binding.md) | U01–U08 |
+| F22.1.6 | [Sessions, host identity and authorization](manual/06-Sessions-and-security.md) | S01–S03 |
+| F22.1.7 | [Reporting and output policy](manual/07-Reporting.md) | R01–R02 |
+| F22.1.8 | [Pubs and PasseroDemo](manual/08-PasseroDemo.md) | D01–D04 |
+| F22.1.9 | [Barcode, migration and deployment](manual/09-Operations.md), [API reference](F21.3-API-reference.md), [practical workbook](manual/10-Practical-MVVM-Guide.md) | O01–O05, L01–L02 |
+
+The full runnable project files and test excerpts link to the immutable merged runtime baseline. Expected outcomes are verified against actual assertions; snippets explicitly marked contextual require the surrounding models/session/host. The docs-only CI exports and validates all three formats and does not repeat the expensive runtime suites for unchanged code. Historical runtime evidence is in [F21.4.9](F21.4.9-Final-Validation.md); manual designer/device/IdP/visual/soak acceptance and full browser AOT remain outside the automated evidence. The generated artifacts will be attached by the existing workflow to the resulting revision, not checked in as binary copies.

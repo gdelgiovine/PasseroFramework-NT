@@ -41,6 +41,16 @@ Baseline 0.31.0: F18.1, F19 and F20.1 integrated with functional CI passing. Exe
 | F21.4.9.7 | Platform and DBMS | Automated pass within documented test scope; UI browser AOT excluded |
 | F21.4.9.8 | NuGet and consumers | Automated pass; license metadata review pending |
 | F21.4.9.9 | Release candidate | 0.31.0 candidate baseline; version/tag/publish not authorized |
+| F22.1 | [Consolidated technical, API and practical MD/PDF/CHM manual](Documentation.md) | Documentation implementation; export CI verification required |
+| F22.1.1 | Architecture, ownership and extension points | Documented |
+| F22.1.2 | Models, persistence and Hybrid | Documented |
+| F22.1.3 | Editing and transactions | Documented |
+| F22.1.4 | Queries and QBE | Documented |
+| F22.1.5 | Dual-platform RAD, controls and designer | Documented |
+| F22.1.6 | Authentication, authorization and sessions | Documented |
+| F22.1.7 | Reporting and output authorization | Documented |
+| F22.1.8 | Pubs and PasseroDemo laboratories | Documented |
+| F22.1.9 | Barcode, migration, deployment and integrated API/practical reference | Documented |
 | 1.0.0 | Stable release after acceptance | Planned |
 
 

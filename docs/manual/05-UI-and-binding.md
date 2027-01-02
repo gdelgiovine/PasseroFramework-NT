@@ -331,3 +331,410 @@ The same shared control source is compiled twice; UI sizes, fonts, browser respo
 ## Unified navigator result
 
 The shared NavigatorResult exposes ExecutionResult and DataNavigator provides ExecuteWithExecutionResultAsync. Preserve the existing disposition for UI-specific distinctions; unavailable, staged, canceled and committed actions are not interchangeable. See [Unified Execution Result](../F21.3.4-Unified-Execution-Result.md).
+
+## F22.1.5 — RAD and dual-platform editor recipes
+
+### U01 — Map a DTO and stage a RAD edit
+
+Use the fixture's models and mappings. The mapping is explicit and edit staging must be revision-aware.
+
+[Original source at 0.31.0, lines 14–34](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/tests/Passero.Framework.NT.Tests/RadBindingTests.cs#L14-L34). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+var repo = new Repository();
+await using var vm = new ViewModel<Sample>(repo);
+await vm.LoadAsync();
+Check(vm.Metadata.Member(nameof(Sample.Name)).MaxLength == 12 &&
+    !vm.CanEditMember(nameof(Sample.Id)) && vm.CanEditMember(nameof(Sample.Id), true)
+    && !vm.CanEditMember(nameof(Sample.Version)), "metadata and key rules");
+var map = new ModelDtoMap<Sample, Dto>(m => new(m.Name, m.Amount, m.Buffer),
+    ModelDtoMember<Sample, Dto>.Create(m => m.Name, d => d.Name),
+    ModelDtoMember<Sample, Dto>.Create(m => m.Amount, d => d.Amount),
+    ModelDtoMember<Sample, Dto>.Create(m => m.Buffer, d => d.Buffer));
+var projected = map.ProjectCurrent(vm);
+projected.Buffer[0] = 50;
+Check(vm.ModelItem!.Buffer[0] == 1, "projection does not alias current byte array");
+var original = vm.ModelItem;
+var dto = new Dto("Updated", 5, [3]);
+var result = map.Apply(vm, original, dto);
+dto.Buffer[0] = 99;
+Check(result.Success && vm.ModelItem!.Name == "Updated" && vm.ModelItem.Buffer[0] == 3 &&
+    vm.ModelItemShadow!.Name == "Before" && repo.Writes == 0, "atomic edit only");
+Check(map.Apply(vm, original, dto).Failed, "stale DTO rejected");
+vm.Undo();
+```
+
+**Expected outcome:** Projection and atomic staged updates are checked against the test assertions.
+
+**Run:** `dotnet run --project tests/Passero.Framework.NT.Tests -c Release` (whole regression executable, not an individual test filter).
+
+### U02 — Reject invalid, unauthorized or stale RAD changes
+
+Continue the same fixture; do not convert an exception or veto into an editor reset.
+
+[Original source at 0.31.0, lines 35–47](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/tests/Passero.Framework.NT.Tests/RadBindingTests.cs#L35-L47). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+var bad = new ModelDtoMap<Sample, Dto>(m => new(m.Name,m.Amount,m.Buffer),
+    ModelDtoMember<Sample, Dto>.Create(m => m.Name, d => d.Name),
+    ModelDtoMember<Sample, Dto>.Create(m => m.Amount, _ => throw new FormatException()));
+original = vm.ModelItem!;
+Check(bad.Apply(vm, original, dto).Failed && ReferenceEquals(original, vm.ModelItem) &&
+    vm.ModelItem!.Name == "Before", "failed reverse conversion does not mutate buffer");
+repo.DeniedMember = nameof(Sample.Amount);
+Check(!vm.CanEditMember(nameof(Sample.Amount)) && map.Apply(vm, original, dto).Failed &&
+    vm.ModelItem!.Name == "Before", "field authorization before publication");
+repo.DeniedMember = null;
+using var cts = new CancellationTokenSource();
+cts.Cancel();
+Check(map.Apply(vm, original, dto, cancellationToken: cts.Token).IsCanceled, "cancellation");
+```
+
+**Expected outcome:** Conversion failures, cancellation and authorization guard paths are covered by the enclosing fixture.
+
+**Run:** `dotnet run --project tests/Passero.Framework.NT.Tests -c Release` (whole regression executable, not an individual test filter).
+
+### U03 — Scaffold both platform targets without overwriting
+
+The generator consumes model metadata, an explicit platform and namespace. Write to a temporary directory first; existing files are intentionally protected.
+
+[Original source at 0.31.0, lines 9–53](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/tests/Passero.Framework.NT.Tests/ScaffoldTests.cs#L9-L53). Source excerpt; run the enclosing project with its existing models, helpers and setup.
+
+```csharp
+internal static void Run()
+{
+    foreach (var platform in Enum.GetValues<ScaffoldPlatform>())
+    {
+        var options = new ScaffoldOptions(platform, "Example.Editors");
+        var result = FormScaffolder.Generate<ScaffoldExample>(options);
+        var generated = FormScaffolder.Generate(options, EntityRuntime<ScaffoldExample>.GetGenerated());
+        var reflection = FormScaffolder.Generate(options, EntityMap<ScaffoldExample>.Instance);
+        Check(result.Files.SequenceEqual(generated.Files) && result.Files.SequenceEqual(reflection.Files), "Metadata parity");
+        Check(result.Files.Count == 5 && result.Warnings.Count == 1, "Scaffold contents and unsupported binary warning");
+        var form = result.Files.Single(x => x.Name == "ScaffoldExampleForm.cs").Content;
+        var designer = result.Files.Single(x => x.Name.EndsWith(".Designer.cs")).Content;
+        Check(form.Contains("public ScaffoldExampleForm() => InitializeComponent();") &&
+            form.Contains("InitializeAsync(PasseroSession session") && form.Contains("LoadWithResultAsync(ct: ct)") &&
+            form.Contains("MarkEditorPending") && form.Contains("RequiresReconciliation") &&
+            form.Contains("BindCheck(field_Active") && form.Contains("BindText(field_NullableFlag"), "Runtime wiring and guards");
+        Check(designer.Contains("field_Name.MaxLength = 32;") && designer.Contains("field_Id.ReadOnly = true;") &&
+            designer.Contains("field_Version.ReadOnly = true;") && !designer.Contains("field_Binary") &&
+            designer.Contains("DataPropertyName = nameof(Entity.@Name)") && !designer.Contains("LoadWithResultAsync") &&
+            !designer.Contains("PasseroSession") && !designer.Contains("#if"), "Designer-only static layout and correct model member");
+        Check(designer.Contains(platform == ScaffoldPlatform.Wisej ? "using Wisej.Web;" : "using System.Windows.Forms;"), "Platform imports");
+        Check(result.Files.Single(x => x.Name.EndsWith(".props")).Content.Contains("DependentUpon=\"ScaffoldExampleForm.cs\""), "Project metadata");
+        var root = Path.Combine(Path.GetTempPath(), "passero-scaffold-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            result.WriteNewFiles(root);
+            foreach (var file in result.Files)
+                Check(File.ReadAllText(Path.Combine(root, file.Name)) == file.Content, "Written content");
+            File.WriteAllText(Path.Combine(root, result.Files[0].Name), "customer customization");
+            try { result.WriteNewFiles(root); throw new Exception("Expected existing file rejection"); }
+            catch (IOException) { }
+            Check(File.ReadAllText(Path.Combine(root, result.Files[0].Name)) == "customer customization", "Never overwrite");
+        }
+        finally { Directory.Delete(root, true); }
+    }
+    foreach (var invalid in new[] { "../bad", "X;malicious", "a/b", "CON" })
+    {
+        try { FormScaffolder.Generate<ScaffoldExample>(new(ScaffoldPlatform.Wisej, "Example", invalid)); throw new Exception("Expected invalid name"); }
+        catch (ArgumentException) { }
+    }
+    // Build/CI compiles the actual generated sources inside the owning UI projects.
+    var directory = new DirectoryInfo(AppContext.BaseDirectory);
+    while (directory is not null && !Directory.Exists(Path.Combine(directory.FullName, "samples", "Passero.Framework.NT.PasseroDemo.Wisej")))
+        directory = directory.Parent;
+    if (directory is not null) VerifyDemo(directory.FullName);
+```
+
+**Expected outcome:** Five generated files, one unsupported-member warning, metadata parity and no overwrite. The actual generated forms are compiled in their owning UI projects.
+
+**Run:** `dotnet run --project tests/Passero.Framework.NT.Tests -c Release` (whole regression executable, not an individual test filter).
+
+### U04 — Generated Store editor lifecycle (WinForms-NT)
+
+Complete generated code-behind, used with the same project's StoreForm.Designer.cs, StoreViewModel and project references. Do not paste it into an unrelated namespace. The caller owns the session.
+
+[Original source at 0.31.0, lines 1–105](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/samples/Passero.Framework.NT.PasseroDemo.WinFormsNT/Generated/StoreForm.cs#L1-L105). Complete source file.
+
+```csharp
+// Generated by PasseroFramework-NT. Review and customize; generation never overwrites files.
+#nullable enable
+using System;
+using Passero.Framework.NT;
+using System.Windows.Forms;
+using Passero.Framework.NT.WinFormsNT;
+using Entity = global::@Passero.@Framework.@NT.@PasseroDemo.@Store;
+
+namespace @Passero.@Framework.@NT.@PasseroDemo.@WinFormsNTHost.@Generated;
+
+using System.Threading;
+using System.Threading.Tasks;
+
+public partial class StoreForm : Form
+{
+    private ValidationAdapter<Entity>? _validation;
+    private RadBinding<Entity>? _binding;
+    private CommittedRowsBinding<Entity>? _rows;
+    private DataNavigatorViewModel? _entry;
+    private bool _initializing, _attached, _released;
+
+    public StoreForm() => InitializeComponent();
+
+    // The caller owns the session (one per edit scope) and disposes it asynchronously
+    // after the form closes. No connection or ViewModel is created by the designer.
+    public async Task<ExecutionResult> InitializeAsync(PasseroSession session, CancellationToken ct = default)
+    {
+        if (_attached || _released) throw new InvalidOperationException("Create a fresh form for each editor.");
+        ArgumentNullException.ThrowIfNull(session);
+        ct.ThrowIfCancellationRequested();
+        _attached = _initializing = true;
+        try
+        {
+            var vm = StoreViewModel.Create(session);
+            _validation = new ValidationAdapter<Entity>(vm);
+            _validation.BindSummary(message => validation.Text = message);
+            _binding = modelComponent.Attach(vm, _validation);
+            _binding.BindText(field_stor_id, nameof(Entity.@stor_id));
+            _binding.BindText(field_stor_name, nameof(Entity.@stor_name));
+            _binding.BindText(field_stor_address, nameof(Entity.@stor_address));
+            _binding.BindText(field_city, nameof(Entity.@city));
+            _binding.BindText(field_state, nameof(Entity.@state));
+            _binding.BindText(field_zip, nameof(Entity.@zip));
+            _entry = navigatorBar.Navigator.AddValidatedViewModel(vm, _binding.Flush, _binding.WriteControls, _validation, "Store", "editor");
+            _binding.EditorPending += (_, _) => navigatorBar.Navigator.MarkEditorPending(_entry!);
+            if (!navigatorBar.Navigator.SetActiveViewModel(vm))
+                throw new InvalidOperationException("Could not activate the editor.");
+            _rows = new CommittedRowsBinding<Entity>(vm, rowsSource);
+            grid.DataSource = rowsSource;
+            var result = await vm.LoadWithResultAsync(ct: ct);
+            _binding.RefreshState();
+            status.Text = result.Success ? "Ready Store" : result.ResultMessage;
+            navigatorBar.Enabled = grid.Enabled = result.Success;
+            return result;
+        }
+        catch
+        {
+            ReleaseEditor();
+            throw;
+        }
+        finally { _initializing = false; }
+    }
+
+    private async void SelectRow(object? sender, DataGridViewCellEventArgs e)
+    {
+        if (_initializing || _released || _rows is null || _entry is null || e.RowIndex < 0 || e.RowIndex >= grid.Rows.Count)
+            return;
+        try
+        {
+            await _rows.SelectRowAsync(navigatorBar.Navigator, _entry, grid.Rows[e.RowIndex].DataBoundItem, _rows.Revision);
+        }
+        catch (Exception) { status.Text = "Selection failed."; }
+    }
+
+    private void ClosingEditor(object? sender, FormClosingEventArgs e)
+    {
+        if (_released) return;
+        var nav = navigatorBar.Navigator;
+        if (_initializing || nav.IsBusy || nav.IsDirty || nav.HasPendingEditor || nav.RequiresReconciliation)
+        {
+            e.Cancel = true;
+            status.Text = "Complete the operation or save/undo before closing.";
+        }
+    }
+
+    private void CloseEditor(object? sender, EventArgs e) => Close();
+
+    private void ReleaseEditor()
+    {
+        if (_released) return;
+        _released = true;
+        navigatorBar?.Dispose();
+        _rows?.Dispose();
+        modelComponent?.Dispose();
+        _validation?.Dispose();
+        editSource?.Dispose();
+        rowsSource?.Dispose();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) ReleaseEditor();
+        base.Dispose(disposing);
+    }
+}
+```
+
+**Expected outcome:** Initialize attaches validation, binding and committed rows, activates the navigator, and loads; closing is blocked while dirty/busy/pending/reconciling.
+
+**Run:** `dotnet run --project samples/Passero.Framework.NT.PasseroDemo.WinFormsNT -- --smoke`; interactive mode without `--smoke`.
+
+### U05 — Corresponding Wisej generated editor
+
+Complete Wisej code-behind with its sibling designer and host. Compare with U04: the platform imports and host differ while the binding lifecycle is retained.
+
+[Original source at 0.31.0, lines 1–105](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/samples/Passero.Framework.NT.PasseroDemo.Wisej/Generated/StoreForm.cs#L1-L105). Complete source file.
+
+```csharp
+// Generated by PasseroFramework-NT. Review and customize; generation never overwrites files.
+#nullable enable
+using System;
+using Passero.Framework.NT;
+using Wisej.Web;
+using Passero.Framework.NT.Wisej;
+using Entity = global::@Passero.@Framework.@NT.@PasseroDemo.@Store;
+
+namespace @Passero.@Framework.@NT.@PasseroDemo.@WisejHost.@Generated;
+
+using System.Threading;
+using System.Threading.Tasks;
+
+public partial class StoreForm : Form
+{
+    private ValidationAdapter<Entity>? _validation;
+    private RadBinding<Entity>? _binding;
+    private CommittedRowsBinding<Entity>? _rows;
+    private DataNavigatorViewModel? _entry;
+    private bool _initializing, _attached, _released;
+
+    public StoreForm() => InitializeComponent();
+
+    // The caller owns the session (one per edit scope) and disposes it asynchronously
+    // after the form closes. No connection or ViewModel is created by the designer.
+    public async Task<ExecutionResult> InitializeAsync(PasseroSession session, CancellationToken ct = default)
+    {
+        if (_attached || _released) throw new InvalidOperationException("Create a fresh form for each editor.");
+        ArgumentNullException.ThrowIfNull(session);
+        ct.ThrowIfCancellationRequested();
+        _attached = _initializing = true;
+        try
+        {
+            var vm = StoreViewModel.Create(session);
+            _validation = new ValidationAdapter<Entity>(vm);
+            _validation.BindSummary(message => validation.Text = message);
+            _binding = modelComponent.Attach(vm, _validation);
+            _binding.BindText(field_stor_id, nameof(Entity.@stor_id));
+            _binding.BindText(field_stor_name, nameof(Entity.@stor_name));
+            _binding.BindText(field_stor_address, nameof(Entity.@stor_address));
+            _binding.BindText(field_city, nameof(Entity.@city));
+            _binding.BindText(field_state, nameof(Entity.@state));
+            _binding.BindText(field_zip, nameof(Entity.@zip));
+            _entry = navigatorBar.Navigator.AddValidatedViewModel(vm, _binding.Flush, _binding.WriteControls, _validation, "Store", "editor");
+            _binding.EditorPending += (_, _) => navigatorBar.Navigator.MarkEditorPending(_entry!);
+            if (!navigatorBar.Navigator.SetActiveViewModel(vm))
+                throw new InvalidOperationException("Could not activate the editor.");
+            _rows = new CommittedRowsBinding<Entity>(vm, rowsSource);
+            grid.DataSource = rowsSource;
+            var result = await vm.LoadWithResultAsync(ct: ct);
+            _binding.RefreshState();
+            status.Text = result.Success ? "Ready Store" : result.ResultMessage;
+            navigatorBar.Enabled = grid.Enabled = result.Success;
+            return result;
+        }
+        catch
+        {
+            ReleaseEditor();
+            throw;
+        }
+        finally { _initializing = false; }
+    }
+
+    private async void SelectRow(object? sender, DataGridViewCellEventArgs e)
+    {
+        if (_initializing || _released || _rows is null || _entry is null || e.RowIndex < 0 || e.RowIndex >= grid.Rows.Count)
+            return;
+        try
+        {
+            await _rows.SelectRowAsync(navigatorBar.Navigator, _entry, grid.Rows[e.RowIndex].DataBoundItem, _rows.Revision);
+        }
+        catch (Exception) { status.Text = "Selection failed."; }
+    }
+
+    private void ClosingEditor(object? sender, FormClosingEventArgs e)
+    {
+        if (_released) return;
+        var nav = navigatorBar.Navigator;
+        if (_initializing || nav.IsBusy || nav.IsDirty || nav.HasPendingEditor || nav.RequiresReconciliation)
+        {
+            e.Cancel = true;
+            status.Text = "Complete the operation or save/undo before closing.";
+        }
+    }
+
+    private void CloseEditor(object? sender, EventArgs e) => Close();
+
+    private void ReleaseEditor()
+    {
+        if (_released) return;
+        _released = true;
+        navigatorBar?.Dispose();
+        _rows?.Dispose();
+        modelComponent?.Dispose();
+        _validation?.Dispose();
+        editSource?.Dispose();
+        rowsSource?.Dispose();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) ReleaseEditor();
+        base.Dispose(disposing);
+    }
+}
+```
+
+**Expected outcome:** The form initializes the same Store editor and protects the same state transitions.
+
+**Run:** `dotnet run --project samples/Passero.Framework.NT.PasseroDemo.Wisej`; use the browser URL emitted by its host.
+
+### Specialized control integration checklist
+
+For DbLookUp controls use the lookup session and explicit key mapping; for TextBoxFramed use the existing platform-specific control and designer property surface. For specialized residual RAD controls, consult the linked phase docs and do not infer unsupported properties from DEV names. Create controls in the designer partial, assign static layout and events there, and attach data-dependent runtime logic only after the actual session is available. Use a unique edit scope per form, unsubscribe/dispose on close, and smoke-test both platforms. Opening a native designer and inspecting real layout remain manual acceptance tasks.
+
+### U06 — Foreign-key lookup and staged binding
+
+Based on the [shared lookup control](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/src/Shared.UI/DbLookUpTextBox.cs) and [F21.4.3 contract](../F21.4.3-DbLookup-Controls.md). In a Title edit form, after the session and RAD binding exist, configure a Publisher lookup and bind the key, not the display text:
+
+```csharp
+lookup.ValueMember = nameof(Publisher.pub_id);
+lookup.DisplayMember = nameof(Publisher.pub_name);
+lookup.ShowClearTool = true;
+lookup.Attach(session.CreateRepository<Publisher>());
+binding.BindValue<string?>(lookup, nameof(Title.pub_id),
+    () => lookup.ReadValue<string?>(), v => lookup.Value = v,
+    h => lookup.ValueChanged += h, h => lookup.ValueChanged -= h,
+    writable => lookup.ReadOnly = !writable);
+await lookup.RefreshValueAsync();
+```
+
+This contextual recipe assumes the project's mapped model types and existing session, control and binding. Exact matching, optional picker, typed mapped destination, cancellation and authorization are handled by the lookup contract. Test a valid key, absent key, cancelled picker, revoked permission and a stale destination; only explicit Save persists the edit.
+
+### U07 — TextBoxFramed as a native bound editor
+
+Use `Passero.Framework.NT.WinFormsNT.TextBoxFramed` or `Passero.Framework.NT.Wisej.TextBoxFramed`. Both retain the native Text property and binding surface. From the [desktop implementation](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/src/Passero.Framework.NT.WinFormsNT/TextBoxFramed.cs) and [usage contract](../F21.4.8.6-TextBoxFramed.md):
+
+```csharp
+var code = new TextBoxFramed
+{
+    MaxLength = 16,
+    VerticalLineStep = 4,
+    VerticalLineHeight = 35,
+    PenColor = Color.SteelBlue
+};
+code.DataBindings.Add("Text", source, "Code", true, DataSourceUpdateMode.OnPropertyChanged);
+```
+
+In this contextual recipe the native BindingSource has a writable Code member. Set AutoFitWidth to false where the layout owns the width; call RefreshFrameLayout after changes that affect framing. Verify text entry, undo and the source value as well as visual alignment. Multiline and proportional-font behavior are not a guarantee of character alignment. Never open devices or load data in the designer constructor.
+
+### U08 — Security-aware field presentation
+
+In a real editor with an existing trusted field policy, validation adapter and component, attach the policy before binding:
+
+```csharp
+var binding = component.Attach(viewModel, validation, fieldPolicy);
+binding.BindText(nameTextBox, nameof(Customer.Name));
+binding.RefreshState();
+```
+
+The [shared RAD binding](https://github.com/gdelgiovine/PasseroFramework-NT/blob/be945716737207e5ef08a87598eb24f0a9054fcd/src/Shared.UI/RadBinding.cs) intersects policy with metadata and repository permissions. Refresh after permission changes; hidden fields are cleared, revoked pending edits must not be flushed. See [F21.4.7](../F21.4.7-Reporting-Field-Policy-Responsive.md).
