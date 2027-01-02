@@ -51,7 +51,8 @@ Baseline 0.31.0: F18.1, F19 and F20.1 integrated with functional CI passing. Exe
 | F22.1.7 | Reporting and output authorization | Documented |
 | F22.1.8 | Pubs and PasseroDemo laboratories | Documented |
 | F22.1.9 | Barcode, migration, deployment and integrated API/practical reference | Documented |
-| F22.1.10 | [ExecutionResult adoption and documentation consistency](F21.3.4-Unified-Execution-Result.md) | Result-first application samples and manual; CI validation pending |
+| F22.1.10 | [ExecutionResult adoption and documentation consistency](F21.3.4-Unified-Execution-Result.md) | Result-first application samples and manual; PR #63 merged at `5604ed5`, [main gate passed](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53289458059), manual published at `aa9072d` |
+| F22.1.11 | [Provider-independent AI development context](DEVELOPMENT-CONTEXT.md) | F22.1.11.1–.7: shared policy, Copilot adapter, context, decisions, handoff, scoped prompts and verification; [Full PR #64 gate](https://github.com/gdelgiovine/PasseroFramework-NT/actions/runs/53325898346) passed 46/46 jobs at `8737133`; documentation evidence update pending current-head validation; runtime unchanged |
 | 1.0.0 | Stable release after acceptance | Planned |
 
 
